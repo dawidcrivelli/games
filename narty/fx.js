@@ -30,7 +30,8 @@ function skyDome(sunDir, radius) {
 function skyEnv(renderer, sunDir) {
   const sc = new T.Scene(), mat = new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: { uSun: { value: sunDir }, uTime: { value: 8 } }, vertexShader: SKY_VS, fragmentShader: SKY_FS });
   sc.add(new T.Mesh(new T.SphereGeometry(50, 32, 18), mat));
-  const rt = new T.WebGLCubeRenderTarget(128), cc = new T.CubeCamera(.1, 100, rt); cc.update(renderer, sc); return rt.texture;
+  const rt = new T.WebGLCubeRenderTarget(128), cc = new T.CubeCamera(.1, 100, rt); cc.update(renderer, sc);
+  return { texture: rt.texture, update() { cc.update(renderer, sc); } };   // update() po zmianie słońca (ten sam wektor sunDir)
 }
 
 /* ---------- lód: półprzezroczysta tafla z pęknięciami i połyskiem (MeshStandard + mapa nieba) ---------- */
@@ -58,7 +59,7 @@ function iceMesh(p) {
   const m = new T.Mesh(g, ICE_MAT); m.renderOrder = 2; return m;
 }
 const ICE_MAT = new T.MeshPhongMaterial({ color: 0xc8f0ff, emissive: 0x0d6a96, specular: 0xffffff, shininess: 160, reflectivity: .3, combine: T.MixOperation, transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
-function iceInit(env) { ICE_MAT.map = iceTex(); ICE_MAT.envMap = env; ICE_MAT.needsUpdate = true; for (const m of [TRACK_MAT, CRYSTAL_MAT, BLOCK_MAT]) { m.envMap = env; m.needsUpdate = true; } TRACK_MAT.map = trackIceTex(); }
+function iceInit(env) { env = env.texture || env; ICE_MAT.map = iceTex(); ICE_MAT.envMap = env; ICE_MAT.needsUpdate = true; for (const m of [TRACK_MAT, CRYSTAL_MAT, BLOCK_MAT]) { m.envMap = env; m.needsUpdate = true; } TRACK_MAT.map = trackIceTex(); }
 
 /* ---------- migoczący śnieg: gwiazdki rozsypane nad trasą, każda błyska w swoim rytmie (additive) ---------- */
 function glitterPoints(n, uScale) {
@@ -129,16 +130,16 @@ function trackIceTex() {
       const w = .8 + R()*2.2, al = .55 + R()*.4; wrap(() => { g.strokeStyle = `rgba(255,255,255,${al})`; g.lineWidth = w; g.beginPath(); pts.forEach((p, k) => k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); }); }
     for (let i = 0; i < 160; i++) { const x = R()*n, y = R()*n; wrap(() => { g.fillStyle = `rgba(255,255,255,${.25 + R()*.5})`; g.beginPath(); g.arc(x, y, .8 + R()*2.4, 0, 6.3); g.fill(); }); } });
 }
-const TRACK_MAT = new T.MeshPhongMaterial({ color: 0xb4dcff, emissive: 0x0a3a78, specular: 0xffffff, shininess: 220, reflectivity: .42, combine: T.MixOperation, transparent: true, opacity: .78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const TRACK_MAT = new T.MeshPhongMaterial({ vertexColors: true, color: 0xb4dcff, emissive: 0x0a3a78, specular: 0x9fb6d0, shininess: 180, reflectivity: .4, combine: T.MixOperation, transparent: true, opacity: .78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const CRYSTAL_MAT = new T.MeshPhongMaterial({ color: 0x8fd8ff, emissive: 0x1a6aa8, specular: 0xffffff, shininess: 120, reflectivity: .45, combine: T.MixOperation, flatShading: true, transparent: true, opacity: .78 });
 const BLOCK_MAT = new T.MeshPhongMaterial({ color: 0xa6e2ff, emissive: 0x1d6fa6, specular: 0xffffff, shininess: 120, reflectivity: .4, combine: T.MixOperation, flatShading: true, transparent: true, opacity: .8 });
 function trackIceMesh() {
-  const HW = COURSE.W + 5, st = COURSE.STEP, s0 = -24, s1 = CRS.L + 110, nr = Math.round((s1 - s0)/st) + 1, nc = Math.round(HW*2/st) + 1, pos = new Float32Array(nr*nc*3), uv = new Float32Array(nr*nc*2), idx = [];
+  const HW = COURSE.W + 5, st = COURSE.STEP, s0 = -24, s1 = CRS.L + 110, nr = Math.round((s1 - s0)/st) + 1, nc = Math.round(HW*2/st) + 1, pos = new Float32Array(nr*nc*3), uv = new Float32Array(nr*nc*2), col = new Float32Array(nr*nc*4), idx = [];
   for (let i = 0; i < nr; i++) { const s = s0 + i*st, cx = centerX(s);
-    for (let j = 0; j < nc; j++) { const dx = -HW + j*st, x = cx + dx, k = i*nc + j, out = Math.max(0, Math.abs(dx) - COURSE.W - .5);
-      pos[k*3] = x; pos[k*3 + 1] = terrainY(s, x) + .06 - out*out*.35; pos[k*3 + 2] = s; uv[k*2] = x/15; uv[k*2 + 1] = s/15; } }
+    for (let j = 0; j < nc; j++) { const dx = -HW + j*st, x = cx + dx, k = i*nc + j, out = Math.max(0, Math.abs(dx) - COURSE.W - .5), f = iceField(s, x);
+      pos[k*3] = x; pos[k*3 + 1] = terrainY(s, x) + .06 - out*out*.35 - (1 - f)*.08; pos[k*3 + 2] = s; uv[k*2] = x/15; uv[k*2 + 1] = s/15; col.set([1, 1, 1, f], k*4); } }
   for (let i = 0; i < nr - 1; i++) for (let j = 0; j < nc - 1; j++) { const a = i*nc + j, b = a + 1, c = a + nc, d = c + 1; idx.push(a, c, b, b, c, d); }
-  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setAttribute('color', new T.BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
   const m = new T.Mesh(g, TRACK_MAT); m.renderOrder = 1; return m;
 }
 // kryształy lodu: kępy po bokach doliny (poza trasą, bez kolizji)
@@ -147,4 +148,25 @@ function crystalList() {
     const cx = centerX(s) + side*rr(COURSE.W + 1.5, COURSE.W + 12), n = 4 + (rnd()*4 | 0), sc = rr(1, 2.4);
     for (let k = 0; k < n; k++) out.push({ s: s + rr(-1.2, 1.2), x: cx + rr(-1.1, 1.1), sc: sc*rr(.5, 1.1), a: rr(0, TAU), tx: rr(-.35, .35), tz: rr(-.35, .35) }); }
   return out;
+}
+
+/* ---------- ślady nart na śniegu (nie na lodzie): ciemniejsze rowki nart i jaśniejsze wgniecenie od brzucha, instancje płaskich pasków ---------- */
+const TRAIL = { ski: null, belly: null, n: 0, max: 3000, dist: 0 };
+function trailInit(scene) {
+  const geo = new T.PlaneGeometry(1, 1).rotateX(-PI/2), mk = (color, op) => { const m = new T.InstancedMesh(geo, new T.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), TRAIL.max*2);
+    m.count = 0; m.frustumCulled = false; m.renderOrder = 1; scene.add(m); return m; };
+  TRAIL.belly = mk(0x9db8da, .5); TRAIL.ski = mk(0x5f7fae, .62);
+}
+function trailReset() { TRAIL.n = 0; TRAIL.dist = 0; if (TRAIL.ski) { TRAIL.ski.count = 0; TRAIL.belly.count = 0; } }
+const _tq = new T.Quaternion(), _tq2 = new T.Quaternion(), _tm = new T.Matrix4(), _tp = new T.Vector3(), _ts = new T.Vector3(), _ty = new T.Vector3(0, 1, 0), _tn = new T.Vector3();
+function trailPut(mesh, i, x, y, z, nx, nz, psi, w, len) {
+  _tq.setFromUnitVectors(_ty, _tn.set(nx, 1, nz).normalize()); _tq2.setFromAxisAngle(_ty, psi); _tq.multiply(_tq2); _tp.set(x, y + .04, z); _ts.set(w, 1, len); _tm.compose(_tp, _tq, _ts); mesh.setMatrixAt(i, _tm);
+}
+// dist = przebyta droga od ostatniego śladu; zwraca true, gdy dodano
+function trailAdd(x, y, z, psi, nx, nz, step) {
+  if (TRAIL.n >= TRAIL.max) return false;
+  const rx = Math.cos(psi), rz = -Math.sin(psi), n = TRAIL.n++;
+  trailPut(TRAIL.ski, n*2, x + rx*.3, y, z + rz*.3, nx, nz, psi, .2, step*1.08); trailPut(TRAIL.ski, n*2 + 1, x - rx*.3, y, z - rz*.3, nx, nz, psi, .2, step*1.08);
+  trailPut(TRAIL.belly, n, x, y, z, nx, nz, psi, .8, step*1.08);
+  TRAIL.ski.count = TRAIL.n*2; TRAIL.belly.count = TRAIL.n; TRAIL.ski.instanceMatrix.needsUpdate = TRAIL.belly.instanceMatrix.needsUpdate = true; return true;
 }

@@ -66,6 +66,7 @@ h1{font:400 clamp(2.6rem,12vmin,4rem)/.95 Bangers,var(--font);margin:0;letter-sp
 .sub{margin:6px 0 10px;font-size:1.1rem;font-weight:600}
 .q{margin:8px 0 6px;text-align:left;font-weight:800;font-size:1rem;opacity:.85}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.row3 .pick{height:52px;flex-direction:row;font-size:1rem}
 #bGo{width:100%;height:66px;font-size:1.8rem;margin-top:14px;border-radius:26px}
 #bBack,#bAgain,#bHome,#bAgain2{width:100%;height:56px;margin-top:10px;font-size:1.25rem}
 .foot{display:flex;align-items:center;gap:10px;margin-top:12px;text-align:left}
@@ -130,6 +131,14 @@ h1{font:400 clamp(2.6rem,12vmin,4rem)/.95 Bangers,var(--font);margin:0;letter-sp
       <button class="btn pick" data-ctrl="tilt" aria-pressed="true"><span class="ico">📱</span>Przechylaj telefon</button>
       <button class="btn pick" data-ctrl="buttons" aria-pressed="false"><span class="ico">👆</span>Guziki</button>
     </div>
+    <div id="sensBox">
+      <p class="q">Czułość przechylania</p>
+      <div class="row3">
+        <button class="btn pick" data-sens="0" aria-pressed="false">🐢 mała</button>
+        <button class="btn pick" data-sens="1" aria-pressed="true">🐧 średnia</button>
+        <button class="btn pick" data-sens="2" aria-pressed="false">🐇 duża</button>
+      </div>
+    </div>
     <button class="btn go" id="bGo">Zjeżdżamy!</button>
     <button class="btn" id="bBack" hidden>Dalej</button>
     <div class="foot">
@@ -168,6 +177,8 @@ h1{font:400 clamp(2.6rem,12vmin,4rem)/.95 Bangers,var(--font);margin:0;letter-sp
 <script src="../lib/audio/speech.js"></script>
 <script src="../models/animals.js"></script>
 <script src="slope.js"></script>
+<script src="trees.js"></script>
+<script src="music.js"></script>
 <script src="fx.js"></script>
 <script src="game.js"></script>
 <script src="../lib/common/screen.js"></script>

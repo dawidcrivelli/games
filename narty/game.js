@@ -17,7 +17,9 @@ const renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: !LITE, powerPr
 renderer.setPixelRatio(LITE ? (IS_TEST ? 1 : .6) : Math.min(devicePixelRatio || 1, 1.75));
 const V3 = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const dummy = new T.Object3D();
-const SUN_EL = 9*PI/180, SUN_AZ = -24*PI/180, SUN_D = V3(Math.sin(SUN_AZ)*Math.cos(SUN_EL), Math.sin(SUN_EL), Math.cos(SUN_AZ)*Math.cos(SUN_EL));   // słońce nisko, z przodu po lewej
+const SUN_D = V3(), SUN = { az: 0, el: 0 };   // kierunek słońca (wektor zmieniany w miejscu — używa go niebo, światło i nakładka); az od +z w stronę +x
+function setSun(az, el) { SUN.az = az; SUN.el = el; SUN_D.set(Math.sin(az)*Math.cos(el), Math.sin(el), Math.cos(az)*Math.cos(el)); }
+setSun(-24*PI/180, 9*PI/180);
 const scene = new T.Scene(); scene.background = new T.Color(0xdbebf5); scene.fog = new T.Fog(0xdbebf5, 70, 270);
 const camera = new T.PerspectiveCamera(58, 1, .3, 760); scene.add(camera);
 scene.add(new T.HemisphereLight(0x9cc8ff, 0xb8d4ee, .5));                       // niebo chłodne, odbicie od śniegu jasne
@@ -25,21 +27,21 @@ const sunL = new T.DirectionalLight(0xffe0b0, 1.05); scene.add(sunL, sunL.target
 renderer.shadowMap.enabled = !LITE; renderer.shadowMap.type = T.PCFSoftShadowMap; sunL.castShadow = !LITE;
 Object.assign(sunL.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 260 }); sunL.shadow.mapSize.set(2048, 2048); sunL.shadow.bias = -.0007; sunL.shadow.normalBias = .12;
 const dome = skyDome(SUN_D, 600); scene.add(dome);
-iceInit(skyEnv(renderer, SUN_D)); sunFxInit();
+const env = skyEnv(renderer, SUN_D); iceInit(env); sunFxInit();
 const uScale = { value: 300 };                                                   // skala punktów (połowa wysokości bufora)
 const fitCam = fitView(renderer, camera), resize = () => { fitCam(); uScale.value = innerHeight*renderer.getPixelRatio()*.5; }; addEventListener('resize', resize); resize();
 ZOO.cfg.cast = !LITE;
 particlesInit(scene, LITE ? 260 : 700);
-const powder = powderInit(scene, LITE ? 50 : 150, uScale);
+const powder = powderInit(scene, LITE ? 50 : 150, uScale); trailInit(scene);
 
 /* =====================================================================
    STAN
    ===================================================================== */
-const S = { mode: 'menu', ctrl: Q.get('ctrl') === 'buttons' ? 'buttons' : 'tilt', muted: false, seed: 1, t: 0, runT: 0, cd: 0, cdN: 9, got: 0, hits: 0, tricks: 0, paused: false, camSnap: true, finT: 0, force: null, best: null, first: true };
+const S = { mode: 'menu', ctrl: Q.get('ctrl') === 'buttons' ? 'buttons' : 'tilt', muted: false, seed: 1, t: 0, runT: 0, cd: 0, cdN: 9, got: 0, hits: 0, tricks: 0, paused: false, camSnap: true, finT: 0, force: null, best: null, first: true, sens: 1, uf: 0 };
 const P = { x: 0, y: 0, s: 0, psi: 0, v: 0, vy: 0, air: false, airT: 0, trick: false, flip: 0, rampT: 0, hit: 0, inv: 0, camYaw: 0, pitch: 0, roll: 0, pts: 0 };
 const keys = { left: 0, right: 0, fast: 0, up: 0, down: 0 };
-try { const sv = JSON.parse(localStorage.getItem('narty') || 'null'); if (sv) { if (!Q.has('ctrl') && (sv.ctrl === 'tilt' || sv.ctrl === 'buttons')) S.ctrl = sv.ctrl; S.muted = !!sv.muted; S.best = sv.best || null; } } catch (e) {}
-const save = () => { try { localStorage.setItem('narty', JSON.stringify({ ctrl: S.ctrl, muted: S.muted, best: S.best })); } catch (e) {} };
+try { const sv = JSON.parse(localStorage.getItem('narty') || 'null'); if (sv) { if (!Q.has('ctrl') && (sv.ctrl === 'tilt' || sv.ctrl === 'buttons')) S.ctrl = sv.ctrl; S.muted = !!sv.muted; S.best = sv.best || null; if (sv.sens >= 0 && sv.sens <= 2) S.sens = sv.sens|0; } } catch (e) {}
+const save = () => { try { localStorage.setItem('narty', JSON.stringify({ ctrl: S.ctrl, muted: S.muted, best: S.best, sens: S.sens })); } catch (e) {} };
 AU.muted = () => S.muted;
 
 /* =====================================================================
@@ -58,11 +60,9 @@ const shadow = new T.Mesh(new T.CircleGeometry(1, 18).rotateX(-PI/2), new T.Mesh
    ŚWIAT: teren, drzewa, kamienie, bałwany, skocznie, rybki, łuki, góry
    ===================================================================== */
 let glit = null, WG = null, fishB = null, fishT = null, snowmen = [], debris = [], mCount = 0;
-const mTrunk = lam(0x7a4e2c), mLeaf = lam(0xffffff), mSnowW = lam(0xe9f4ff);
-const TREE_COL = [0x2f7d46, 0x3a8f4f, 0x2a6e44, 0x4a9a55].map(c => new T.Color(c));
+const TREE = { geo: { hi: treeGeo('hi'), lo: treeGeo('lo'), fat: treeGeo('fat') }, mat: new T.MeshLambertMaterial({ vertexColors: true }) };
 const GEO = {
-  trunk: new T.CylinderGeometry(.22, .3, 1.4, 6).translate(0, .7, 0), c1: new T.ConeGeometry(1.8, 2.8, 8).translate(0, 2.7, 0), c2: new T.ConeGeometry(1.3, 2.3, 8).translate(0, 3.85, 0),
-  cap: new T.ConeGeometry(.78, 1.1, 8).translate(0, 4.65, 0), crystal: new T.CylinderGeometry(.04, .3, 2.6, 6).translate(0, 1.3, 0), rock: new T.DodecahedronGeometry(1, 0),
+  crystal: new T.CylinderGeometry(.04, .3, 2.6, 6).translate(0, 1.3, 0), rock: new T.DodecahedronGeometry(1, 0),
   fishB: new T.SphereGeometry(.5, 10, 8).scale(1.1, .55, .38), fishT: new T.ConeGeometry(.3, .45, 6).rotateZ(-PI/2).scale(1, 1, .3).translate(-.72, 0, 0),
 };
 
@@ -70,14 +70,13 @@ const FROZEN = frozenTex();
 function terrainMesh() {
   const s0 = -40, s1 = CRS.L + 140, st = COURSE.STEP, nr = Math.round((s1 - s0)/st) + 1, nc = Math.round(COURSE.HALF*2/st) + 1;
   const pos = new Float32Array(nr*nc*3), col = new Float32Array(nr*nc*3), uv = new Float32Array(nr*nc*2), idx = [];
-  const deep = [.30, .58, .90], cyan = [.50, .84, 1.0], pale = [.80, .93, 1.0], snow = [.90, .95, 1.0], mx = (a, b, t) => [a[0] + (b[0] - a[0])*t, a[1] + (b[1] - a[1])*t, a[2] + (b[2] - a[2])*t];
+  const deep = [.30, .58, .90], cyan = [.50, .84, 1.0], pale = [.80, .93, 1.0], pack = [.97, .985, 1.0], bank = [.88, .94, 1.0], mx = (a, b, t) => [a[0] + (b[0] - a[0])*t, a[1] + (b[1] - a[1])*t, a[2] + (b[2] - a[2])*t];
   for (let i = 0; i < nr; i++) { const s = s0 + i*st, cx = centerX(s);
     for (let j = 0; j < nc; j++) { const dx = -COURSE.HALF + j*st, x = cx + dx, q = i*nc + j, k = q*3, e = Math.max(0, Math.abs(dx) - COURSE.W);
       pos[k] = x; pos[k + 1] = terrainY(s, x); pos[k + 2] = s; uv[q*2] = x/20; uv[q*2 + 1] = s/20;
-      const t1 = .5 + .5*Math.sin(s*.045 + x*.06 + 2*Math.sin(x*.03)), t2 = .5 + .5*Math.sin(s*.11 - x*.09)*Math.sin(x*.07 + s*.02);
-      let c = mx(mx(deep, cyan, t1), pale, t2*.45);                                    // trasa: głęboki lód, turkus, jasne zmrożenia
-      const sn = Math.min(1, e*.11); c = mx(c, mx(snow, pale, t2*.5), sn*(t1 > .72 && sn < .8 ? .45 : 1));   // za brzegiem: śnieg (z lodowymi plamami)
-      const n = .96 + .08*Math.sin(s*.9 + x*.7)*Math.sin(s*.37 - x*.5); col[k] = c[0]*n; col[k + 1] = c[1]*n; col[k + 2] = c[2]*n; } }
+      const t1 = .5 + .5*Math.sin(s*.045 + x*.06 + 2*Math.sin(x*.03)), t2 = .5 + .5*Math.sin(s*.11 - x*.09)*Math.sin(x*.07 + s*.02), f = iceField(s, x);
+      const ice = mx(mx(deep, cyan, t1), pale, t2*.45), snow = mx(pack, bank, Math.min(1, e*.08 + t2*.25));      // lód: głęboki błękit i turkus; śnieg: ubity, na brzegach bardziej niebieskawy
+      const c = mx(snow, ice, f), n = .97 + .06*Math.sin(s*.9 + x*.7)*Math.sin(s*.37 - x*.5); col[k] = c[0]*n; col[k + 1] = c[1]*n; col[k + 2] = c[2]*n; } }
   for (let i = 0; i < nr - 1; i++) for (let j = 0; j < nc - 1; j++) { const a = i*nc + j, b = a + 1, c = a + nc, d = c + 1; idx.push(a, c, b, b, c, d); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   const m = new T.Mesh(g, new T.MeshPhongMaterial({ vertexColors: true, map: FROZEN, specular: 0x7a8ea8, shininess: 40 })); m.receiveShadow = true; return m;
@@ -88,11 +87,10 @@ function instanced(geo, mat, list, fn) {
   m.count = list.length; m.instanceMatrix.needsUpdate = true; m.frustumCulled = false; m.castShadow = !LITE; m.receiveShadow = !LITE; return m;
 }
 function addTrees(g) {
-  const list = CRS.trees.concat(CRS.obst.filter(o => o.k === 'tree'));
   const place = (d, o) => { d.position.set(o.x, terrainY(o.s, o.x) - .1, o.s); d.rotation.set(0, o.a, 0); d.scale.set(o.sc, o.sc*(.9 + (o.a % 1)*.3), o.sc); };
-  g.add(instanced(GEO.trunk, mTrunk, list, place));
-  for (const k of ['c1', 'c2']) { const m = instanced(GEO[k], mLeaf, list, (d, o, i, mm) => { place(d, o); mm.setColorAt(i, TREE_COL[Math.floor((o.c !== undefined ? o.c*4 : o.a) % 4)] || TREE_COL[0]); }); g.add(m); }
-  g.add(instanced(GEO.cap, mSnowW, list, place));
+  const tint = (d, o, i, m) => { const k = .86 + ((o.a*7.3) % 1)*.22; m.setColorAt(i, new T.Color(k, k, k*1.02)); };
+  const near = CRS.obst.filter(o => o.k === 'tree'), bulk = CRS.trees.filter(o => o.c >= .3), fat = CRS.trees.filter(o => o.c < .3);
+  for (const [list, geo] of [[near, TREE.geo.hi], [bulk, TREE.geo.lo], [fat, TREE.geo.fat]]) if (list.length) g.add(instanced(geo, TREE.mat, list, (d, o, i, m) => { place(d, o); tint(d, o, i, m); }));
   const rocks = CRS.obst.filter(o => o.k === 'rock');
   if (rocks.length) g.add(instanced(GEO.rock, BLOCK_MAT, rocks, (d, o) => { d.position.set(o.x, terrainY(o.s, o.x) + .15, o.s); d.rotation.set(o.a, o.a*2, 0); d.scale.set(o.sc*1.05, o.sc*.75, o.sc*.9); }));
 }
@@ -107,11 +105,11 @@ function snowman(o) {
 function rampMesh(r) {
   const NS = 6, NW = 2, pos = [], col = [], top = (i, j) => { const s = r.s0 + r.len*i/NS, x = r.x - r.wid/2 + r.wid*j/NW; return [x, terrainY(s, x) + r.h*i/NS + .04, s]; };
   const low = p => [p[0], terrainY(p[2], p[0]) - .3, p[2]], quad = (a, b, c, d, cl) => { for (const p of [a, b, c, a, c, d]) { pos.push(...p); col.push(cl[0], cl[1], cl[2]); } };
-  for (let i = 0; i < NS; i++) for (let j = 0; j < NW; j++) quad(top(i, j), top(i + 1, j), top(i + 1, j + 1), top(i, j + 1), i % 2 ? [1, .55, .25] : [1, .95, .88]);
+  for (let i = 0; i < NS; i++) for (let j = 0; j < NW; j++) quad(top(i, j), top(i + 1, j), top(i + 1, j + 1), top(i, j + 1), i % 2 ? [1, .72, .4] : [1, 1, 1]);
   for (let i = 0; i < NS; i++) { quad(top(i, 0), low(top(i, 0)), low(top(i + 1, 0)), top(i + 1, 0), [.5, .62, .8]); quad(top(i, NW), top(i + 1, NW), low(top(i + 1, NW)), low(top(i, NW)), [.5, .62, .8]); }
   for (let j = 0; j < NW; j++) quad(top(NS, j), low(top(NS, j)), low(top(NS, j + 1)), top(NS, j + 1), [.5, .62, .8]);
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
-  const m = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
+  const m = new T.Mesh(g, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, emissive: 0x3a2a20 }));
   for (const s of [-1, 1]) { const p = top(NS, s > 0 ? NW : 0); mesh(new T.CylinderGeometry(.05, .05, 1.6, 5), lam(0xff7a2c), p[0], p[1] + .8, p[2], m); mesh(new T.ConeGeometry(.35, .8, 6), lam(0xff7a2c), p[0], p[1] + 1.9, p[2], m); }
   return m;
 }
@@ -133,7 +131,7 @@ function buildWorld(sd) {
   WG.add(archMesh('START', 4, 0xff6a4a), archMesh('META', CRS.goals.finish, 0x2fa8ff));
   // rybki: instancje, co klatkę obracane (updFish)
   for (const f of CRS.fish) f.y = groundY(f.s, f.x) + f.up;
-  fishB = new T.InstancedMesh(GEO.fishB, lam(0xffc42e), CRS.fish.length); fishT = new T.InstancedMesh(GEO.fishT, lam(0xff6a1c), CRS.fish.length);
+  fishB = new T.InstancedMesh(GEO.fishB, lam(0xffc42e, { emissive: 0x6a4a00 }), CRS.fish.length); fishT = new T.InstancedMesh(GEO.fishT, lam(0xff6a1c, { emissive: 0x602000 }), CRS.fish.length);
   fishB.frustumCulled = fishT.frustumCulled = false; WG.add(fishB, fishT);
   // lód i migotanie śniegu
   WG.add(trackIceMesh()); for (const p of CRS.ice) WG.add(iceMesh(p));
@@ -141,12 +139,26 @@ function buildWorld(sd) {
   glit = glitterPoints(LITE ? 900 : 3400, uScale); WG.add(glit);
   updFish(0); hud();
 }
-const FAR = new T.Group(); scene.add(FAR);
-{ const cols = [], g = new T.ConeGeometry(95, 170, 7, 3).translate(0, 85, 0), pa = g.attributes.position, fc = new T.Color(0xcfe6f7), mid = new T.Color(0x86b4e6), top = new T.Color(0xffffff);
+const FAR = new T.Group(), FAR_N = 14; scene.add(FAR);
+{ const g = new T.ConeGeometry(95, 170, 7, 3).translate(0, 85, 0), pa = g.attributes.position, cols = [], fc = new T.Color(0xcfe6f7), mid = new T.Color(0x86b4e6), top = new T.Color(0xffffff);
   for (let i = 0; i < pa.count; i++) { const h = pa.getY(i)/170, c = h < .3 ? fc.clone().lerp(mid, h/.3) : mid.clone().lerp(top, Math.min(1, (h - .3)/.22)); cols.push(c.r, c.g, c.b); }
   g.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
   const m = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false });
-  [-165, -135, -104, -78, 7, 26, 47, 70, 94, 118, 145, 172].forEach((az, i) => { const a = az*PI/180, h = 1 + ((i*37) % 60)/100, mt = new T.Mesh(g, m); mt.position.set(Math.sin(a)*400, 0, Math.cos(a)*400); mt.scale.set(1.1, h, 1.1); mt.rotation.y = i; FAR.add(mt); }); }
+  for (let i = 0; i < FAR_N; i++) FAR.add(new T.Mesh(g, m)); }
+function placeFar() {   // pasmo gór dookoła; przy niskim słońcu zostaje przed nim luka, żeby go nie zasłaniały
+  const gap = SUN.el < .45 ? 26*PI/180 : 0;
+  FAR.children.forEach((mt, i) => { const a = (i + ((i*53) % 10)/25)*TAU/FAR_N, d = Math.abs(Math.atan2(Math.sin(a - SUN.az), Math.cos(a - SUN.az)));
+    mt.visible = d > gap; mt.position.set(Math.sin(a)*400, 0, Math.cos(a)*400); mt.scale.set(1.1, 1 + ((i*37) % 60)/100, 1.1); mt.rotation.y = i; });
+}
+// słońce co zjazd w innym miejscu: najczęściej nisko z przodu (po lewej albo po prawej), czasem z boku albo z tyłu i wyżej
+function pickSun() {
+  const r = Math.random(), side = Math.random() < .5 ? -1 : 1, d = PI/180;
+  if (Q.has('sun')) { const [a, e] = Q.get('sun').split(',').map(Number); setSun(a*d, (e || 10)*d); }
+  else if (r < .55) setSun(side*(14 + Math.random()*32)*d, (7 + Math.random()*9)*d);
+  else if (r < .8) setSun(side*(55 + Math.random()*45)*d, (14 + Math.random()*16)*d);
+  else setSun(side*(120 + Math.random()*55)*d, (25 + Math.random()*20)*d);
+  env.update(); placeFar();
+}
 function updFish(t) {
   CRS.fish.forEach((f, i) => { const k = f.got ? 0 : 1; dummy.position.set(f.x, f.y + Math.sin(t*3 + i)*.12, f.s); dummy.rotation.set(0, t*1.8 + i, Math.sin(t*2 + i)*.15); dummy.scale.setScalar(k*1.25); dummy.updateMatrix(); fishB.setMatrixAt(i, dummy.matrix); fishT.setMatrixAt(i, dummy.matrix); });
   fishB.instanceMatrix.needsUpdate = fishT.instanceMatrix.needsUpdate = true;
@@ -157,7 +169,7 @@ function updFish(t) {
    ===================================================================== */
 let wind = null;
 function audioInit() {
-  critAudioInit(); if (AU.master) AU.master.gain.value = S.muted ? 0 : .8;
+  critAudioInit(); if (AU.master) AU.master.gain.value = S.muted ? 0 : .8; musicStart();
   if (!wind && AU.ctx && AU.noiseBuf) { const c = AU.ctx, src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); src.buffer = AU.noiseBuf; src.loop = true; f.type = 'bandpass'; f.frequency.value = 600; f.Q.value = .6; g.gain.value = 0; src.connect(f); f.connect(g); g.connect(AU.master); src.start(); wind = { f, g }; }
 }
 const snd = {
@@ -175,6 +187,7 @@ function windUpd() { if (!wind || !AU.ctx) return; const k = S.mode === 'run' ||
 /* =====================================================================
    STEROWANIE
    ===================================================================== */
+const TILT_BASE = 30, TILT_FULL = [15, 10, 7];   // enableTilt(30): tilt.x = stopnie/30; pełny skręt przy TILT_FULL stopni przechyłu (mała / średnia / duża czułość)
 const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'fast' };
 addEventListener('keydown', e => { const k = KEYMAP[e.code]; if (k) { keys[k] = 1; e.preventDefault(); } if (e.code === 'Escape' && (S.mode === 'run')) pauseGame(); });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = 0; });
@@ -183,7 +196,7 @@ addEventListener('orientationchange', () => { tilt.cal = true; });
 function readInput() {
   if (S.force) return S.force;
   let u = keys.right - keys.left, sy = keys.up ? 1 : keys.down ? -1 : keys.fast ? 1 : 0;
-  if (tilt.on) { u = tiltCurve(tilt.x, .07, .85); sy = tiltCurve(tilt.y, .12, .85); }
+  if (tilt.on) { const full = TILT_FULL[S.sens]; u = tiltCurve(tilt.x*TILT_BASE/full, .1, .9); sy = tiltCurve(tilt.y*TILT_BASE/(full*1.25), .22, .9); }
   return { u: -u, sy };   // u > 0 = w stronę +x świata = w LEWO na ekranie; sterowanie „w prawo” musi dać −x
 }
 // autopilot do testów: omija przeszkody i zbiera rybki
@@ -201,7 +214,7 @@ function botInput() {
    ===================================================================== */
 const showBig = txt => { const b = $('big'); b.textContent = txt; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); };
 function resetPlayer() {
-  Object.assign(P, { s: 4, x: centerX(4), psi: 0, v: 0, vy: 0, air: false, airT: 0, trick: false, flip: 0, rampT: 0, hit: 0, inv: 0, pitch: 0, roll: 0, camYaw: 0 });
+  Object.assign(P, { s: 4, x: centerX(4), psi: 0, v: 0, vy: 0, air: false, airT: 0, trick: false, flip: 0, rampT: 0, hit: 0, inv: 0, pitch: 0, roll: 0, camYaw: 0, stick: .6 });
   P.y = groundY(P.s, P.x); S.got = 0; S.hits = 0; S.tricks = 0; S.runT = 0; S.finT = 0; poseRig(0); S.camSnap = true;
 }
 function puff(x, y, z, n, sp, r = 1, g = 1, b = 1) { for (let i = 0; i < n; i++) emit(x + rr(-.4, .4), y + .2, z + rr(-.4, .4), rr(-sp, sp), rr(sp*.4, sp*1.2), rr(-sp, sp), rr(.4, .9), r, g, b, 7);
@@ -219,27 +232,30 @@ function hud() { $('nFish').textContent = S.got; $('tFish').textContent = '/' + 
 function physics(dt) {
   const fin = S.mode === 'finish', run = S.mode === 'run', count = S.mode === 'count';
   const inp = count ? { u: 0, sy: 0 } : fin ? { u: 0, sy: -1 } : readInput();
-  P.hit = Math.max(0, P.hit - dt); P.inv = Math.max(0, P.inv - dt); P.rampT = Math.max(0, P.rampT - dt);
+  if (!S.force && !count && !fin) { S.uf += (inp.u - S.uf)*Math.min(1, dt*12); inp.u = S.uf; }   // wygładzenie drżenia ręki
+  P.stick = Math.max(0, P.stick - dt); P.hit = Math.max(0, P.hit - dt); P.inv = Math.max(0, P.inv - dt); P.rampT = Math.max(0, P.rampT - dt);
   let vt = inp.sy >= 0 ? lerp(BASE_V, MAX_V, inp.sy) : lerp(BASE_V, MIN_V, -inp.sy); if (count) vt = 0; if (fin) vt = 0;
-  const onIce = !P.air && !count && iceAt(P.s, P.x); if (onIce) vt += 5;
-  if (onIce && !P.onIce) { tone(1500, .22, 'sine', .14, 2400); burst(5000, .25, .12, 0, 2); if (!S.iceSeen) { S.iceSeen = true; toast('Lód! Ale się ślizga!', 2400); lektor('Lód!'); } }
-  P.onIce = onIce;
+  const fk = !P.air && !count ? iceField(P.s, P.x) : 0, onIce = fk > .5, turbo = !P.air && !count && iceAt(P.s, P.x);   // lód (pole 0..1): szybciej i ślisko; turbo-tafla: mocniej
+  vt += 3.5*fk + (turbo ? 5 : 0);
+  if (turbo && !P.onIce) { tone(1500, .22, 'sine', .14, 2400); burst(5000, .25, .12, 0, 2); if (!S.turboSeen) { S.turboSeen = true; toast('Turbo lód! Szybciej!', 2200); lektor('Turbo!'); } }
+  if (onIce && !P.onIce) { if (!S.iceSeen) { S.iceSeen = true; toast('Lód! Ale się ślizga!', 2400); lektor('Lód!'); } }
+  P.onIce = onIce || turbo;
   if (P.air) vt = Math.max(vt, P.v*.97);
   P.v += (vt - P.v)*Math.min(1, dt*(count ? 9 : vt > P.v ? .9 : fin ? 1.1 : 2.2));
   if (count) P.v = 0;
   if (run && P.v < 5) P.v = 5;
   const cx = centerX(P.s), dx = P.x - cx; let psiT = inp.u*MAX_PSI*(P.hit > 0 ? .3 : 1);
   if (Math.abs(dx) > 9 && !fin) psiT -= Math.sign(dx)*(Math.abs(dx) - 9)*.12;
-  P.psi += (psiT - P.psi)*Math.min(1, dt*(P.air ? 2 : onIce ? 2.6 : 5.5));
+  P.psi += (psiT - P.psi)*Math.min(1, dt*(P.air ? 2 : 5.5 - 3*Math.max(fk, turbo ? 1 : 0)));
   P.x += P.v*Math.sin(P.psi)*dt; P.s += P.v*Math.cos(P.psi)*dt;
   const ex = P.x - centerX(P.s); if (Math.abs(ex) > 14.5) { P.x = centerX(P.s) + Math.sign(ex)*14.5; P.psi -= Math.sign(ex)*.05; P.v *= .995; }
   if (dt > 1e-4) {
     const gh = groundY(P.s, P.x); if (rampLift(P.s, P.x) > .3) P.rampT = .5;
     if (!P.air) { const yb = P.y + P.vy*dt - .5*GRAV*dt*dt;
-      if (gh >= yb - .03) { P.vy = clamp((gh - P.y)/dt, -22, 22); P.y = gh; }
+      if (gh >= yb - .03 - .12*Math.min(1, P.stick)) { P.vy = clamp((gh - P.y)/dt, -22, 22); P.y = gh; }
       else { P.air = true; P.airT = 0; P.y = yb; P.vy -= GRAV*dt; P.trick = P.rampT > 0 && P.y - gh > .1; if (P.trick) { P.flip = 0; snd.jump(); } } }
     else { P.vy -= GRAV*dt; P.y += P.vy*dt; P.airT += dt; if (P.trick && P.flip < TAU) P.flip = Math.min(TAU, P.flip + dt*7.2);
-      if (P.y <= gh) { P.air = false; P.y = gh; P.vy = 0; snd.land(); puff(P.x, P.y, P.s, 12, 3); if (P.trick && P.flip >= TAU - .6) { S.tricks++; snd.trick(); showBig('Super!'); lektor('Super!', { pilne: true }); } P.trick = false; } }
+      if (P.y <= gh) { P.air = false; P.y = gh; P.stick = .4; { const fx = Math.sin(P.psi), fz = Math.cos(P.psi); P.vy = (groundY(P.s + fz*.5, P.x + fx*.5) - gh)*2*P.v*Math.cos(P.psi)*.5/Math.max(.5, Math.cos(P.psi)); } snd.land(); puff(P.x, P.y, P.s, 12, 3); if (P.trick && P.flip >= TAU - .6) { S.tricks++; snd.trick(); showBig('Super!'); lektor('Super!', { pilne: true }); } P.trick = false; } }
   }
   if (!P.air && P.flip > 0) P.flip = P.flip > PI ? Math.min(TAU, P.flip + dt*9) : Math.max(0, P.flip - dt*9);
   if (P.flip >= TAU && !P.air) P.flip = 0;
@@ -248,10 +264,13 @@ function physics(dt) {
   if (run || fin) for (const f of CRS.fish) { if (f.got || Math.abs(f.s - P.s) > 2) continue; if (Math.hypot(f.s - P.s, f.x - P.x) < 1.7 && Math.abs(f.y - (P.y + .5)) < 1.9) takeFish(f); }
   if (run) { S.runT += dt; if (P.s >= CRS.goals.finish) finishRun(); }
   if (fin) { S.finT += dt; if (P.v < .6 || S.finT > 4.5) endRun(); }
-  // puder za nartami (duże, miękkie, półprzezroczyste kłęby) + drobne iskierki; na lodzie niebieskie iskry
-  if (!P.air && P.v > 3 && (run || fin)) { const k = P.v/MAX_V, n = Math.min(2, Math.ceil(P.v*dt*.5 + Math.random()*.6)), bx = -Math.sin(P.psi), bz = -Math.cos(P.psi);
-    for (let i = 0; i < n; i++) powder.emit(P.x + bx*1.1 + rr(-.5, .5), P.y + .2, P.s + bz*1.1, rr(-1.6, 1.6) + bx*P.v*.1, rr(.4, 1.4)*(.6 + k), rr(-1, 1) + bz*P.v*.1, rr(.7, 1.3), rr(1.1, 2.2)*(.7 + k*.6));
-    if (onIce) for (let i = 0; i < 2; i++) emit(P.x + rr(-.6, .6), P.y + .2, P.s + rr(-.6, .6), rr(-2, 2), rr(1, 3), rr(-2, 2), rr(.4, .8), .7, .9, 1, 5); }
+  // ślady nart i wgniecenie od brzucha — tylko na śniegu; na lodzie niebieskie iskierki; puder zza nart
+  if (!P.air && P.v > 2 && (run || fin)) { S.trailD += P.v*dt*Math.cos(P.psi);
+    if (S.trailD >= .9 && fk < .42 && P.rampT <= 0) { S.trailD = 0; const nx = (groundY(P.s, P.x - 1) - groundY(P.s, P.x + 1))/2, nz = (groundY(P.s - 1, P.x) - groundY(P.s + 1, P.x))/2; trailAdd(P.x, P.y, P.s, P.psi, nx, nz, .9); }
+    else if (S.trailD >= .9) S.trailD = .9; }
+  if (!P.air && P.v > 3 && (run || fin)) { const k = P.v/MAX_V, snow = 1 - fk, n = Math.min(2, Math.ceil(P.v*dt*.5*(.35 + snow) + Math.random()*.6)), bx = -Math.sin(P.psi), bz = -Math.cos(P.psi);
+    if (snow > .3) for (let i = 0; i < n; i++) powder.emit(P.x + bx*1.1 + rr(-.5, .5), P.y + .2, P.s + bz*1.1, rr(-1.6, 1.6) + bx*P.v*.1, rr(.4, 1.4)*(.6 + k), rr(-1, 1) + bz*P.v*.1, rr(.7, 1.3), rr(1.1, 2.2)*(.7 + k*.6));
+    if (fk > .4 || turbo) for (let i = 0; i < 2; i++) emit(P.x + rr(-.6, .6), P.y + .2, P.s + rr(-.6, .6), rr(-2, 2), rr(1, 3), rr(-2, 2), rr(.4, .8), .7, .9, 1, 5); }
 }
 function poseRig(dt) {
   const f = V3(Math.sin(P.psi), 0, Math.cos(P.psi)), r = V3(Math.cos(P.psi), 0, -Math.sin(P.psi)), d = 1.1;
@@ -296,6 +315,7 @@ function update(dt) {
     if (n !== S.cdN) { S.cdN = n; if (n > 0) { showBig(String(n)); snd.tick(false); } else { showBig('Jazda!'); snd.tick(true); lektor('Jazda!', { pilne: true }); } }
     if (S.cd <= .15) { S.mode = 'run'; tilt.cal = true; } }
   if (S.mode === 'count' || S.mode === 'run' || S.mode === 'finish') { physics(dt); updDebris(dt); }
+  musicEnergy(S.mode === 'run' || S.mode === 'finish' ? clamp((P.v - 10)/10, 0, 1) : 0);
   poseRig(dt); updFish(S.t); updateParticles(dt); powder.update(dt); windUpd(); updCam(dt);
   dome.position.copy(camera.position); dome.material.uniforms.uTime.value = S.t; FAR.position.set(camera.position.x, camera.position.y - 62, camera.position.z); if (glit) glit.material.uniforms.uTime.value = S.t;
   sunL.position.set(P.x + SUN_D.x*140, P.y + SUN_D.y*140, P.s + SUN_D.z*140); sunL.target.position.set(P.x, P.y, P.s); sunL.target.updateMatrixWorld(); sunFxUpdate(camera, SUN_D);
@@ -310,19 +330,20 @@ function endRun() {
   $('eBest').textContent = nw ? 'Nowy rekord!' : `Najlepiej: ${'⭐'.repeat(b.stars)}  ${b.fish} 🐟`;
   $('end').hidden = false; $('hud').hidden = true; lektor(stars === 3 ? 'Wspaniale! Trzy gwiazdki!' : 'Brawo!');
 }
-function newRun(sd) { buildWorld(sd || (Q.has('s') ? +Q.get('s') : (Math.random()*9000 | 0) + 1)); resetPlayer(); }
+function newRun(sd) { pickSun(); trailReset(); S.trailD = 0; S.uf = 0; buildWorld(sd || (Q.has('s') ? +Q.get('s') : (Math.random()*9000 | 0) + 1)); resetPlayer(); }
 function syncMenu() {
   document.querySelectorAll('[data-ctrl]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ctrl === S.ctrl));
+  document.querySelectorAll('[data-sens]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.sens === S.sens)); $('sensBox').hidden = S.ctrl !== 'tilt';
   $('sndIco').textContent = S.muted ? '🔇' : '🔊'; if (window.lektorWl) lektorWl(!S.muted);
   $('mFoot').textContent = S.ctrl === 'tilt' ? 'Pochyl telefon w lewo albo w prawo, żeby skręcić. Do przodu — szybciej, do tyłu — wolniej.' : 'Trzymaj ◀ ▶, żeby skręcać, i 💨, żeby jechać szybciej. Na komputerze: strzałki.';
   const b = S.best; $('mSub').textContent = b ? `Najlepiej: ${'⭐'.repeat(b.stars)}  ${b.fish} 🐟` : 'Pingwin zjeżdża ze stoku! Zbieraj rybki i omijaj drzewa.';
 }
 function showMenu(paused) { S.paused = !!paused; if (!paused) { S.mode = 'menu'; newRun(); } $('menu').hidden = false; $('end').hidden = true; $('hud').hidden = !paused; $('bBack').hidden = !paused; $('bGo').textContent = paused ? 'Od nowa' : 'Zjeżdżamy!'; syncMenu(); }
-function pauseGame() { if (S.mode !== 'run' && S.mode !== 'count') return; S.paused = true; S.prev = S.mode; S.mode = 'pause'; for (const k in keys) keys[k] = 0; showMenu(true); }
+function pauseGame() { if (S.mode !== 'run' && S.mode !== 'count') return; S.paused = true; S.prev = S.mode; S.mode = 'pause'; musicVol(.35); for (const k in keys) keys[k] = 0; showMenu(true); }
 async function go() {
   audioInit(); goFS(); $('bGo').disabled = true;
-  if (S.ctrl === 'tilt') { const ok = await enableTilt(22); tilt.on = ok; if (!ok) { S.ctrl = 'buttons'; toast('Przechylanie nie działa na tym urządzeniu. Włączam guziki.', 4500); } } else tilt.on = false;
-  $('bGo').disabled = false; document.body.classList.toggle('tilt', tilt.on); save();
+  if (S.ctrl === 'tilt') { const ok = await enableTilt(TILT_BASE); tilt.on = ok; if (!ok) { S.ctrl = 'buttons'; toast('Przechylanie nie działa na tym urządzeniu. Włączam guziki.', 4500); } } else tilt.on = false;
+  $('bGo').disabled = false; musicVol(1); document.body.classList.toggle('tilt', tilt.on); save();
   newRun();
   S.mode = 'count'; S.cd = COUNT_S; S.cdN = 9; S.paused = false; tilt.cal = true;
   $('menu').hidden = true; $('end').hidden = true; $('hud').hidden = false;
@@ -330,8 +351,9 @@ async function go() {
   lektor(tilt.on ? 'Przechylaj telefon w lewo i w prawo!' : 'Naciskaj strzałki, żeby skręcać!');
 }
 document.querySelectorAll('[data-ctrl]').forEach(b => b.addEventListener('click', () => { S.ctrl = b.dataset.ctrl; save(); syncMenu(); audioInit(); }));
+document.querySelectorAll('[data-sens]').forEach(b => b.addEventListener('click', () => { S.sens = +b.dataset.sens; save(); syncMenu(); audioInit(); }));
 tap('bGo', go); tap('bAgain', go); tap('bHome', () => showMenu(false));
-tap('bBack', () => { $('menu').hidden = true; S.mode = S.prev || 'run'; S.paused = false; audioInit(); });
+tap('bBack', () => { musicVol(1); $('menu').hidden = true; S.mode = S.prev || 'run'; S.paused = false; audioInit(); });
 tap('bMenu', pauseGame); tap('bCal', () => { tilt.cal = true; toast('Środek ustawiony'); });
 tap('bSnd', () => { S.muted = !S.muted; audioInit(); save(); syncMenu(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'run') pauseGame(); if (AU.ctx) { if (document.hidden) AU.ctx.suspend(); else AU.ctx.resume(); } });
