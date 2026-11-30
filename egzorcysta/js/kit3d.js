@@ -11,7 +11,7 @@ const X3 = (() => {
   const grad = (() => { const d = new Uint8Array([90, 90, 90, 255, 175, 175, 175, 255, 255, 255, 255, 255]);
     const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
   // styl: 'komiks' (toon + kontur) albo 'miekki' (matowe gładkie bryły jak słodziaki z Ogródka, bez konturu); ?styl=komiks|miekki
-  const STYLE = /komiks/.test(new URLSearchParams(location.search).get('styl') || '') ? 'komiks' : 'miekki', SOFT = STYLE === 'miekki';
+  const STYLE = /miekki/.test(new URLSearchParams(location.search).get('styl') || '') ? 'miekki' : 'komiks', SOFT = STYLE === 'miekki';
   const toonVC = SOFT ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .78, metalness: 0 }) : new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: grad });
   const lineM = new THREE.MeshBasicMaterial({ color: 0x150e09, side: THREE.BackSide });
   const cache = {};
@@ -38,6 +38,9 @@ const X3 = (() => {
     return new THREE.LatheGeometry(pts, n); });
   const ext = (pts, depth, bev = .02, smooth = 0) => brExt(pts, depth, bev, smooth);      // obrys (x, y) wyciągnięty wzdłuż z
   const lathe = (pts, n = 14) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), n);
+  // bryła odkształcona funkcją f(v) (v = THREE.Vector3 punktu, zmieniaj w miejscu) — czaszki, mięśnie, worki pod oczami
+  const morph = (key, geo, f) => gk('m' + key, () => { const g = geo.clone(), p = g.attributes.position, v = V(0, 0, 0);
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); f(v); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g; });
   const plane = (w, h) => gk('p' + w + ',' + h, () => new THREE.PlaneGeometry(w, h));
 
   function G(par, x = 0, y = 0, z = 0, name) { const g = new THREE.Group(); g.position.set(x, y, z); if (name) g.name = name; if (par) par.add(g); return g; }
@@ -107,5 +110,5 @@ const X3 = (() => {
   function clone(root) { return root.clone(true); }
   const ease = t => (t = Math.max(0, Math.min(1, t)), t * t * (3 - 2 * t));
   const OUT = { lineM, toonVC, STYLE, SOFT };   // widoczność konturów (tryb słabej grafiki)
-  return { STYLE, SOFT, V, G, P, L, sph, box, rbox, cyl, cone, cap, tor, ext, lathe, plane, tex, label, toon, glow, bake, clone, ease, grad, OUT };
+  return { STYLE, SOFT, morph, V, G, P, L, sph, box, rbox, cyl, cone, cap, tor, ext, lathe, plane, tex, label, toon, glow, bake, clone, ease, grad, OUT };
 })();
