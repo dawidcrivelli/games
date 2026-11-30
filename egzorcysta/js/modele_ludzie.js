@@ -38,8 +38,9 @@ MODEL3D.trup = { fitH: 1.0, build() {
   // oczodoły (głębokie, ciemne), świecące żółte oczy różnej wielkości, jedno opuszczone
   P(head, sph(.042, 12, 10), 0x1e2612, -.1, .17, .04, { s: [.5, .85, 1.05], ol: 0 });
   P(head, sph(.036, 12, 10), 0x1e2612, -.104, .158, -.036, { s: [.5, .8, 1], ol: 0 });
-  P(head, sph(.024, 10, 8), X3.glow(0xffe040), -.114, .17, .042, { s: [.5, 1, 1], ol: .006 }); P(head, sph(.008, 6, 6), DK, -.126, .168, .046, { ol: 0 });
-  P(head, sph(.017, 10, 8), X3.glow(0xf0c830), -.116, .152, -.034, { s: [.5, .8, 1], ol: .006 }); P(head, sph(.006, 6, 6), DK, -.126, .15, -.032, { ol: 0 });
+  // wyłupiaste oczy (śmiesznie, nie strasznie): bliższe duże, dalsze małe, źrenice patrzą w różne strony
+  P(head, sph(.034, 12, 10), 0xfff4b0, -.112, .172, .044, { s: [.62, 1, 1], ol: .007 }); P(head, sph(.011, 8, 6), DK, -.133, .17, .056, { ol: 0 });
+  P(head, sph(.021, 10, 8), 0xffeea0, -.114, .15, -.034, { s: [.6, .9, 1], ol: .006 }); P(head, sph(.008, 6, 6), DK, -.127, .158, -.042, { ol: 0 });
   for (const [x, y, z, rr] of [[-.02, .24, .09, .018], [.05, .17, .1, .014], [.04, .235, -.07, .02], [-.07, .05, .06, .012]]) P(head, sph(rr, 8, 6), SKD, x, y, z, { s: [.7, 1, .5], ol: 0 });   // plamy
   P(head, box(.012, .012, .05), 0x3a4a22, -.118, .19, .042, { r: [.35, 0, 0], ol: 0 });                   // zmarszczona brew
   P(head, sph(.02, 8, 6), SKD, -.13, .115, .0, { s: [1.2, .7, .7], ol: .008 });                          // nos (zapadnięty)
@@ -62,7 +63,8 @@ MODEL3D.trup = { fitH: 1.0, build() {
   P(jaw, ext([[.035, .015], [-.07, .0], [-.125, -.02], [-.12, -.055], [-.05, -.065], [.035, -.025]], .075, .012, 1), SK, 0, 0, 0);
   P(jaw, ext([[-.02, .0], [-.115, -.012], [-.11, -.03], [-.03, -.03]], .062, .004), 0x3a1410, 0, .004, 0, { ol: 0 });     // wnętrze ust
   for (let i = 0; i < 5; i++) if (i !== 1) P(jaw, box(.012, .018 + (i % 2) * .01, .012), i === 3 ? 0xc8b890 : BONE, -.112, .006, -.028 + i * .014, { r: [0, 0, (i - 2) * .18], ol: .005 });
-  P(head, box(.04, .03, .068), 0x3a1410, -.105, .075, 0, { ol: 0 });                                                       // gardło (widać przy otwartej żuchwie)
+  P(head, box(.04, .03, .068), 0x3a1410, -.105, .075, 0, { ol: 0 });
+  const tongue = G(jaw, -.1, .0, .012, 'tongue'); L(tongue, [0, 0, 0], [-.035, -.045, .006], .016, .013, 0xd8707a, { ol: .007 });                                                       // gardło (widać przy otwartej żuchwie)
   // --- ręce: chude, rękawy urwane na przedramieniu, kościste dłonie ze szponami
   const arm = (side, z) => {
     const a = G(torso, -.02, .26, z, 'arm' + side);
@@ -101,6 +103,7 @@ MODEL3D.trup = { fitH: 1.0, build() {
   P.armR.rotation.x = -.2;
   P.handL.rotation.z = .5; P.handR.rotation.z = .3;
   P.head.rotation.z = (st.eat ? .3 * Math.sin(t * 9) : .12) + .05 * Math.sin(t * 1.3); P.head.rotation.x = .18 * Math.sin(t * .9);
+  P.tongue.rotation.z = .3 * Math.sin(t * 4);
   P.jaw.rotation.z = st.eat ? .45 + .3 * Math.sin(t * 18) : .38 + .12 * Math.sin(t * 5);
 } };
 
