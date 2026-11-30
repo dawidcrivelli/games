@@ -1,12 +1,22 @@
 /* ---------- dźwięk (syntezowany, bez plików) ---------- */
 const SND={ctx:null,last:{}};
+const AU={ctx:null,master:null,noiseBuf:null};   // stan dla lib/audio/diesel.js (silnik Ursusa)
+/* silnik Ursusa: diesel ciągnika z Żniw; rusza (wolne obroty), jedzie (pełne), cisza gdy żaden nie jedzie / pauza / koniec */
+let URS_ENG=null;
+function ursusEngine(){
+ if(!SND.ctx||typeof dieselCreate==='undefined')return;
+ let st=0;if(scene==='play'&&G&&!paused&&!G.over&&!DEMO&&G.urs)for(const u of G.urs){if(u.st==='go')st=2;else if(u.st==='arm'&&st<1)st=1;}
+ if(!st&&!URS_ENG)return;if(!URS_ENG)URS_ENG=dieselCreate(dieselProfile('tractor'));
+ if(st!==URS_ENG.st){URS_ENG.st=st;dieselSet(URS_ENG,st===2?0.9:0.25,st>0);}
+}
 function audioInit(){
  if(SND.ctx){if(SND.ctx.state==='suspended')SND.ctx.resume().catch(()=>{});return;}
  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
  try{const a=new AC();SND.ctx=a;SND.master=a.createGain();SND.master.gain.value=0.8;SND.master.connect(a.destination);
   SND.sfx=a.createGain();SND.sfx.connect(SND.master);SND.mus=a.createGain();SND.mus.connect(SND.master);
   const b=a.createBuffer(1,a.sampleRate,a.sampleRate),dd=b.getChannelData(0);for(let i=0;i<dd.length;i++)dd[i]=Math.random()*2-1;SND.noise=b;
-  applyVol();if(save.mus)musicStart();}catch(e){SND.ctx=null;}
+  AU.ctx=a;AU.master=SND.sfx;AU.noiseBuf=b;   // lib/audio/diesel.js gra przez dźwięki gry (wyciszenie działa)
+  applyVol();if(save.mus)musicStart();if(typeof KRZYKI!=='undefined')KRZYKI.load();}catch(e){SND.ctx=null;}
 }
 function applyVol(){if(!SND.ctx)return;SND.sfx.gain.value=save.sfx?0.6:0;SND.mus.gain.value=save.mus?0.16:0;}
 function toggleMus(){save.mus=!save.mus;applyVol();persist();if(save.mus)musicStart();else musicStop();}
@@ -20,6 +30,7 @@ function screamFx(){
   g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.07,t+0.015);g.gain.exponentialRampToValueAtTime(0.0001,t+0.17);
   for(const d of [-9,7]){const o=a.createOscillator();o.type='sawtooth';o.frequency.setValueAtTime(1480+d+i*40,t);o.frequency.exponentialRampToValueAtTime(1900+d+i*60,t+0.15);o.connect(hp);o.start(t);o.stop(t+0.2);}
   hp.connect(g);g.connect(out);}
+ if(typeof KRZYKI!=='undefined'&&KRZYKI.play([0,1,2,3,4,5,6,7],0.97+Math.random()*0.08,0.9,0.5))return;
  const t=t0+0.55,o=a.createOscillator(),lfo=a.createOscillator(),lg=a.createGain(),g=a.createGain();o.type='sawtooth';
  o.frequency.setValueAtTime(480,t);o.frequency.exponentialRampToValueAtTime(900,t+0.14);o.frequency.setValueAtTime(900,t+0.5);o.frequency.exponentialRampToValueAtTime(430,t+1.1);
  lfo.frequency.value=6.5;lg.gain.value=28;lfo.connect(lg);lg.connect(o.frequency);
@@ -47,7 +58,7 @@ const SFX={
  cluck:()=>{tone('square',700,1100,0.05,0.06);tone('square',650,1000,0.05,0.06,0.09);},
  moo:()=>{tone('sawtooth',150,105,1.0,0.12);tone('sawtooth',152,107,1.0,0.08);},
  stamp:()=>{tone('sine',85,45,0.14,0.6);noise(0.05,0.3,'lowpass',300);},
- tractor:()=>{tone('sawtooth',52,68,1.0,0.22);noise(0.9,0.18,'lowpass',220);},
+ tractor:()=>{},   // Ursus: silnik diesla (ursusEngine), jak w Żniwach
  bell:()=>{tone('sine',880,0,0.9,0.1);tone('sine',1318,0,0.6,0.05);},
  chain:()=>{tone('sine',1320,0,0.25,0.12);tone('sine',990,0,0.4,0.12,0.18);},
  putt:()=>{for(let i=0;i<6;i++)tone('square',70+i*6,0,0.06,0.08,i*0.07);tone('square',520,0,0.18,0.06,0.5);tone('square',620,0,0.18,0.06,0.72);},

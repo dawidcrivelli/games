@@ -1,0 +1,10 @@
+Krzyki (męskie) do gry Egzorcysta vs Chołota 3D — z paczki „aargh” (OpenGameArt), przekodowane do MP3 (mono, 22 kHz, wyrównana głośność).
+
+krzyk0.mp3 — „Helmut Scream”, creativeheroes, http://freesound.org/people/creativeheroes/sounds/84353/
+            licencja CC BY 3.0 (http://creativecommons.org/licenses/by/3.0/) — wymaga podania autora
+krzyk1.mp3, krzyk2.mp3 — „Male_Thijs_loud_scream”, thanvannispen, http://freesound.org/people/thanvannispen/sounds/9432/
+            licencja CC BY 3.0 — wymaga podania autora
+krzyk3.mp3 … krzyk7.mp3 — „human male scream multi”, JohnsonBrandEditing, http://freesound.org/people/JohnsonBrandEditing/sounds/173944/
+            licencja CC0 (domena publiczna)
+
+W grze tylko na końcu (chołota dopada Zdzicha), losowo jeden z 8: js/dzwieki_krzyki.js (te same pliki jako base64, żeby gra działała z jednego pliku i offline); autorzy w almanachu.

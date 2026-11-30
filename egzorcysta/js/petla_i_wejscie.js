@@ -37,7 +37,7 @@ function frame(now){
  const dt=last?Math.min(0.05,(now-last)/1000):0;last=now;T+=dt;FDT=dt;
  const portrait=CW<CH;
  if(scene==='play'&&G&&!paused&&!G.modal.length&&!portrait&&!G.over){let acc=dt*speed;while(acc>1e-6){const s=Math.min(acc,1/60);update(s);acc-=s;if(G.over)break;}}
- paint(portrait,dt);
+ paint(portrait,dt);ursusEngine();
  requestAnimationFrame(frame);
 }
 let SHEET=null;

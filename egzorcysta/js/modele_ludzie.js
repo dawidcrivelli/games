@@ -1,4 +1,8 @@
-/* Modele 3D ludzi: chołota (twarzą w -x) i Zdzichu. Styl „rysunek”: duże głowy, krępe ciała, kontur. wymaga: rig3d.js */
+/* Modele 3D ludzi: chołota (twarzą w -x) i Zdzichu. Styl „rysunek”: duże głowy, krępe ciała, kontur, karykaturalne twarze.
+   Zawiera: trup (wzorzec), HB (wspólny szczegółowy ludzik: tułów z X3.morph, twarz, dłonie, buty, kurtki, poły), urzednik, sasiad, milicjant,
+   komunista (transparent = przegub 'shield'), wampir, mumia, lunatyk, lenin + boss (Lenin z brązu, wspólne leninBuild), carski,
+   okupant (hełm = przegub 'helm'), przodownik, sekretarz, dziad (Zdzichu: pozy seat / scared / walk / kropi).
+   Kontrakt: MODEL3D.k = { build() → korzeń, pose(P, st, t) }; w pose tylko obroty/pozycje/skale/visible.   wymaga: kit3d.js, rig3d.js */
 'use strict';
 /* trup z parafialnego — szczegółowy: kanciasta czaszka z zapadniętymi policzkami, oczodoły i żółte oczy (każde inne),
    opadająca żuchwa z krzywymi zębami, szwy, strąki włosów; zgarbiony, podarta marynarka, koszula w strzępach, spod niej żebra;
@@ -129,18 +133,18 @@ const HB = (() => {
       return [X, k * o.h - (o.slope ?? .035) * nz * nz * sm(.72, 1, k), nz * w];
     };
   }
-  const torsoGeo = (key, o, sc = 1, cut) => { const f = torsoF(o); return morph(key, X3.sph(1, 20, 16), v => {
+  const torsoGeo = (key, o, sc = 1, cut) => { const f = torsoF(o); return morph(key, X3.sph(1, 16, 12), v => {
     const r = f(v.x, v.y, v.z); let s = sc; if (cut && cut(v.x, v.y, v.z)) s = sc * .82; v.set(r[0] * s, r[1] * (sc > 1 ? 1 + (sc - 1) * .5 : 1) - (sc > 1 ? .004 : 0), r[2] * s); }); };
   const on = (o, a, k, out = 0) => { const y = 2 * k - 1, r = Math.sqrt(Math.max(0, 1 - y * y)), f = torsoF(o)(-Math.cos(a) * r, y, Math.sin(a) * r);
     const n = Math.hypot(f[0], f[2]) || 1; return [f[0] + f[0] / n * out, f[1], f[2] + f[2] / n * out]; };
   // dłoń: pięść (trzyma) albo otwarta; origin = nadgarstek, dłoń w dół (-y), palce do przodu (-x)
   function hand(g, col, kind = 'fist', s = 1) {
     if (kind === 'fist') {
-      P(g, sph(.03 * s, 12, 10), col, 0, -.03 * s, 0, { s: [1.05, 1, .92], ol: .011 });
-      for (let i = 0; i < 4; i++) P(g, sph(.011 * s, 8, 6), col, -.025 * s, -.04 * s + i * .002, -.018 * s + i * .012 * s, { ol: .006 });
+      P(g, sph(.03 * s, 10, 8), col, 0, -.03 * s, 0, { s: [1.05, 1, .92], ol: .011 });
+      for (let i = 0; i < 4; i++) P(g, sph(.011 * s, 6, 5), col, -.025 * s, -.04 * s + i * .002, -.018 * s + i * .012 * s, { ol: .006 });
       P(g, sph(.013 * s, 8, 6), col, -.018 * s, -.02 * s, .024 * s, { s: [1.2, .9, .8], ol: .006 });
     } else {   // otwarta: płaska dłoń i palce
-      P(g, sph(.03 * s, 12, 10), col, 0, -.03 * s, 0, { s: [.62, 1, 1], ol: .01 });
+      P(g, sph(.03 * s, 10, 8), col, 0, -.03 * s, 0, { s: [.62, 1, 1], ol: .01 });
       for (let i = 0; i < 4; i++) { const z = (-.018 + i * .012) * s, l = (.04 + (i === 1 || i === 2 ? .008 : 0)) * s;
         L(g, [-.004 * s, -.052 * s, z], [-.014 * s, -.052 * s - l, z * 1.15], .0085 * s, .0075 * s, col, { ol: .006 }); }
       L(g, [-.01 * s, -.03 * s, .022 * s], [-.035 * s, -.05 * s, .03 * s], .009 * s, .008 * s, col, { ol: .006 });
@@ -155,10 +159,10 @@ const HB = (() => {
     if (o.lace) P(g, box(.03, .006, .05), o.lace, -.06 * s, y + .03, 0, { r: [0, 0, -.35], ol: 0 });
   }
   // oko: białko, źrenica (dx, dy — patrzy), powieka (lid: 0 otwarte … 1 zamknięte, tilt: skos), kolor powieki
-  const lidGeo = () => morph('hbLid', sph(1, 14, 10), v => { if (v.y < 0) v.y *= .08; });
+  const lidGeo = () => morph('hbLid', sph(1, 10, 8), v => { if (v.y < 0) v.y *= .08; });
   function eye(g, x, y, z, r, o = {}) {
-    P(g, sph(r, 12, 10), o.white ?? 0xfffdf4, x, y, z, { s: [.62, 1, .92], ol: o.ol ?? .009 });
-    if (o.pupil !== false) P(g, sph(r * (o.pr ?? .46), 10, 8), o.pupil ?? 0x15110c, x - r * .5, y + (o.dy ?? 0) * r, z + (o.dz ?? 0) * r, { s: [.45, 1, 1], ol: 0 });
+    P(g, sph(r, 10, 8), o.white ?? 0xfffdf4, x, y, z, { s: [.62, 1, .92], ol: o.ol ?? .009 });
+    if (o.pupil !== false) P(g, sph(r * (o.pr ?? .46), 8, 6), o.pupil ?? 0x15110c, x - r * .5, y + (o.dy ?? 0) * r, z + (o.dz ?? 0) * r, { s: [.45, 1, 1], ol: 0 });
     if (o.glint !== false && o.pupil !== false) P(g, sph(r * .14, 6, 4), 0xffffff, x - r * .64, y + r * .2 + (o.dy ?? 0) * r, z + r * .14 + (o.dz ?? 0) * r, { ol: 0 });
     if (o.lid != null) { const a = (o.lid - .5) * Math.PI * .95;
       P(g, lidGeo(), o.lidC, x + r * .02, y, z, { s: [r * .7, r * 1.12, r * 1.02], r: [o.tilt ?? 0, 0, a], ol: o.lidOl ?? .008 }); }
@@ -178,20 +182,20 @@ const HB = (() => {
     const R = { root, hip, torso, T, hipY, th, sh };
     P(torso, torsoGeo(K + 'T', T), o.top, 0, -.035, 0, { ol: o.torsoOl ?? .02 });
     // miednica (spodnie) — w biodrach, nie pochyla się z tułowiem
-    P(hip, sph(1, 16, 10), o.pants, 0, -.01, 0, { s: [T.d * .95 + (T.bum || 0) * .3, .065, T.hw * .98], ol: .016 });
+    P(hip, sph(1, 14, 8), o.pants, 0, -.01, 0, { s: [T.d * .95 + (T.bum || 0) * .3, .065, T.hw * .98], ol: .016 });
     // szyja i głowa
     const nk = o.neck || {}, hr = o.head?.r ?? .135;
     if (nk.h !== 0) P(torso, cyl(nk.r ?? .04, (nk.r ?? .04) * .92, nk.h ?? .08, 10), nk.col ?? skin, -.01, T.h - .045 + (nk.h ?? .08) / 2, 0, { ol: .012 });
     const head = R.head = G(torso, o.head?.x ?? -.01, T.h + (o.head?.y ?? .01), 0, 'head'); R.hr = hr;
-    const hs = o.head || {}, sk = hs.skull ? morph(K + 'Sk', sph(1, 22, 16), hs.skull) : sph(1, 18, 14);
+    const hs = o.head || {}, sk = hs.skull ? morph(K + 'Sk', sph(1, 18, 14), hs.skull) : sph(1, 18, 14);
     P(head, sk, hs.col ?? skin, 0, hr * .95, 0, { s: [hr * (hs.sx ?? 1), hr * (hs.sy ?? 1.04), hr * (hs.sz ?? .94)], ol: .02 });
     if (hs.ears !== false) for (const s of [1, -1]) { P(head, sph(hr * .27, 10, 8), hs.earC ?? skin, hr * .1, hr * .86, s * hr * .9 * (hs.sz ?? .94), { s: [.65, 1, .45], ol: .011 });
-      P(head, sph(hr * .13, 8, 6), 0x000000 | (hs.earIn ?? 0xb06a50), hr * .06, hr * .86, s * hr * .97 * (hs.sz ?? .94), { s: [.6, 1, .3], ol: 0 }); }
+      P(head, sph(hr * .13, 8, 6), hs.earIn ?? 0xb06a50, hr * .06, hr * .86, s * hr * .97 * (hs.sz ?? .94), { s: [.6, 1, .3], ol: 0 }); }
     // ręce: L bliżej widza (+z)
     const ua = o.ua ?? .13, fa = o.fa ?? .12, ar = o.armR ?? .036;
     const arm = (sd, z) => {
       const a = R['a' + sd] = G(torso, o.shX ?? .0, T.h - (o.shY ?? .045), z, 'arm' + sd);
-      P(a, sph(ar * 1.18, 12, 8), o.shoulder ?? o.sleeve ?? o.top, 0, 0, 0, { ol: .014 });
+      P(a, sph(ar * 1.18, 10, 6), o.shoulder ?? o.sleeve ?? o.top, 0, 0, 0, { ol: .014 });
       P(a, cap(ar, ar * .9, ua * .92, 10), o.sleeve ?? o.top, 0, -ua, 0, { ol: .014 });
       const e = R['e' + sd] = G(a, 0, -ua, 0, 'elb' + sd);
       P(e, cap(ar * .86, ar * .78, fa * .9, 10), o.sleeve2 ?? o.sleeve ?? o.top, 0, -fa, 0, { ol: .014 });
@@ -689,7 +693,7 @@ function leninBuild(B0) {
     : { sk: 0xe8cca0, co: 0x2c2c34, coD: 0x3e3e48, pn: 0x26262c, sh: 0xece8de, tie: 0x8a1a1a, hair: 0x9a5a2a, shoe: 0x111111, cap: 0x2c2c30, lid: 0xdcbc92 };
   const T = z ? { sw: .135, hw: .12, d: .095, h: .29, chest: .03, belly: .025, slope: .03 } : { sw: .115, hw: .105, d: .085, h: .285, belly: .025, slope: .04 };
   const B = HB.body({ key: z ? 'lenB' : 'len', skin: C.sk, th: .2, sh: .19, legR: z ? .052 : .046, pants: C.pn, shoe: C.shoe, sole: z ? 0x4a2e14 : 0x222222, torso: T, top: C.co, ua: .13, fa: .12,
-    armR: z ? .042 : .036, cuff: z ? 0xa06a32 : 0xe8e4da, handL: 'open', handR: 'fist', handS: z ? 1.2 : 1.05, neck: { r: .042, h: .06 },
+    armR: z ? .042 : .036, cuff: z ? 0xa06a32 : 0xe8e4da, handL: 'fist', handR: 'open', handS: z ? 1.2 : 1.05, neck: { r: .042, h: .06 },
     head: { r: .13, y: .0, sy: 1.02, sz: .93, skull: v => {
       if (v.y > .1) { v.y = .1 + (v.y - .1) * 1.06; if (v.x < 0) v.x *= 1 + .06 * (v.y - .1); }   // wysokie, wypukłe czoło
       if (v.y < -.3) { const k = Math.min(1, (-.3 - v.y) / .7); v.z *= 1 - .15 * k; }
@@ -721,8 +725,8 @@ function leninBuild(B0) {
   const jaw = G(head, -r * .3, r * .3, 0, 'jaw');
   P(jaw, sph(r * .14, 8, 6), 0x4a1414, -r * .62, r * .06, r * .04, { s: [.5, .5, 1.3], ol: 0 });
   P(jaw, morph('lenGoatee', sph(1, 12, 10), v => { if (v.y < 0) { v.x -= .5 * v.y * v.y; v.z *= 1 + .6 * v.y; v.y *= 1.6; } }), C.hair, -r * .58, -r * .14, r * .03, { s: [r * .3, r * .32, r * .36], ol: .012 });
-  // kaszkiet w dalszej dłoni
-  const cp = G(B.hR, -.01, -.045, 0, 'kaszkiet'); cp.rotation.x = -1.3;
+  // kaszkiet w bliższej dłoni
+  const cp = G(B.hL, -.01, -.045, 0, 'kaszkiet'); cp.rotation.x = -1.3;
   P(cp, morph('lenCap', sph(1, 16, 10), v => { if (v.y < 0) v.y *= .2; }), C.cap, 0, 0, 0, { s: [.065, .035, .06], ol: .012 });
   P(cp, morph('lenBrim', sph(1, 12, 6), v => { v.y *= .14; if (v.x > 0) v.x *= .1; }), z ? 0x6a4420 : 0x1c1c20, -.058, -.005, 0, { s: [.04, .1, .05], ol: .01 });
   return B;
@@ -731,14 +735,14 @@ MODEL3D.lenin = { fitH: 1.0, build() { return leninBuild({ key: 'len' }).root; }
   X3.walk(P, st, t, { amp: .36, lean: .12, bob: 1, eatArms: false });
   P.jaw.rotation.z = st.talk ? .1 + .12 * Math.abs(Math.sin(t * 9)) : .02;
   if (st.eat) { const k = Math.sin(t * 9);   // okłada kaszkietem
-    P.armR.rotation.z = -1.5 - .8 * k; P.elbR.rotation.z = -.5 + .3 * k; P.handR.rotation.z = 0;
-    P.armL.rotation.z = -.9; P.elbL.rotation.z = -.6; P.torso.rotation.z = -.25;
-  } else if (st.talk) {   // przemawia: ręka wzniesiona, wskazuje drogę
-    P.armL.rotation.z = -2.1 + .05 * Math.sin(t * 2); P.elbL.rotation.z = -.05; P.handL.rotation.z = .3;
-    P.armR.rotation.z = -.2; P.elbR.rotation.z = -.75; P.head.rotation.z = -.15;
+    P.armL.rotation.z = -1.5 - .8 * k; P.elbL.rotation.z = -.5 + .3 * k; P.handL.rotation.z = 0;
+    P.armR.rotation.z = -.9; P.elbR.rotation.z = -.6; P.torso.rotation.z = -.25;
+  } else if (st.talk) {   // przemawia: dalsza ręka wzniesiona, wskazuje drogę
+    P.armR.rotation.z = -2.3 + .05 * Math.sin(t * 2); P.elbR.rotation.z = -.05; P.handR.rotation.z = .3;
+    P.armL.rotation.z = -.2; P.elbL.rotation.z = -.75; P.head.rotation.z = -.15;
   } else { const s = st.walk ? Math.sin(t * 16 * (st.sp || .17)) : 0;
-    P.armL.rotation.z = .35 * s - .1; P.elbL.rotation.z = -.4; P.handL.rotation.z = .2;
-    P.armR.rotation.z = -.15 - .1 * s; P.elbR.rotation.z = -.75; P.head.rotation.z = .05;
+    P.armR.rotation.z = -.35 * s - .1; P.elbR.rotation.z = -.4; P.handR.rotation.z = .2;
+    P.armL.rotation.z = -.15 + .1 * s; P.elbL.rotation.z = -.75; P.head.rotation.z = .05;
   }
   P.head.rotation.y = .4;
 } };
@@ -1037,8 +1041,8 @@ MODEL3D.boss = { fitH: 1.0, build() {
   P.jaw.rotation.z = st.talk ? .08 + .1 * Math.abs(Math.sin(t * 7)) : 0;
   // ręka wyciągnięta przed siebie jak na cokole; przy gryzieniu tupie i wali wyciągniętą ręką
   const k = st.eat ? Math.max(0, Math.sin(t * 9)) : 0;
-  P.armL.rotation.z = -1.85 + .04 * Math.sin(t * 1.5) + (st.eat ? .8 * k : 0); P.armL.rotation.x = -.3; P.elbL.rotation.z = -.06; P.handL.rotation.z = .35;
-  P.armR.rotation.z = -.15; P.elbR.rotation.z = -.7;
+  P.armR.rotation.z = -2.2 + .04 * Math.sin(t * 1.5) + (st.eat ? .9 * k : 0); P.elbR.rotation.z = -.08; P.handR.rotation.z = .5;
+  P.armL.rotation.z = -.15; P.elbL.rotation.z = -.7;
   if (st.eat) { P.legL.rotation.z = -.7 * k; P.kneeL.rotation.z = .9 * k; P.torso.rotation.z = -.2 - .15 * k; }
   P.head.rotation.z = -.12; P.head.rotation.y = .3;
   P.pgHead.position.x = P.pgHead.userData.x0 - .012 * Math.max(0, Math.sin(t * 6.4)); P.pgHead.rotation.z = .3 * Math.max(0, Math.sin(t * 6.4));

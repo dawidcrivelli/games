@@ -302,7 +302,7 @@ MODEL3D.szafa = { fitW: .8, fitH: 1.0, build() {
 }, pose(P, d, t) { d = d || {}; const h = d.max ? d.hp / d.max : 1, tt = t + ph(d);
   P.crack1.visible = h < .66; P.crack2.visible = h < .33; P.crys.visible = h >= .33;
   P.drawer.position.z = P.drawer.userData.z0 + (h < .66 ? .1 : 0); P.drawer.rotation.z = h < .33 ? -.12 : 0;
-  P.door.rotation.y = h < .33 ? -1.15 + Math.sin(tt * 2) * .05 : h < .66 ? -.25 : 0; P.door.rotation.z = h < .33 ? -.08 : 0;
+  P.door.rotation.y = h < .33 ? -.75 + Math.sin(tt * 2) * .05 : h < .66 ? -.2 : 0; P.door.rotation.z = h < .33 ? -.14 : 0;
   P.deer.rotation.z = h < .33 ? PI / 2 : h < .66 ? .3 : 0; P.deer.position.y = P.deer.userData.y0 + (h < .33 ? .03 : 0); } };
 
 /* ---------- telewizor Rubin: drewniana skrzynka na nóżkach, świecący obraz kontrolny, gałki, antena z folią; przy połowie hp pęknięty ekran ---------- */
@@ -381,23 +381,23 @@ MODEL3D.pila = { fitW: .92, fitH: .82, build() {
   P.wrr.visible = rev; P.wrr.position.x = P.wrr.userData.x0 + Math.sin(tt * 40) * .01; P.wrr.rotation.z = Math.sin(tt * 31) * .05; } };
 
 /* ---------- kombajn Bizon z PGR: czerwony, kabina z kierowcą w kaszkiecie, heder z nożami i żółtym nagarniaczem ---------- */
-MODEL3D.kombajn = { fitW: .95, fitH: .9, build() {
+MODEL3D.kombajn = { fitW: .95, fitH: .95, build() {
   const r = G(), RD = 0xd8352a, RDD = 0xa8281e, YL = 0xf0c020, BK = 0x262422;
   const b = G(r, 0, 0, 0, 'body');
   P(b, rbox(.56, .36, .38, .04), RD, -.1, .36, 0); P(b, box(.5, .06, .3), 0x3a2a22, -.1, .16, 0, { ol: .01 });
   P(b, rbox(.3, .13, .34, .05), 0xc02a20, -.23, .6, 0); P(b, box(.565, .015, .385), 0xf4f0e6, -.1, .41, 0, { ol: 0 });
-  sign(b, .24, .07, X3.label('BIZON', 1.2, .35, '#f4f0e6', '#c8201a', '900 '), -.12, .48, .1915); P(b, box(.25, .08, .004), 0x8a1a10, -.12, .48, .1905, { ol: 0 });
+  sign(b, .24, .07, X3.label('BIZON', 1.2, .35, '#f4f0e6', '#c8201a', '900 '), -.12, .48, .1935); P(b, box(.25, .08, .004), 0x8a1a10, -.12, .48, .19, { ol: 0 });
   for (let i = 0; i < 5; i++) P(b, box(.03, .006, .05), 0x9aa0a6, .07, .22 + i * .065, .2, { ol: .003 });                       // drabinka
   for (let i = 0; i < 6; i++) P(b, box(.006, .14, .006), 0xa8281e, -.34 + i * .04, .29, .192, { ol: 0 });                       // żaluzje silnika
   L(b, [-.32, .66, -.08], [-.32, .8, -.08], .025, .025, 0x4a4a4a, { capsule: false, ol: .008 }); L(b, [-.32, .8, -.08], [-.38, .85, -.08], .025, .022, 0x4a4a4a, { capsule: false, ol: .008 });
   // kabina z kierowcą
   P(b, box(.22, .03, .3), 0xe8e8e0, .1, .555, 0, { ol: .008 });
-  for (const [x, z] of [[.0, .14], [.2, .14], [.0, -.14], [.2, -.14]]) P(b, box(.02, .3, .02), 0xe8e8e0, x, .7, z, { ol: .006 });
-  P(b, rbox(.26, .04, .32, .015), RD, .1, .86, 0); P(b, box(.08, .03, .05), 0xf2d040, .1, .89, 0, { ol: .006 }); P(b, sph(.02, 6, 4), X3.glow(0xffa020), .1, .91, 0, { ol: 0 });
-  P(b, box(.2, .28, .28), glassM(0xbfe4f0, .32), .1, .71, 0, { ol: 0 });
+  for (const [x, z] of [[.0, .14], [.2, .14], [.0, -.14], [.2, -.14]]) P(b, box(.02, .34, .02), 0xe8e8e0, x, .72, z, { ol: .006 });
+  P(b, rbox(.26, .04, .32, .015), RD, .1, .9, 0); P(b, box(.08, .03, .05), 0xf2d040, .1, .93, 0, { ol: .006 }); P(b, sph(.02, 6, 4), X3.glow(0xffa020), .1, .95, 0, { ol: 0 });
+  P(b, box(.2, .32, .28), glassM(0xbfe4f0, .32), .1, .725, 0, { ol: 0 });
   P(b, rbox(.1, .12, .12, .03), 0x3a6ab8, .07, .62, 0, { ol: .008 });
-  const hd = G(b, .08, .7, 0, 'head');
-  P(hd, sph(.06, 12, 10), 0xe8b090, 0, 0, 0, { ol: .008 }); P(hd, sph(.022, 6, 4), 0xd86a5a, .06, -.005, .0, { ol: .005 });
+  const hd = G(b, .08, .74, .02, 'head');
+  P(hd, sph(.066, 12, 10), 0xe8b090, 0, 0, 0, { ol: .008 }); P(hd, sph(.022, 6, 4), 0xd86a5a, .06, -.005, .0, { ol: .005 });
   P(hd, cyl(.068, .07, .03, 12), 0x5a5a4a, -.005, .045, 0, { ol: .007 }); P(hd, box(.05, .008, .08), 0x4a4a3a, .055, .035, 0, { ol: .005 });
   P(hd, box(.012, .016, .06), 0x3a2a1a, .055, -.025, 0, { ol: 0 }); for (const z of [.025, -.025]) P(hd, sph(.009, 5, 4), 0x151515, .055, .012, z, { ol: 0 });
   L(hd, [.06, -.035, .02], [.1, -.04, .03], .004, .004, 0xf4f0e6, { ol: 0 }); P(hd, sph(.006, 4, 4), X3.glow(0xff6020), .102, -.04, .03, { ol: 0 });   // „sport” w zębach
@@ -419,7 +419,7 @@ MODEL3D.kombajn = { fitW: .95, fitH: .9, build() {
 }, pose(P, d, t) { d = d || {}; const tt = t + ph(d), rev = !!d.rev;
   P.reel.rotation.z = tt * (rev ? 9 : 2.2);
   P.body.position.y = P.body.userData.y0 + Math.sin(tt * (rev ? 45 : 25)) * (rev ? .006 : .002);
-  P.head.rotation.y = Math.sin(tt * .8) * .4; P.head.rotation.z = rev ? Math.sin(tt * 12) * .1 : 0;
+  P.head.rotation.y = -.7 + Math.sin(tt * .8) * .4; P.head.rotation.z = rev ? Math.sin(tt * 12) * .1 : 0;
   animPuffs(P.smoke, tt, rev ? 1.2 : .4, .3, -.06, rev ? 1.4 : 1); } };
 
 /* ---------- relikwia: puszka po landrynkach na stoliczku z koronką, aureola, skrzydełka, złota poświata pulsuje ---------- */
@@ -596,9 +596,9 @@ MODEL3D.flaszka = { fitW: .5, fitH: .92, build() {
   P(r, ext([[0, 0], [.03, -.01], [.05, -.12], [.03, -.15], [.02, -.1], [-.01, -.02]], .012, .004), RG, .025, .55, .02, { r: [0, -.4, 0], ol: .007 });
   P(r, box(.02, .005, .016), 0x8a7a5a, .045, .5, .03, { r: [0, -.4, .3], ol: 0 }); P(r, sph(.02, 6, 4), 0x2a2018, .015, .6, .03, { s: [1, .5, .6], ol: 0 });
   const fl = G(r, .0, .6, 0, 'flame');
-  P(fl, cone(.075, .26, 8), X3.glow(0xff6a1a), 0, .13, 0, { ol: 0 }); P(fl, cone(.055, .19, 7), X3.glow(0xffb030), .01, .1, .01, { ol: 0 }); P(fl, cone(.03, .11, 6), X3.glow(0xfff0a0), 0, .06, .02, { ol: 0 });
-  for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2; P(fl, cone(.03, .12 + (i % 2) * .05, 5), X3.glow(i % 2 ? 0xff8a20 : 0xffa030), Math.cos(a) * .04, .07, Math.sin(a) * .04, { r: [Math.sin(a) * .5, 0, -Math.cos(a) * .5], ol: 0 }); }
-  P(fl, cone(.04, .14, 6), X3.glow(0xff5010), .01, .26, 0, { r: [0, 0, -.2], ol: 0 });
+  for (const [rr, h, c, z] of [[.07, .26, 0xff6a1a, 0], [.05, .19, 0xffb030, .02], [.028, .11, 0xfff0a0, .045]]) { P(fl, sph(rr, 10, 8), X3.glow(c), 0, .05, z, { ol: 0 }); P(fl, cone(rr * .98, h, 8), X3.glow(c), 0, .05 + h / 2, z, { ol: 0 }); }
+  for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2; P(fl, cone(.025, .08 + (i % 2) * .04, 5), X3.glow(i % 2 ? 0xff8a20 : 0xffa030), Math.cos(a) * .05, .1, Math.sin(a) * .05, { r: [Math.sin(a) * .6, 0, -Math.cos(a) * .6], ol: 0 }); }
+  P(fl, cone(.025, .1, 5), X3.glow(0xff5010), .03, .3, 0, { r: [0, 0, -.4], ol: 0 });
   const sp = G(r, 0, .72, 0, 'spark'); for (let i = 0; i < 3; i++) P(sp, sph(.012, 4, 4), X3.glow(0xffd040), (i - 1) * .04, i * .05, 0, { ol: 0 });
   return r;
 }, pose(P, d, t) { d = d || {}; const tt = t + ph(d), g = d.icon ? 1 : 1 + .7 * cl(1 - (d.fuse ?? .7) / .7, 0, 1);

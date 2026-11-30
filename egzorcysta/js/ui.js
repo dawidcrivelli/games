@@ -240,6 +240,7 @@ function drawTitle(){
  button(cx-196,248,186,50,'Tryb egzorcysty',()=>{goFull();MODE='good';scene='levels';},{size:17});
  button(cx+10,248,186,50,'Tryb chołoty',()=>{goFull();MODE='evil';scene='levels';},{size:17,bg:'#b89ae0'});
  button(cx-70,308,140,36,'Almanach',()=>openAlm('title'),{size:14,bg:'#cdb48a'});
+ txt('Krzyki: creativeheroes, thanvannispen (CC BY 3.0), JohnsonBrandEditing (CC0) — freesound.org',LW-8,LH-6,8,500,'rgba(244,231,201,.55)','right');
  const on=save.mus||save.sfx;button(LW-122,14,108,34,on?'Dźwięk: tak':'Dźwięk: nie',()=>{const v=!(save.mus||save.sfx);save.mus=v;save.sfx=v;applyVol();persist();if(v)musicStart();else musicStop();},{size:12,on});
 }
 function drawLevels(){
