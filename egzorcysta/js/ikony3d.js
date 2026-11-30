@@ -45,7 +45,7 @@ function frameFor(k,st){
 /* postać chołoty z modelu 3D: (x, y) = stopy, h = wysokość jak w grze 2D */
 function drawEnemyKey(k,x,y,h,st){
  if(!EN[k]&&k!=='dziad')return;
- const fr=frameFor(k,st),hq=Math.round(h*2)/2,bw=hq*(k==='nysa'||k==='krowa'||k==='swinia'?2.2:1.8),bh=hq*1.5,ax=bw/2,ay=bh*0.88;
+ const wide=k==='nysa'||k==='krowa'||k==='swinia',fr=frameFor(k,st),hq=Math.round(h*2)/2,bw=hq*(wide?2.2:1.8),bh=hq*(k==='palac'?1.9:1.5),ax=bw/2,ay=bh*(wide?0.8:k==='palac'?0.92:0.88);   // szerokie: bliższy róg niżej niż stopy
  const key='E|'+k+'|'+hq+'|'+fr.id+'|'+(st.shield>0?1:0)+(st.helm>0?1:0)+(st.talk?1:0)+'|'+(st.flip?1:0)+'|'+(st.mode||'');
  const c=sprite3(key,bw,bh,ps=>W3.icon(k,Object.assign({},st,{t:fr.t,sp:st.sp||(EN[k]?EN[k].sp:.22)}),bw,bh,ax,ay,W3.enemyScaleFor(k,hq*(L.rowH/L.rowH)),st.flip?Math.PI-W3.YAW_E:W3.YAW_E,ps));
  ctx.drawImage(c,x-ax,y-ay,bw,bh);

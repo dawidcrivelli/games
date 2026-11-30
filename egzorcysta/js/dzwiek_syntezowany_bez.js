@@ -13,6 +13,20 @@ function toggleMus(){save.mus=!save.mus;applyVol();persist();if(save.mus)musicSt
 function toggleSfx(){save.sfx=!save.sfx;applyVol();persist();}
 function tone(type,f0,f1,dur,vol,delay,dest){const a=SND.ctx,t=a.currentTime+(delay||0),o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);if(f1)o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g);g.connect(dest||SND.sfx);o.start(t);o.stop(t+dur+0.03);}
 function noise(dur,vol,ft,freq,delay,q,dest){const a=SND.ctx,t=a.currentTime+(delay||0),s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=SND.noise;f.type=ft||'lowpass';f.frequency.value=freq||1000;if(q)f.Q.value=q;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);s.connect(f);f.connect(g);g.connect(dest||SND.sfx);s.start(t,Math.random()*0.4);s.stop(t+dur+0.03);}
+/* krzyk jak w horrorze z lat 50. (Hitchcock): ostre smyczki „iii-iii-iii” i krótki krzyk „Aaaa!” (piła przez formanty samogłoski a) — bez krwi, tylko dźwięk */
+function screamFx(){
+ const a=SND.ctx,t0=a.currentTime,out=SND.sfx;
+ for(let i=0;i<4;i++){const t=t0+i*0.2,g=a.createGain(),hp=a.createBiquadFilter();hp.type='highpass';hp.frequency.value=900;
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.07,t+0.015);g.gain.exponentialRampToValueAtTime(0.0001,t+0.17);
+  for(const d of [-9,7]){const o=a.createOscillator();o.type='sawtooth';o.frequency.setValueAtTime(1480+d+i*40,t);o.frequency.exponentialRampToValueAtTime(1900+d+i*60,t+0.15);o.connect(hp);o.start(t);o.stop(t+0.2);}
+  hp.connect(g);g.connect(out);}
+ const t=t0+0.55,o=a.createOscillator(),lfo=a.createOscillator(),lg=a.createGain(),g=a.createGain();o.type='sawtooth';
+ o.frequency.setValueAtTime(480,t);o.frequency.exponentialRampToValueAtTime(900,t+0.14);o.frequency.setValueAtTime(900,t+0.5);o.frequency.exponentialRampToValueAtTime(430,t+1.1);
+ lfo.frequency.value=6.5;lg.gain.value=28;lfo.connect(lg);lg.connect(o.frequency);
+ g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.14,t+0.06);g.gain.setValueAtTime(0.14,t+0.6);g.gain.exponentialRampToValueAtTime(0.0001,t+1.15);
+ for(const [f,q,v] of [[850,7,1],[1250,9,0.6],[2800,12,0.35]]){const bp=a.createBiquadFilter(),bg=a.createGain();bp.type='bandpass';bp.frequency.value=f;bp.Q.value=q;bg.gain.value=v*2.2;o.connect(bp);bp.connect(bg);bg.connect(g);}
+ g.connect(out);o.start(t);lfo.start(t);o.stop(t+1.2);lfo.stop(t+1.2);
+}
 const SFXGAP={hit:0.06,eat:0.35,zap:0.25,saw:0.18,harvest:0.22,groan:1.2,siren:2.4,steam:0.2,soap:0.1,throw:0.08,splat:0.08,splash:0.1,pickup:0.05,bell:0.4,hic:0.3,boom:0.08,crunch:0.1,squeal:0.6,sting:0.3};
 const SFX={
  click:()=>tone('triangle',700,0,0.05,0.15),
@@ -50,6 +64,7 @@ const SFX={
  banner:()=>{tone('sawtooth',196,0,0.5,0.1);tone('sawtooth',294,0,0.5,0.08,0.06);tone('sawtooth',392,0,0.6,0.07,0.12);},
  sting:()=>{tone('sawtooth',110,0,0.6,0.1);tone('sawtooth',155.6,0,0.6,0.08);tone('sawtooth',220,0,0.6,0.06);},
  win:()=>{[523,659,784,1047].forEach((f,i)=>tone('square',f,0,0.25,0.1,i*0.14));},
+ scream:()=>screamFx(),
  lose:()=>{[392,330,262,196].forEach((f,i)=>tone('triangle',f,0,0.35,0.2,i*0.2));}
 };
 function sfx(n){if(DEMO||!SND.ctx||!save.sfx||SND.ctx.state!=='running')return;const now=SND.ctx.currentTime,gap=SFXGAP[n]||0.04;if(SND.last[n]&&now-SND.last[n]<gap)return;SND.last[n]=now;try{SFX[n]&&SFX[n]();}catch(e){}}

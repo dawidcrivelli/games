@@ -76,10 +76,14 @@ const X3 = (() => {
   const tmpC = new THREE.Color();
   function toNI(g) { return g.index ? g.toNonIndexed() : g.clone(); }
   // zbiera bryły grupy razem z bryłami jej NIENAZWANYCH podgrup (nie animują się) — macierz względem grupy; nazwane zostają przegubami
-  function collect(grp, m0, out) {
+  function collect(grp, m0, out, top) {
+    top = top || grp;
     for (const o of grp.children.slice()) {
       if (o.isMesh) { if (o.userData.baked) continue; o.updateMatrix(); out.push({ m: o, M: m0 ? m0.clone().multiply(o.matrix) : o.matrix.clone(), own: grp }); }
-      else if (!o.name && o.isGroup) { o.updateMatrix(); collect(o, m0 ? m0.clone().multiply(o.matrix) : o.matrix.clone(), out); o.userData.flat = true; }
+      else if (!o.name && o.isGroup) { o.updateMatrix(); collect(o, m0 ? m0.clone().multiply(o.matrix) : o.matrix.clone(), out, top); o.userData.flat = true; }
+      else if (o.name && m0) {   // nazwany przegub wewnątrz spłaszczanej podgrupy: przenieś go do przegubu nadrzędnego z pełną macierzą
+        o.updateMatrix(); const M = m0.clone().multiply(o.matrix); grp.remove(o); M.decompose(o.position, o.quaternion, o.scale); top.add(o);
+      }
     }
     return out;
   }

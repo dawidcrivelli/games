@@ -111,7 +111,7 @@ function drawLoseScene(t){
  fr('#6a4424',LW*0.24,fl-58,LW*0.2,8);line(LW*0.26,fl-50,LW*0.26,fl,5,'#4a2e16');line(LW*0.42,fl-50,LW*0.42,fl,5,'#4a2e16');
  bottleIcon(LW*0.36,fl-62,1.1,false);
  fr('#5a3a1e',LW*0.12,fl-30,LW*0.12,7);
- const scared=t>1.9;drawHuman('dziad',LW*0.2,fl,150,{t:T,flip:true,pose:scared?{hip:-30,lean:-0.12,tilt:-0.15,legs:SEAT.legs,arms:[{sh:2.7,el:0.3},{sh:2.5,el:0.4}]}:SEAT});
+ const scared=t>1.9;if(scared&&G&&!G.screamed){G.screamed=true;sfx('scream');}   // chołota dopadła Zdzicha: krzyk jak w starym horrorzedrawHuman('dziad',LW*0.2,fl,150,{t:T,flip:true,pose:scared?{hip:-30,lean:-0.12,tilt:-0.15,legs:SEAT.legs,arms:[{sh:2.7,el:0.3},{sh:2.5,el:0.4}]}:SEAT});
  if(scared&&t<3.2){ctx.font=F(13,700);const tx='O matko…',w=ctx.measureText(tx).width+16;ctx.fillStyle='rgba(255,255,255,.95)';rrect(LW*0.2-w/2,fl-196,w,22,9);ctx.fill();txt(tx,LW*0.2,fl-180,13,700,'#222');}
  const ex=lerp(LW*0.86,LW*0.56,clamp((t-0.5)/1.6,0,1)),k=G.loseK||'trup';drawEnemyKey(k,ex,fl,k==='palac'?260:k==='boss'?230:150,{nocache:true,t:T,walk:t<2.1,eat:t>=2.1,shield:400,helm:350,hp:1,sp:0.22});
  const c=ease((t-2.4)/1.0),cw=LW/2*c;
