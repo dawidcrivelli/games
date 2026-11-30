@@ -22,6 +22,8 @@ const W3 = (() => {
     const spec = typeof def === 'function' ? def() : def;
     const root = spec.build ? spec.build() : spec.root;
     X3.bake(root);
+    // cień rzucają tylko większe przeguby (palce, żuchwa, drobiazgi — nie): mniej rysowania w przebiegu cieni
+    root.traverse(o => { if (o.isMesh && !o.userData.line) { o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius < (spec.shadowMin ?? .07)) o.castShadow = false; } });
     const bb = new THREE.Box3().setFromObject(root), sz = bb.getSize(new THREE.Vector3());
     return TPL[k] = { k, root, pose: spec.pose || null, fitH: spec.fitH || sz.y, fitW: spec.fitW || Math.max(sz.x, sz.z * .6), size: spec.size || null, bb, sz, spec };
   }
@@ -70,8 +72,11 @@ const W3 = (() => {
     if (demo && !demo.fence) return;
     // płot przy zagrodzie (sztachety) i ściana chałupy
     const fx = wx(L.x0 - 5), z0 = wz(demo ? demo.y : L.top - 30), z1 = wz(demo ? demo.y + demo.h : LH + 10), n = Math.ceil((z1 - z0) / .22);
-    const pk = MODEL3D._fence ? tpl('_fence') : null;
-    if (pk) for (let i = 0; i <= n; i++) { const o = pk.root.clone(true); o.position.set(fx, 0, z0 + i * (z1 - z0) / n); o.scale.setScalar(.9); F.add(o); }
+    if (MODEL3D._fence) {   // cały płot sklejony w jedną siatkę (+ kontur): 2 wywołania rysowania zamiast setek
+      const fr = new THREE.Group();
+      for (let i = 0; i <= n; i++) { const o = MODEL3D._fence.build(); o.name = ''; o.position.set(fx, 0, z0 + i * (z1 - z0) / n); o.scale.setScalar(.9); fr.add(o); }
+      X3.bake(fr); fr.traverse(o => { if (o.isMesh) o.userData.own = true; }); F.add(fr);
+    }
     if (!demo && MODEL3D._house) { const h = tpl('_house').root.clone(true); h.position.set(wx(8), 0, wz((L.top + LH) / 2)); F.add(h); }
     if (!demo && th.flags && MODEL3D._flag) for (let r = 0; r < 5; r += 2) { const f = instance('_flag'); f.outer.position.set(wx(L.x1 + 16), 0, wz(RY(r) + L.rowH * .72)); f.outer.scale.setScalar(.85); F.add(f.outer); (W.flags = W.flags || []).push(f); }
   }
@@ -175,7 +180,8 @@ const W3 = (() => {
     main = world(); resize(); return true;
   }
   function pixelRatio() { const d = window.devicePixelRatio || 1; return LITE ? (Q.has('test') ? .75 : .6) : Math.min(d, save.lowres ? 1.25 : 2); }
-  function resize() { if (!renderer) return; renderer.setPixelRatio(pixelRatio()); renderer.setSize(CW, CH, false); main.fieldKey = ''; }
+  function resize() { if (!renderer) return; renderer.setPixelRatio(pixelRatio()); renderer.setSize(CW, CH, false); main.fieldKey = '';
+    main.sun.castShadow = !LITE && !save.lowres; }   // grafika oszczędna: bez cieni i mniej pikseli
   // główna plansza
   function render(dt) {
     if (!G || !ensure()) return;

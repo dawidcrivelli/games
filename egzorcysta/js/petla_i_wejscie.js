@@ -66,6 +66,10 @@ if(TESTMODE){ // szybkie testy bez pętli rAF: logika bez rysowania, obraz tylko
   start(li,mode){MODE=mode||'good';audioInit();newGame(li);G.modal=[];return G;},
   step(sec,dt){dt=dt||1/30;for(let t=0;t<sec;t+=dt){T+=dt;FDT=dt;if(scene==='play'&&G&&!paused&&!G.modal.length&&!G.over)update(dt);}},
   render(){paint(false,FDT||1/30);},
+  // wydajność: n klatek gry z rysowaniem; czasy JS (logika, świat 3D, nakładka) i liczba wywołań rysowania WebGL
+  perf(n){n=n||30;const tm={upd:0,w3:0,ov:0};let calls=0,tris=0;for(let i=0;i<n;i++){T+=1/60;FDT=1/60;let t0=performance.now();if(G&&!G.over)update(1/60);let t1=performance.now();W3.render(1/60);let t2=performance.now();draw(false);let t3=performance.now();
+   tm.upd+=t1-t0;tm.w3+=t2-t1;tm.ov+=t3-t2;const inf=W3.renderer.info.render;calls=inf.calls;tris=inf.triangles;}
+   for(const k in tm)tm[k]=+(tm[k]/n).toFixed(2);return Object.assign(tm,{calls,tris,ens:G.ens.length,defs:G.defs.length});},
   // arkusz modeli: TEST.sheet('trup,dziad,bimbrownia', 'walk'|'eat'|'idle', t) — duże podglądy z ikon 3D
   sheet(keys,state,t){SHEET={keys:String(keys).split(','),state:state||'walk',t:t||0.3};scene='sheet';paint(false,0);},
   // pełna plansza: każdy wróg z listy w kolejnym rzędzie i sprzęt w kolumnach

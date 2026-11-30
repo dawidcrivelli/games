@@ -19,7 +19,7 @@ const X3 = (() => {
   const glow = (c, o) => cache['g' + c + JSON.stringify(o || '')] || (cache['g' + c + JSON.stringify(o || '')] = new THREE.MeshBasicMaterial(Object.assign({ color: c }, o || {})));
   // geometrie (współdzielone przez klucz, bo modeli jest dużo)
   const gk = (k, f) => cache[k] || (cache[k] = f());
-  const sph = (r = 1, w = SOFT ? 22 : 14, h = SOFT ? 16 : 10) => gk('s' + r + ',' + w + ',' + h, () => new THREE.SphereGeometry(r, w, h));
+  const sph = (r = 1, w = r < .015 ? 6 : r < .035 ? 10 : SOFT ? 22 : 14, h = r < .015 ? 5 : r < .035 ? 7 : SOFT ? 16 : 10) => gk('s' + r + ',' + w + ',' + h, () => new THREE.SphereGeometry(r, w, h));
   const box = (w, h, d) => gk('b' + w + ',' + h + ',' + d, () => new THREE.BoxGeometry(w, h, d));
   // pudełko z zaokrąglonymi krawędziami (r = promień zaokrąglenia)
   const rbox = (w, h, d, r = .04) => gk('rb' + [w, h, d, r], () => { r = Math.min(r, w / 2 - .001, h / 2 - .001);
@@ -32,7 +32,7 @@ const X3 = (() => {
   const tor = (R, r, n = 8, m = 16, arc = Math.PI * 2) => gk('t' + [R, r, n, m, arc], () => new THREE.TorusGeometry(R, r, n, m, arc));
   const cone = (r, h, n = 10) => cyl(r, 0.0001, h, n);
   // kapsuła wzdłuż osi y (od 0 do h), promienie r0 (dół) i r1 (góra)
-  const cap = (r0, r1, h, n = SOFT ? 14 : 9) => gk('cp' + [r0, r1, h, n], () => { const pts = []; const N = 5;
+  const cap = (r0, r1, h, n = SOFT ? 14 : 9) => gk('cp' + [r0, r1, h, n], () => { const pts = []; const N = Math.max(r0, r1) < .015 ? 2 : Math.max(r0, r1) < .03 ? 3 : 5;   // drobne = mniej trójkątów
     for (let i = 0; i <= N; i++) { const a = -Math.PI / 2 + i / N * Math.PI / 2; pts.push(new THREE.Vector2(Math.cos(a) * r0, Math.sin(a) * r0)); }
     for (let i = 0; i <= N; i++) { const a = i / N * Math.PI / 2; pts.push(new THREE.Vector2(Math.cos(a) * r1 + 1e-4, h + Math.sin(a) * r1)); }
     return new THREE.LatheGeometry(pts, n); });
@@ -54,7 +54,7 @@ const X3 = (() => {
   // walec (kończyna, kij) od p0 do p1
   function L(par, p0, p1, r0, r1, col, o = {}) {
     const a = V(...p0), d = V(...p1).sub(a), len = d.length() || 1e-3;
-    const m = P(par, o.capsule === false ? cyl(r0, r1, len, o.n || (SOFT ? 14 : 9)) : cap(r0, r1, Math.max(1e-3, len), o.n || (SOFT ? 14 : 9)), col, a.x, a.y, a.z, o);
+    const m = P(par, o.capsule === false ? cyl(r0, r1, len, o.n || (r0 < .012 ? 5 : SOFT ? 14 : 9)) : cap(r0, r1, Math.max(1e-3, len), o.n || (r0 < .012 ? 5 : r0 < .025 ? 7 : SOFT ? 14 : 9)), col, a.x, a.y, a.z, o);
     if (o.capsule === false) m.position.add(d.clone().multiplyScalar(.5));
     m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); return m;
   }
@@ -75,27 +75,36 @@ const X3 = (() => {
   // sklejanie: każda grupa → jedna siatka toon (kolory wierzchołków) + jedna siatka konturu; materiały specjalne zostają
   const tmpC = new THREE.Color();
   function toNI(g) { return g.index ? g.toNonIndexed() : g.clone(); }
-  function bakeGroup(grp, opts) {
-    const meshes = grp.children.filter(o => o.isMesh && !o.userData.baked);
-    const body = [], line = [];
-    for (const m of meshes) {
-      m.updateMatrix();
+  // zbiera bryły grupy razem z bryłami jej NIENAZWANYCH podgrup (nie animują się) — macierz względem grupy; nazwane zostają przegubami
+  function collect(grp, m0, out) {
+    for (const o of grp.children.slice()) {
+      if (o.isMesh) { if (o.userData.baked) continue; o.updateMatrix(); out.push({ m: o, M: m0 ? m0.clone().multiply(o.matrix) : o.matrix.clone(), own: grp }); }
+      else if (!o.name && o.isGroup) { o.updateMatrix(); collect(o, m0 ? m0.clone().multiply(o.matrix) : o.matrix.clone(), out); o.userData.flat = true; }
+    }
+    return out;
+  }
+  function bakeGroup(grp) {
+    const items = collect(grp, null, []), body = [], line = [];
+    for (const { m, M, own } of items) {
       if (m.userData.ol > 0) {
         const g = toNI(m.geometry); g.computeBoundingBox(); const c = g.boundingBox.getCenter(V()), s = g.boundingBox.getSize(V()), w = m.userData.ol;
         const ms = m.scale, sx = 1 + 2 * w / Math.max(s.x * Math.abs(ms.x), .02), sy = 1 + 2 * w / Math.max(s.y * Math.abs(ms.y), .02), sz = 1 + 2 * w / Math.max(s.z * Math.abs(ms.z), .02);
         g.applyMatrix4(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)).applyMatrix4(new THREE.Matrix4().makeScale(sx, sy, sz)).applyMatrix4(new THREE.Matrix4().makeTranslation(c.x, c.y, c.z));
-        g.applyMatrix4(m.matrix); line.push(g);
+        g.applyMatrix4(M); line.push(g);
       }
       if (m.userData.c != null) {
-        const g = toNI(m.geometry); g.applyMatrix4(m.matrix); tmpC.setHex(m.userData.c);
+        const g = toNI(m.geometry); g.applyMatrix4(M); tmpC.setHex(m.userData.c);
         const n = g.attributes.position.count, col = new Float32Array(n * 3);
         for (let i = 0; i < n; i++) { col[i * 3] = tmpC.r; col[i * 3 + 1] = tmpC.g; col[i * 3 + 2] = tmpC.b; }
-        g.setAttribute('color', new THREE.BufferAttribute(col, 3)); body.push(g); grp.remove(m);
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3)); body.push(g); own.remove(m);
+      } else if (own !== grp) {   // materiał specjalny z podgrupy: przenieś do przegubu z pełną macierzą
+        own.remove(m); M.decompose(m.position, m.quaternion, m.scale); grp.add(m); m.castShadow = !m.material.transparent; m.userData.baked = true;
       } else { m.castShadow = !m.material.transparent; m.receiveShadow = false; }
     }
+    for (const o of grp.children.slice()) if (o.userData.flat) grp.remove(o);
     if (body.length) { const mm = new THREE.Mesh(merge(body, true), toonVC); mm.castShadow = true; mm.userData.baked = true; grp.add(mm); }
     if (line.length) { const ml = new THREE.Mesh(merge(line, false), lineM); ml.userData.baked = true; ml.userData.line = true; grp.add(ml); }
-    for (const ch of grp.children.slice()) if (!ch.isMesh) bakeGroup(ch, opts);
+    for (const ch of grp.children.slice()) if (!ch.isMesh) bakeGroup(ch);
   }
   function merge(gs, withColor) {
     let n = 0; gs.forEach(g => n += g.attributes.position.count);
