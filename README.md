@@ -2,7 +2,7 @@
 
 Gry dla dzieci (3D: three.js r128; 2D: canvas), wcześniej artefakty Claude — teraz wspólny kod.
 
-**Launcher:** https://dawidcrivelli.github.io/games/ · gra bezpośrednio: `…/games/<id>/`, np. [ciuchcia](https://dawidcrivelli.github.io/games/ciuchcia/), [taxi](https://dawidcrivelli.github.io/games/taxi/), [zniwa](https://dawidcrivelli.github.io/games/zniwa/), [pralnia](https://dawidcrivelli.github.io/games/pralnia/), [arka](https://dawidcrivelli.github.io/games/arka/), [rafa](https://dawidcrivelli.github.io/games/rafa/), [piraci](https://dawidcrivelli.github.io/games/piraci/), [zle-owoce](https://dawidcrivelli.github.io/games/zle-owoce/) (2D), [bryki](https://dawidcrivelli.github.io/games/bryki/), [klinika](https://dawidcrivelli.github.io/games/klinika/), [ogrodek](https://dawidcrivelli.github.io/games/ogrodek/), [narty](https://dawidcrivelli.github.io/games/narty/), [kosmopatologia](https://dawidcrivelli.github.io/games/kosmopatologia/) (2D), [zoopatologia](https://dawidcrivelli.github.io/games/zoopatologia/) (2D).
+**Launcher:** https://dawidcrivelli.github.io/games/ · gra bezpośrednio: `…/games/<id>/`, np. [ciuchcia](https://dawidcrivelli.github.io/games/ciuchcia/), [taxi](https://dawidcrivelli.github.io/games/taxi/), [zniwa](https://dawidcrivelli.github.io/games/zniwa/), [pralnia](https://dawidcrivelli.github.io/games/pralnia/), [arka](https://dawidcrivelli.github.io/games/arka/), [rafa](https://dawidcrivelli.github.io/games/rafa/), [piraci](https://dawidcrivelli.github.io/games/piraci/), [zle-owoce](https://dawidcrivelli.github.io/games/zle-owoce/) (2D), [bryki](https://dawidcrivelli.github.io/games/bryki/), [klinika](https://dawidcrivelli.github.io/games/klinika/), [ogrodek](https://dawidcrivelli.github.io/games/ogrodek/), [narty](https://dawidcrivelli.github.io/games/narty/), [egzorcysta](https://dawidcrivelli.github.io/games/egzorcysta/), [kosmopatologia](https://dawidcrivelli.github.io/games/kosmopatologia/) (2D), [zoopatologia](https://dawidcrivelli.github.io/games/zoopatologia/) (2D).
 
 **Galeria modeli 3D:** https://dawidcrivelli.github.io/games/galeria/ — wszystkie warianty zwierząt, pojazdów, pociągów obok siebie (obrót, zoom). Zakładka „dźwięki”: klaksony i silniki z `lib/` do odsłuchania. Lista w `galeria/modele.js`; model budowany w ukrytej ramce z jego grą.
 
@@ -39,6 +39,17 @@ flowchart LR
   Lektor + napis na dole. Dane dni: `ogrodek/day.js`. `?test` (szybkie testy, `tools/quick.mjs`), `?lite`, `?hq` (pełna grafika też w teście), `?el=45&fov=24&top=.22` (próby kamery), `?dzien=4`, `?wszystkie` (otwarte dni),
   `?zw=elephant,giraffe` — od razu te zwierzaki.
 - `narty/` — pingwin zjeżdża ze stoku na brzuchu i nartach (3D, tylko poziomo), **sterowanie żyroskopem** (`lib/input/tilt.js`: przechył w lewo / w prawo = skręt, do przodu = szybciej, do tyłu = wolniej; środek ustawia się przy starcie, guzik 🎯 ustawia go ponownie). Bez żyroskopu: guziki ◀ ▶ + 💨 albo strzałki / WASD. Trasa 1000 m z zakrętami, losowa przy każdym zjeździe (`narty/slope.js`: teren, przeszkody, rybki, skocznie; ziarno `?s=123`). Bez przegranej: drzewo / kamień przewraca pingwina i zwalnia, bałwan się rozpada, skocznia daje salto, rybki to wynik (1–3 gwiazdki, zapis w przeglądarce). Grafika (`narty/fx.js`): niebo ze słońcem i chmurami (shader), ciepłe niskie słońce z długimi cieniami (cienie tylko bez `?lite`), promienie i flary (nakładka CSS `#sunfx`), trasa to mieszanka ubitego śniegu i szklistego, półprzezroczystego lodu jak w Tux Racerze (`iceField` w `slope.js`: pasy i plamy, inne w każdym zjeździe; lód = mroźny spód z żyłkami + tafla z pęknięciami i połyskiem z mapy nieba, na lodzie szybciej i ślisko), ślady nart i wgniecenie od brzucha tylko na śniegu, kryształy i bloki lodu, turkusowe tafle „turbo” ze strzałkami, migoczący śnieg i puder; słońce za każdym razem w innym miejscu (`?sun=az,el` do testów), drzewa ze scalonej siatki z kolorami wierzchołków (`narty/trees.js`), muzyczka (`narty/music.js`, rośnie z prędkością). Żyroskop: pełny skręt już przy 15° / 10° / 7° przechyłu (czułość w menu, wygładzanie). Lektor + dźwięki syntezowane. `?test` (szybkie testy, `tools/quick.mjs`; `TEST.step(s, dt, bot)` z autopilotem), `?lite`, `?ctrl=buttons`.
+- `egzorcysta/` — Egzorcysta vs Chołota w 3D (przeróbka gry 2D z repo `egzorcysta-vs-cholota`, tylko poziomo): obrona zagrody w rzędach 9×5.
+  **Logika bez zmian** (`js/` skopiowane z gry 2D: dane, poziomy, stan, logika, obrażenia, tryb chołoty, UI, dźwięk), nowy silnik grafiki:
+  `js/swiat3d.js` — kamera ortograficzna pochylona o 32° tak, że płaska plansza z logiki (PX, RY, FY) trafia w te same miejsca ekranu,
+  więc dotyk, karty i efekty działają jak w 2D; plansza 3D (`#g`, WebGL) pod przezroczystą nakładką 2D (`#c`: pasek, karty, napisy, menu).
+  Menu, almanach, karty i okienka dostają klatki wyrenderowane z modeli 3D (`js/ikony3d.js`: drawEnemyKey / drawDef jak w 2D), pokaz działania
+  sprzętu to mały świat 3D (`W3.demoRender`). Modele w stylu „rysunek → komiks 3D” (toon + kontur, satyrycznie, szczegółowo): `js/kit3d.js`
+  (X3: bryły sklejane w jedną siatkę z kolorami wierzchołków na przegub — ~20 wywołań rysowania na postać), `js/rig3d.js` (ludzik),
+  `js/modele_*.js`; `?styl=miekki` — matowy styl jak słodziaki z Ogródka. `?day=14` (albo `#day=14`) — otwarte noce 1–14, `?play=5` — od razu noc 5
+  (`&zly` — tryb chołoty), `?test` (szybkie testy: `TEST.start(li)`, `TEST.step(s)`, `TEST.render()`, `TEST.sheet('trup,dziad','walk')` — arkusz modeli,
+  `TEST.board('trup,milicjant','gumofilce,szafa',9)` — plansza), `?lite`, `?hq`, `?el=32` (kąt kamery). Zapis wspólny z grą 2D (`evc_save_v1`).
+  Jeden plik do artefaktu: `node tools/build.mjs egzorcysta --offline --q "day=16"` → `dist/egzorcysta.html` (three.js w środku, wszystkie noce otwarte).
 - `zle-owoce/` — gra 2D (canvas, bez three.js): `kreska.js` (silnik ręcznej kreski), `postacie.js` (owoce, części, przeciwnicy, tła), `game.js` (zapis, dźwięk, kreator, walka); z `lib/` tylko `common/dom.js`.
 - `kosmopatologia/`, `zoopatologia/` — gry 2D (canvas, pikselowa grafika) przeniesione z osobnych repo (stan z 2026-11-08: kosmopatologia `c5066df`, zoopatologia `7a5440b`; historia zostaje tam). `index.html`, `css/app.css`, `js/*.js` w kolejności z `index.html`; PWA: `manifest.json` + `sw.js` (offline). Nowy plik w `js/` → dopisz do `CORE` w `sw.js` i zmień `VERSION`.
 - `orig/` — oryginalne artefakty (tylko do odczytu); `tools/split.mjs` zrobił z nich pierwszy podział (jednorazowo).
@@ -48,7 +59,7 @@ flowchart LR
 <!-- KATALOG: node tools/catalog.mjs -->
 | plik | linie | gry | co zawiera |
 |---|---|---|---|
-| `lib/3d/comic.js` | 64 | bryki klinika | Styl „komiks”: kreskówkowe cieniowanie (toon) + czarny kontur odwróconą skorupą, bryły wyciągane z obrysu 2D. |
+| `lib/3d/comic.js` | 64 | bryki klinika egzorcysta | Styl „komiks”: kreskówkowe cieniowanie (toon) + czarny kontur odwróconą skorupą, bryły wyciągane z obrysu 2D. |
 | `lib/3d/guide-arrow.js` | 16 | taxi piraci | Strzałka „jak w Crazy Taxi” (Taxi, Piraci): płaska, z ciemnym obrysem, zawsze na wierzchu (bez testu głębi), nad pojazdem. |
 | `lib/3d/icons.js` | 27 | klinika ogrodek | Ikony z prawdziwych modeli 3D (zamiast emoji): osobny mały renderer z przezroczystym tłem, kamera dopasowana do bryły. |
 | `lib/3d/particles.js` | 28 | ciuchcia taxi zniwa ogrodek narty | Cząsteczki (iskry, kurz, krople, plewy): jedna chmura punktów w scenie, bufor cykliczny. |
@@ -112,7 +123,8 @@ flowchart LR
 - `tools/chrome.mjs` — wspólny Chrome dla narzędzi: macOS/Linux (`CHROME=` ścieżka), proxy, three.js z `node_modules` gdy CDN niedostępny.
 - `node tools/play.mjs [id…]` — każda gra: start, kilka sekund jazdy, błędy JS, zrzut `shots/<id>.jpg` (kafelki launchera). `--orig` / `--dist` testuje `orig/` / `dist/`.
 - `node tools/galeria.mjs [kategoria…]` — galeria: błędy budowania modeli, zrzuty `tmp/galeria-*.png`.
-- `node tools/build.mjs [gra…]` — `dist/<gra>.html`, jeden plik (artefakt Claude): wkleja lokalne skrypty i CSS, usuwa PWA.
+- `node tools/build.mjs [gra…] [--offline] [--q "day=16"]` — `dist/<gra>.html`, jeden plik (artefakt Claude): wkleja lokalne skrypty i CSS, usuwa PWA;
+  `--offline` wkleja też three.js (z `node_modules`) i pomija Google Fonts, `--q` wbudowuje parametry adresu (`window.GAME_Q`).
 - `node tools/deps.mjs [fragment]` — pliki `lib/`, `models/`: które gry je ładują, co biorą z innych plików, kontrakt gry (`scene`, klucze `M`), ukryte zależności i kolizje nazw (kod wyjścia 1, gdy coś jest nie tak).
 - `node tools/catalog.mjs` — katalog plików wspólnych w README (linie, gry, opis z nagłówka).
 - `node tools/dups.mjs [--all]` — funkcje o tej samej nazwie w kilku plikach, pogrupowane w identyczne warianty (kandydaci do deduplikacji).

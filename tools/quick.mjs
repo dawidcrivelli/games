@@ -11,7 +11,7 @@ import { launch, newPage } from './chrome.mjs';
 const args = process.argv.slice(2), qi = args.indexOf('--q'), extra = qi >= 0 ? args.splice(qi, 2)[1] : '';
 const [game, js = 'TEST.render(); return 1', out = `tmp/${args[0]}-quick.png`, W = 986, H = 444] = args;
 if (!game) { console.log('node tools/quick.mjs <gra> "<js>" [zrzut.png] [szer wys] [--q "a=1&b=2"]'); process.exit(1); }
-const PORT = 8793, t0 = Date.now(), lg = m => console.log(((Date.now() - t0)/1000).toFixed(1) + 's', m);
+const PORT = +process.env.PORT || 8793, t0 = Date.now(), lg = m => console.log(((Date.now() - t0)/1000).toFixed(1) + 's', m);
 fs.mkdirSync('tmp', { recursive: true });
 const srv = spawn('python3', ['-m', 'http.server', PORT], { stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 400));
