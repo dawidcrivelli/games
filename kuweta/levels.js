@@ -27,6 +27,7 @@ const CATDEF = {
 };
 const KITTEN_COATS = ['calico', 'ginger', 'black', 'tuxedo', 'grey', 'tabby'];
 // box: [szerokość, głębokość] wnętrza kuwety; cap: ile kotów naraz; len: czas zmiany; lit: żwirek na start (0..1);
+// wave: fale (wszystkie koty naraz) { first, every }; hoseN: ile razy wąż; deep: szansa głębokiego zakopania (Normalny)
 // tools: łopatka (scoop), kubek (cup), laser, saszetka (food), wąż (hose); col: kolor kuwety; hero: kot na kafelku menu
 const LEVELS = [
   { name: 'Czoko', hero: 'czoko', box: [2.88, 1.92], needK: .6, cap: 1, len: 60, lit: .8, col: 0x4fb0e8, tools: ['scoop'], cats: ['czoko'],
@@ -41,7 +42,7 @@ const LEVELS = [
     intro: 'Bonifacy jest gruby, Pudło nie trafia, a Łapek wytrąca łopatkę. Saszetka zwabi wszystkich do miski!' },
   { name: 'Tygrysek', hero: 'tygrysek', box: [4.8, 2.76], cap: 3, len: 100, lit: .65, col: 0xff6a5a, tools: ['scoop', 'cup', 'laser', 'food'], cats: ['czoko', 'tygrysek', 'kopek', 'tarzan', 'pudlo', 'lapek', 'plamka', 'kitten'],
     intro: 'Tygrysek pilnuje kuwety i syczy. Pogłaszcz go trzy razy, to sobie pójdzie.' },
-  { name: 'Stajnia Augiasza', hero: 'czoko', box: [6.72, 3.36], cap: 4, len: 115, lit: .7, col: 0xb07a3e, wood: 1, tools: ['scoop', 'cup', 'laser', 'food', 'hose'],
+  { name: 'Stajnia Augiasza', hero: 'czoko', box: [6.72, 3.36], cap: 4, len: 115, lit: .7, col: 0xb07a3e, wood: 1, wave: { first: 26, every: 30 }, hoseN: 2, tools: ['scoop', 'cup', 'laser', 'food', 'hose'],
     cats: ['czoko', 'siuska', 'kopek', 'plamka', 'tarzan', 'pudlo', 'bonifacy', 'lapek', 'tygrysek', 'kitten', 'kitten', 'kitten'],
-    intro: 'Kociarmageddon! Wielka stajnia Augiasza i wszystkie koty naraz. Herkules miał rzekę, a ty masz węża strażackiego!' },
+    intro: 'Kociarmageddon! Wielka stajnia Augiasza i wszystkie koty naraz. Uwaga na FALE kotów! Herkules miał rzekę, a ty masz węża strażackiego — starczy na dwa razy.' },
 ];

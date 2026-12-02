@@ -127,9 +127,11 @@ function lfMean() { let s = 0; for (const v of LF.h) s += v; return s/LF.h.lengt
 function lfApply() {
   if (!LF.dirty) return; LF.dirty = false; const geo = LF.mesh.geometry, p = geo.attributes.position, c = geo.attributes.color;
   const wets = items.filter(i => i.inBox && !i.carried && (i.k === 'pud' || i.k === 'wet')).map(i => [i.x, i.z, i.k === 'pud' ? .62 : .22, i.k === 'pud' ? 1 : .4]);
+  const deeps = items.filter(i => i.deep > 0 && !i.carried).map(i => [i.x, i.z, .3]);   // nad zakopanym: ciemniejsza, brązowawa górka
   for (let k = 0; k < LF.h.length; k++) { const l = LF.h[k]; p.setY(k, lfY(l)); let sh = (l < .025 ? .8 : .62 + .38*Math.min(1, l/.4))*LF.noise[k], wy = 0;   // dołki wyraźnie ciemniejsze
     if (wets.length) { const x = -LF.W/2 + (k % LF.nx)/(LF.nx - 1)*LF.W, z = -LF.D/2 + Math.floor(k/LF.nx)/(LF.nz - 1)*LF.D; for (const [wx, wz, r, a] of wets) { const d = Math.hypot(x - wx, z - wz); if (d < r) wy = Math.max(wy, a*(1 - d/r)); } }
-    c.setXYZ(k, sh*(1 - wy*.04), sh*(1 - wy*.22), sh*(1 - wy*.85)); }   // zmoczony żwirek wokół siusiu i kałuży: żółty
+    let dp = 0; if (deeps.length) { const x = -LF.W/2 + (k % LF.nx)/(LF.nx - 1)*LF.W, z = -LF.D/2 + Math.floor(k/LF.nx)/(LF.nz - 1)*LF.D; for (const [dx, dz, r] of deeps) { const d = Math.hypot(x - dx, z - dz); if (d < r) dp = Math.max(dp, 1 - d/r); } }
+    dp = Math.min(1, dp*1.6)*.5; c.setXYZ(k, sh*(1 - wy*.04)*(1 - dp*.35), sh*(1 - wy*.22)*(1 - dp*.45), sh*(1 - wy*.85)*(1 - dp*.6)); }   // zmoczony żwirek wokół siusiu i kałuży: żółty
   p.needsUpdate = true; c.needsUpdate = true; geo.computeVertexNormals();
 }
 // rozsypany żwirek na podłodze (kropki na płótnie)
@@ -208,7 +210,10 @@ function cupTex() {          // dymek-podpowiedź nad kałużą: niebieski kubek
     g.fillStyle = '#e9e2d0'; g.fillRect(-20, -26, 40, 9); g.restore();
     g.fillStyle = '#d6ccb2'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(80 + (i % 3)*5 + i, 62 + i*4, 3.2, 0, 7); g.fill(); } }));
 }
-function placeItem(it) { const y = it.inBox ? (it.k === 'pud' ? Math.max(.055, surfY(it.x, it.z) - .01) : surfY(it.x, it.z)) : 0; it.g.position.set(it.x, y - it.cov*.12 + (it.k === 'wet' ? .008 : 0), it.z); if (it.st) it.st.position.set(it.x, y + .55, it.z); }
+// głęboko zakopane (Normalny): nie widać, zostaje górka, słaby smród i muchy — trzeba pogrzebać łopatką w tym miejscu
+function buryDeep(it) { it.deep = 1; G.deepN = (G.deepN || 0) + 1; lfAdd(it.x, it.z, .3, .22); LF.dirty = true; if (!it.st) { it.st = stinkSprite(); scene.add(it.st); }
+  if (!G.firsts.has('deep')) { G.firsts.add('deep'); after(1, () => { say('Zakopane głęboko! Pogrzeb łopatką tam, gdzie górka i smród.', 5, true); hint({ x: it.x, y: .6, z: it.z }, 'deep'); }); } }
+function placeItem(it) { const y = it.inBox ? (it.k === 'pud' ? Math.max(.055, surfY(it.x, it.z) - .01) : surfY(it.x, it.z)) : 0; it.g.position.set(it.x, y - it.cov*.12 - (it.deep || 0)*.24 + (it.k === 'wet' ? .008 : 0), it.z); it.g.visible = !(it.deep > .7); if (it.st) it.st.position.set(it.x, y + .55, it.z); }
 function removeItem(it) { const i = items.indexOf(it); if (i >= 0) items.splice(i, 1); if (it.g.parent) it.g.parent.remove(it.g); if (it.st) scene.remove(it.st); if (it.rip) scene.remove(it.rip, it.cupS); if (it.k === 'pud' || it.k === 'wet') LF.dirty = true; }
 const smellOf = it => it.carried ? 0 : it.smell*(it.inBox || it.k === 'fpee' ? 1 : 1.5)*(1 - it.cov*.5);
 function updateItems(dt) {
@@ -274,14 +279,14 @@ function meow(c, mood, txt) {
   const h = .95*c.d.size + (c.inBox ? .3 : 0); bubble(txt || pick(BUB[mood] || BUB.ask), c.x, h, c.z, mood === 'yell' ? '' : 'small', mood === 'yell' ? '#ff4d3a' : mood === 'happy' ? '#7dff6a' : undefined);
 }
 const busy = c => ['hopIn', 'hopOut', 'do', 'gagDo'].includes(c.st);
-const inBoxSt = c => ['sniff', 'dig', 'turn', 'do', 'bury', 'roll', 'guard', 'hopIn', 'gagIn', 'gagDo', 'hiss'].includes(c.st);
+const inBoxSt = c => ['sniff', 'dig', 'turn', 'do', 'bury', 'roll', 'guard', 'hopIn', 'gagIn', 'gagDo', 'gagFake', 'hiss'].includes(c.st);
 const queue = () => cats.filter(c => c.st === 'queue' || c.st === 'toQueue').sort((a, b) => a.qn - b.qn);
 let qCounter = 0;
 function joinQueue(c) { c.qn = qCounter++; setState(c, 'toQueue'); c.pat = 1; freeLounge(c); }
 function freeLounge(c) { if (c.lounge) { c.lounge.who = null; c.lounge = null; } }
 function freeSlot(c) { if (c.slot) { c.slot.who = null; c.slot = null; } }
 function goLounge(c) {
-  freeLounge(c); const free = LOUNGE.filter(s => !s.who); const n = c.d.need, D = DIFF();
+  freeLounge(c); if (!c.inBox) freeSlot(c); const free = LOUNGE.filter(s => !s.who); const n = c.d.need, D = DIFF();
   c.need = rr(n[0], n[1])*D.needK*(LV().needK || 1)*(G.phase === 'play' ? 1 : 99);
   if (!free.length) { setState(c, 'exit'); goTo(c, doorX, WALL_Z + .35, 1.4); return; }
   free.sort((a, b) => dist2(a.x, a.z, c.x, c.z) - dist2(b.x, b.z, c.x, c.z)); const s = free[Math.floor(rnd()*Math.min(3, free.length))];
@@ -319,6 +324,12 @@ function exitBox(c, then) {
   outs.sort((a, b) => dist2(a.x, a.z, c.x, c.z) - dist2(b.x, b.z, c.x, c.z)); const to = outs[0];
   c.hop = { from: { x: c.x, z: c.z, y: c.y }, to: { x: to.x, z: to.z, y: 0 }, t: 0, dur: .5, then }; freeSlot(c); setState(c, 'hopOut'); c.roll.rotation.x = 0; c.a.lie = 0;
   turnTo(c, Math.atan2(to.z - c.z, to.x - c.x), 1); ZOO.pose(c.a, 'pounce', 10);
+}
+// skąd kot wskakuje: z boku kolejki najczęściej, ale też z przodu, z tyłu i od strony kosza (obchodzi kuwetę dookoła)
+function entryPt(p, side) {
+  const W = LF.W, D = LF.D, r = rnd(); side = side || (r < .34 ? 'r' : r < .6 ? 'f' : r < .86 ? 'b' : 'l');
+  const px = clamp(p.x + rr(-.3, .3), -W/2 + .35, W/2 - .35), pz = clamp(p.z, -D/2 + .3, D/2 - .3);
+  return side === 'r' ? { x: W/2 + .6, z: pz } : side === 'l' ? { x: -W/2 - .6, z: clamp(pz, -D/2 + .3, -.1) } : side === 'f' ? { x: px, z: D/2 + .6 } : { x: px, z: -D/2 - .6 };
 }
 function rearPt(c, d) { return { x: c.x - Math.cos(c.ang)*d, z: c.z - Math.sin(c.ang)*d }; }
 function frontPt(c, d) { return { x: c.x + Math.cos(c.ang)*d, z: c.z + Math.sin(c.ang)*d }; }
@@ -370,15 +381,20 @@ function updateCat(c, dt) {
       if (c.pat <= 0) { accident(c); break; }
       if (i === 0 && there) { const slot = SLOTS.find(s => !s.who); if (slot) {
         if (dirtyCount() >= dirtyLimit()) { if (c.stT > 1.5) { meow(c, 'sad', pick(['Fuj! Brudno!', 'Tu? NIGDY!', 'Bleee!'])); SFX.yuck(); accident(c); } }
-        else { setState(c, 'toEntry'); goTo(c, SPOT.entry.x, clamp(slot.z, -LF.D/2 + .3, LF.D/2 - .3), 1.5); c.want = slot; } } }
+        else { const e = entryPt(slot); setState(c, 'toEntry'); goTo(c, e.x, e.z, 1.5); c.want = slot; slot.who = c; c.slot = slot; } } }
       break; }
-    case 'toEntry': if (walk(c, dt)) { if (c.want.who) { joinQueueFront(c); } else enterBox(c, c.want); } break;
+    case 'toEntry': if (walk(c, dt)) { if (c.want.who && c.want.who !== c) { joinQueueFront(c); } else enterBox(c, c.want); } break;
     case 'hopIn': case 'hopOut': case 'gagIn': {
       const h = c.hop; h.t += dt/h.dur; const t = Math.min(1, h.t);
       c.x = lerp(h.from.x, h.to.x, t); c.z = lerp(h.from.z, h.to.z, t); c.y = lerp(h.from.y, h.to.y, t) + Math.sin(t*PI)*.62;
       if (t >= 1) { c.y = h.to.y; ZOO.pose(a, null);
         if (c.st === 'hopOut') { c.inBox = false; c.y = 0; if (h.then) h.then(); else goLounge(c); }
-        else if (c.st === 'gagIn') { setState(c, 'gagDo'); c.ang = PI/2 + .3; ZOO.pose(a, PETS.POSES.squat, 6); MIAUS.pee(2.4); after(.4, () => { bubble('Psssssss…', c.x, 1.2, c.z, 'big', '#ffd23f'); addItem('wet', c.x - .1, c.z - .25, { inBox: true }); }); }
+        else if (c.st === 'gagIn' && c.gag === 'fake') { setState(c, 'gagFake'); c.ang = rr(-PI, PI); meow(c, 'ask'); }
+        else if (c.st === 'gagIn') { setState(c, 'gagDo'); c.ang = c.gag === 'crew' ? rr(-PI, PI) : PI/2 + .3; ZOO.pose(a, PETS.POSES.squat, 6); const poo = c.gag === 'crew' && rnd() < .5;
+          if (!poo) MIAUS.pee(c.gag === 'crew' ? 1.2 : 2.4);
+          after(.4, () => { const P = rearPt(c, .25*c.d.size); if (poo) { addItem(c.d.kid ? 'logs' : 'poo', P.x, P.z, { inBox: true }); MIAUS.plop(); } else addItem('wet', P.x, P.z, { inBox: true });
+            if (c.gag !== 'crew' || !G.gagDone) bubble(c.gag === 'crew' ? 'KOCIARMAGEDDON!' : 'Psssssss…', c.gag === 'crew' ? 0 : c.x, 1.2, c.gag === 'crew' ? 0 : c.z, 'big', '#ffd23f');
+            gagPunch(c.gag === 'crew' ? '…wszyscy naraz?!' : '…no nie!', 'red'); }); }
         else { c.ang = c.d.kind === 'spot' && c.spotAng !== undefined ? c.spotAng : rr(-PI, PI); for (let i = 0; i < 10; i++) emit(c.x, .3, c.z, rr(-1, 1), rr(.5, 1.5), rr(-1, 1), .5, .9, .88, .8, 6); MIAUS.dig(); introCat(c);
           if (c.d.kind === 'guard') { setState(c, 'guard'); c.taps = 0; ZOO.pose(a, PETS.POSES.sit, 6); meow(c, 'angry', 'Moja kuweta!'); }
           else setState(c, 'sniff'); } }
@@ -408,11 +424,12 @@ function updateCat(c, dt) {
       if (!c.act && c.stT > .35) doBusiness(c);
       if (c.d.kind === 'pee' && c.stT > 1.3) { turnTo(c, PI/2, dt*5); if (!c.stared) { c.stared = 1; bubble(pick(['Co się patrzysz?', 'Gapisz się?', 'No co?!']), c.x, 1.3, c.z, 'small', '#ff7ae0'); } }   // Siuśka patrzy ci w oczy
       if (c.stT > (c.d.kind === 'pee' ? 2.9 : 2.1)) { c.stared = 0; setState(c, 'bury'); c.ang += PI; ZOO.pose(a, null); } break;
-    case 'bury': { c.y = surfY(c.x, c.z) - .02; const sp = Math.sin(c.stT*12); ZOO.pose(a, Object.assign({}, PETS.POSES.dig, { paw: sp > 0 ? 1.4 : 0 }), 14);
+    case 'bury': { c.y = surfY(c.x, c.z) - .02; if (!c.act) c.act = 1, c.deepB = !G.easy && G.lv > 0 && G.phase === 'play' && rnd() < (LV().deep || .35); const sp = Math.sin(c.stT*12); ZOO.pose(a, Object.assign({}, PETS.POSES.dig, { paw: sp > 0 ? 1.4 : 0 }), 14);
       if (c.stT < .1 && c.d.kind === 'fat') { setState(c, 'leave'); break; }
       if (((c.stT*5) | 0) !== c.digK) { c.digK = (c.stT*5) | 0; MIAUS.dig();
         if (c.d.kind !== 'miss') { const f = frontPt(c, .3*c.d.size); lfDig(c.x + Math.cos(c.ang)*.05, c.z + Math.sin(c.ang)*.05, .18, .03, c.ang, 0);
-          for (const it of items) if (it.inBox && !it.carried && (it.k === 'poo' || it.k === 'logs' || it.k === 'mega') && dist2(it.x, it.z, f.x, f.z) < .4) it.cov = Math.min(1, it.cov + .25); }
+          for (const it of items) if (it.inBox && !it.carried && (it.k === 'poo' || it.k === 'logs' || it.k === 'mega' || (c.deepB && (it.k === 'clump' || it.k === 'bigclump'))) && dist2(it.x, it.z, f.x, f.z) < .4) {
+            it.cov = Math.min(1, it.cov + .25); if (c.deepB && it.cov >= 1 && !it.deep && !it.half) buryDeep(it); } }
         else if (!c.airDone) { c.airDone = 1; bubble('zakopuję… powietrze', c.x, 1.1, c.z, 'small'); } }
       if (c.stT > 1.5) setState(c, c.d.kind === 'roll' ? 'roll' : 'leave'); break; }
     case 'roll': { c.y = surfY(c.x, c.z) - .1; const ph = c.stT*4.5; c.roll.rotation.x = Math.sin(ph)*1.6; a.moving = true; a.gait = 6; a.tailUp = .5;
@@ -448,15 +465,15 @@ function updateCat(c, dt) {
     case 'eat': ZOO.pose(a, { head: -.55, crouch: .12, legF: .2 }, 6); turnTo(c, Math.atan2(SPOT.bowl.z - c.z, SPOT.bowl.x - c.x), dt*4); a.tailUp = .9;
       if (rnd() < dt*.6) SFX.chomp();
       if (!G.food) { ZOO.pose(a, null); c.need = rr(.5, 3); goLounge(c); c.need = rr(.5, 3); } break;
-    case 'gagRun': if (walk(c, dt)) { const slot = SLOTS[0]; c.hop = { from: { x: c.x, z: c.z, y: 0 }, to: { x: slot.x, z: slot.z, y: surfY(slot.x, slot.z) - .02 }, t: 0, dur: .6 }; setState(c, 'gagIn'); c.inBox = true; } break;
-    case 'gagDo': c.y = surfY(c.x, c.z) - .05; a.tailUp = 1; break;
+    case 'gagRun': case 'gagLook': case 'gagWalk': case 'gagFake': case 'gagDo': gagUpdate(c, dt); break;
+    case 'gagOut': break;
   }
   // nieprzeszkadzanie sobie na podłodze
   if (!c.inBox) c.y = 0;
 }
 function joinQueueFront(c) { c.qn = -1 - qCounter++; setState(c, 'toQueue'); }
 function accident(c) {
-  if (c.inBox) return; const W = LF.W, D = LF.D; c.accWhy = c.pat > 0 ? 'dirty' : 'wait';
+  if (c.inBox) return; freeSlot(c); const W = LF.W, D = LF.D; c.accWhy = c.pat > 0 ? 'dirty' : 'wait';
   const tg = pick([SPOT.slip, SPOT.plant, SPOT.rug, { x: W/2 + rr(.8, 2), z: D/2 + rr(.3, .9) }]);
   setState(c, 'accident'); c.accA = rr(-PI, PI); goTo(c, tg.x + rr(-.25, .25), tg.z + rr(-.2, .2), 2); c.pat = 1; meow(c, 'yell', pick(['NIE WYTRZYMAM!', 'Idę tam!', 'Trudno!']));
 }
@@ -515,8 +532,13 @@ function scoopUpdate(dt) {
   if (!ptr.down) return;
   const D = DIFF(), sx = scoop.position.x, sz = scoop.position.z, load = G.carry.reduce((s, i) => s + WEIGHT[i.k], 0);
   const guard = cats.find(c => c.st === 'guard' && dist2(c.x, c.z, sx, sz) < 1.05);
+  for (const it of items) if (it.deep > 0 && !it.carried && dist2(it.x, it.z, sx, sz) < D.pick*1.6) {   // grzebanie: wolniej niż zwykłe podniesienie
+    it.deep -= dt*1.5; lfDig(it.x, it.z, .16, dt*.25, rnd()*6.28, .2); emit(sx, .3, sz, rr(-1, 1), rr(1, 2.2), rr(-1, 1), .5, .9, .87, .78, 6);
+    if ((G.digSnd = (G.digSnd || 0) - dt) <= 0) { G.digSnd = .22; MIAUS.dig(); }
+    if (it.deep <= 0) { it.deep = 0; it.cov = .4; LF.dirty = true; G.found = (G.found || 0) + 1; bubble(pick(['Jest!', 'Mam cię!', 'Znalezione!']), it.x, .8, it.z, 'small', '#7dff6a'); tone(880, .1, 'triangle', .12, 1320);
+      if (G.hint && G.hint.tag === 'deep') hint(null); } }
   for (const it of items) {
-    if (it.carried || dist2(it.x, it.z, sx, sz) > D.pick*(it.k === 'fpee' || it.k === 'mega' ? 1.5 : 1)) continue;
+    if (it.carried || it.deep > 0 || dist2(it.x, it.z, sx, sz) > D.pick*(it.k === 'fpee' || it.k === 'mega' ? 1.5 : 1)) continue;
     if (it.k === 'wet') { onceTip('wet', 'Poczekaj chwilkę, aż siusiu zrobi się grudką.', it); continue; }
     if (it.k === 'pud') { onceTip('pud2', 'Kałuża na dnie! Najpierw dosyp żwirku kubkiem.', it); continue; }
     if (guard) { if (guard.hissCD <= 0) hiss(guard); continue; }
@@ -540,6 +562,11 @@ function dumpLoad() {
   G.carry = []; G.cleaned += n; hudScore(true); bubble('+' + n, SPOT.bin.x, 1.5, SPOT.bin.z, 'big', '#7dff6a');
   tone(180, .25, 'sine', .3, 70); burst(300, .2, .4, .05, 1, 'lowpass'); [659, 880].forEach((f, i) => tone(f, .14, 'triangle', .12, 0, .12 + i*.08));
   if (G.hint && G.hint.tag === 'bin') hint(null);
+  // Siuśka: ledwo posprzątane — już wraca na świeży żwirek (Normalny częściej)
+  const siu = cats.find(c => c.d.kind === 'pee' && (c.st === 'lounge' || c.st === 'toLounge' || c.st === 'away'));
+  if (siu && G.phase === 'play' && G.clock > (G.siuT || 0) && rnd() < (G.easy ? .3 : .65)) { G.siuT = G.clock + (G.easy ? 16 : 9);
+    if (siu.st === 'away') siu.wait = siu.stT + rr(.5, 1.5); else siu.need = Math.min(siu.need, rr(.3, 1.2));
+    after(.8, () => meow(siu, 'happy', pick(['Posprzątane? To siku!', 'Świeży żwirek!', 'Moja kolej!']))); }
   if (G.lv === 0 && !G.firsts.has('dump')) { G.firsts.add('dump'); say('Brawo! Tak trzymaj, Czoko zaraz wróci…', 3.5, true); }
 }
 function removeFromItems(it) { const i = items.indexOf(it); if (i >= 0) items.splice(i, 1); }
@@ -547,7 +574,7 @@ function dropLoad(c) {
   if (!G.carry.length) return; bubble('PAC!', scoop.position.x, .9, scoop.position.z, 'big', '#ff7ae0'); SFX.slap(); scoopKick = .5;
   for (const it of G.carry) { it.carried = false; const wp = it.g.getWorldPosition(V3()); it.g.parent.remove(it.g); scene.add(it.g);
     it.x = wp.x + rr(-.35, .35); it.z = wp.z + rr(-.35, .35); it.inBox = inBoxXZ(it.x, it.z, .05); it.g.scale.setScalar(it.k === 'bigclump' ? 1 : it.k === 'mega' ? 1 : 1); it.g.rotation.set(it.k === 'wet' ? -PI/2 : 0, rnd()*6, 0);
-    if (it.k === 'poo' || it.k === 'mega' || it.k === 'fpee') { it.st = stinkSprite(); scene.add(it.st); } it.cov = 0; }
+    if (it.k === 'poo' || it.k === 'mega' || it.k === 'fpee') { it.st = stinkSprite(); scene.add(it.st); } it.cov = 0; it.deep = 0; }
   G.carry = []; if (c) { G.stolen = (G.stolen || 0) + 1; if (!G.firsts.has('thief')) { G.firsts.add('thief'); say(c.d.kind === 'guard' ? 'Tygrysek nie lubi łopatki! Pogłaszcz go 3 razy.' : 'Łapek wytrącił łopatkę! Omijaj go z daleka.', 4, true); } }
 }
 const flying = [];
@@ -643,7 +670,7 @@ function startLevel(lv) {
   critAudioInit(); goFS(); if (typeof lv === 'number') G.lv = lv; const L = LV(), D = DIFF();
   cats.slice().forEach(removeCat); items.slice().forEach(removeItem); flying.forEach(f => scene.remove(f.it.g)); flying.length = 0; G.carry.forEach(it => it.g.parent && it.g.parent.remove(it.g)); G.carry = [];
   seed = 900 + G.lv*17; catId = 0; buildLevel(L); fitCamera();
-  Object.assign(G, { t: 0, run: true, paused: false, phase: 'play', smell: 0, smAcc: 0, smT: 0, smMax: 0, overT: 0, cleaned: 0, mess: 0, cd: {}, cdMax: {}, laser: null, food: null, hose: null, hoseN: L.tools.includes('hose') ? 1 : 0,
+  Object.assign(G, { t: 0, run: true, paused: false, phase: 'play', smell: 0, smAcc: 0, smT: 0, smMax: 0, overT: 0, cleaned: 0, mess: 0, cd: {}, cdMax: {}, laser: null, food: null, hose: null, hoseN: L.tools.includes('hose') ? (L.hoseN || 1) : 0, gagDone: 0, deepN: 0, found: 0, nextWave: L.wave ? L.wave.first : 1e9,
     later: [], hint: null, firsts: new Set(G.lv ? ['take', 'dump', 'poo'] : []), accidents: 0, stolen: 0, stars: 0, endT: 0, introduced: new Set() });
   G.tool = 'scoop'; qCounter = 0;
   L.cats.forEach((k, i) => { const c = makeCat(k); c.st = 'away'; c.wait = 1 + i*(G.lv === 6 ? 2.5 : 4.5); c.x = c.z = 99; c.w.position.set(99, 0, 99); });
@@ -658,6 +685,11 @@ function levelUpdate(dt) {
     G.t += dt;
     if (G.t >= L.len) { G.phase = 'final'; G.finalT = 0; banner('Ostatnie sprzątanie!'); say('Koty idą spać. Wysprzątaj wszystko do czysta!', 5, true);
       for (const c of cats) { if (c.st === 'queue' || c.st === 'toQueue' || c.st === 'toEntry') goLounge(c); else if (c.st === 'away') c.wait = 1e9; c.need = 1e9; } }
+    // fale kociarmageddonu (Stajnia): wszystkie koty naraz chcą do kuwety — tu przydaje się wąż, laser i saszetka
+    if (G.t >= G.nextWave && G.t < L.len - 12) { G.nextWave += L.wave.every; banner('FALA KOTÓW!', 'red'); SFX.whoosh(); let k = 0;
+      for (const c of cats) if ((c.st === 'lounge' || c.st === 'toLounge' || c.st === 'away') && (!G.easy || k++ % 2 === 0)) { if (c.st === 'away') c.wait = c.stT + rr(0, 2); else c.need = rr(0, 1.5); }
+      after(.6, () => { const c = cats.find(c => c.st === 'toQueue' || c.st === 'queue'); if (c) meow(c, 'yell', 'WSZYSCY DO KUWETY!'); });
+      if (G.hoseN && !G.firsts.has('wave')) { G.firsts.add('wave'); hint({ el: 'tool-hose' }, 'hose'); after(5, () => { if (G.hint && G.hint.tag === 'hose') hint(null); }); } }
     // podpowiedź: palec nad pierwszą grudką (poziom 1)
     if (G.lv === 0 && !G.firsts.has('take')) { const it = items.find(i => !i.carried && WEIGHT[i.k]); if (it && (!G.hint || G.hint.tag !== 'item')) { hint({ x: it.x, y: .5, z: it.z }, 'item'); say('Przeciągnij łopatką po grudce!', 5, true); } }
   } else if (G.phase === 'final') {
@@ -671,12 +703,39 @@ function starsNow() { const avg = G.smAcc/Math.max(1, G.smT); return avg < 22 ? 
 function cleanWin() {
   G.phase = 'gag'; G.stars = starsNow(); banner('CZYSTO!', 'gold'); SFX.win(); for (let i = 0; i < 60; i++) emit(rr(-LF.W/2, LF.W/2), .5, rr(-LF.D/2, LF.D/2), rr(-1, 1), rr(2, 4), rr(-1, 1), 1.2, 1, .95, .4, 3);
   lektor('Czysto! Brawo!'); hint(null); after(1, MIAUS.purrMeow);   // chwila szczególna: zadowolone mruczenie
-  const czoko = cats.find(c => c.key === 'czoko') || cats[0];
-  after(1.5, () => { if (!czoko) return; freeLounge(czoko); if (czoko.st === 'away') { czoko.x = doorX; czoko.z = WALL_Z + .3; }
-    setState(czoko, 'gagRun'); goTo(czoko, SPOT.entry.x, SLOTS[0].z, 3); meow(czoko, 'angry', 'MUSZĘ!!!'); });
-  after(3.6, () => { banner('…no nie!', 'red'); tone(520, .5, 'sawtooth', .12, 130); });
-  after(6.2, () => endLevel(true));
+  // gag na koniec: zwykle Czoko sika w czystą kuwetę, ale czasem fałszywy alarm, cała ekipa naraz albo siusiu obok
+  const czoko = cats.find(c => c.key === 'czoko') || cats[0], modes = ['classic', 'classic', 'fake', 'crew', 'beside'].filter(m => m !== G.lastGag || m === 'classic');
+  const mode = G.gagMode || modes[Math.floor(Math.random()*modes.length)]; G.lastGag = mode;
+  after(1.5, () => { if (!czoko) return;
+    const runIn = (c, k, spd) => { freeLounge(c); freeSlot(c); if (c.st === 'away') { c.x = doorX; c.z = WALL_Z + .3; } c.inBox = false; c.gag = k;
+      c.gagTo = k === 'crew' ? { x: rr(-LF.W/2 + .45, LF.W/2 - .45), z: rr(-LF.D/2 + .35, LF.D/2 - .35) } : { x: SLOTS[0].x, z: SLOTS[0].z };
+      const e = k === 'beside' ? { x: LF.W/2 + .75, z: .1 } : entryPt(c.gagTo, c === czoko ? 'r' : null); setState(c, 'gagRun'); goTo(c, e.x, e.z, spd); };
+    runIn(czoko, mode, 3); meow(czoko, 'angry', 'MUSZĘ!!!');
+    if (mode === 'crew') cats.filter(c => c !== czoko).forEach((c, i) => after(.25 + i*.18, () => { runIn(c, 'crew', 3.4); if (i < 3) meow(c, 'yell', pick(['JA TEŻ!', 'I JA!', 'CZEKAJ!'])); }));
+  });
+  after(12, () => endLevel(true));   // bezpiecznik
 }
+function gagPunch(txt, col) { if (G.gagDone) return; G.gagDone = 1; after(.6, () => { banner(txt, col); if (col === 'red') tone(520, .5, 'sawtooth', .12, 130); else MIAUS.purrMeow(); }); after(3, () => endLevel(true)); }
+function gagUpdate(c, dt) {      // stany gagu (po „CZYSTO!”)
+  const a = c.a;
+  switch (c.st) {
+    case 'gagRun': if (walk(c, dt)) {
+      if (c.gag === 'beside') { setState(c, 'gagLook'); a.moving = false; break; }
+      const p = c.gagTo; c.hop = { from: { x: c.x, z: c.z, y: 0 }, to: { x: p.x, z: p.z, y: surfY(p.x, p.z) - .02 }, t: 0, dur: .6 }; setState(c, 'gagIn'); c.inBox = true; } break;
+    case 'gagLook': turnTo(c, PI, dt*6); ZOO.pose(a, PETS.POSES.sit, 6); a.tailUp = .8;
+      if (!c.act && c.stT > .4) { c.act = 1; bubble('Taka czyściutka…', c.x, 1.2, c.z, '', '#7dff6a'); }
+      if (c.act === 1 && c.stT > 1.6) { c.act = 2; bubble('Szkoda brudzić!', c.x, 1.2, c.z, '', '#ffd23f'); }
+      if (c.stT > 2.6) { setState(c, 'gagWalk'); goTo(c, LF.W/2 + 1.1, LF.D/2 + .75, 1.6); } break;
+    case 'gagWalk': if (walk(c, dt)) { setState(c, 'gagDo'); c.ang = -PI/2 + .4; ZOO.pose(a, PETS.POSES.squat, 6); MIAUS.pee(2.4);
+      after(.4, () => { const P = rearPt(c, .3); addItem('fpee', P.x, P.z, { inBox: false }); bubble('Psssssss…', c.x, 1.2, c.z, 'big', '#ffd23f'); gagPunch('…obok?!', 'red'); }); } break;
+    case 'gagFake': { c.y = surfY(c.x, c.z) - .02; const sp = Math.sin(c.stT*12); ZOO.pose(a, Object.assign({}, PETS.POSES.dig, { paw: sp > 0 ? 1.4 : 0 }), 14);
+      if (((c.stT*6) | 0) !== c.digK && c.stT < 1.8) { c.digK = (c.stT*6) | 0; MIAUS.dig(); lfDig(c.x, c.z, .2, .03, c.ang + PI, .3); for (let i = 0; i < 5; i++) emit(c.x, .35, c.z, rr(-2, 2), rr(1.2, 2.6), rr(-2, 2), .8, .9, .87, .78, 9); }
+      if (c.stT > 2 && !c.act) { c.act = 1; ZOO.pose(a, PETS.POSES.sit, 6); bubble('…jednak nie.', c.x, 1.2, c.z, '', '#7dff6a'); }
+      if (c.stT > 3) { setState(c, 'gagOut'); exitBox(c, () => { setState(c, 'lounge'); gagPunch('…uff!', 'gold'); }); } break; }
+    case 'gagDo': c.y = c.inBox ? surfY(c.x, c.z) - .05 : 0; a.tailUp = 1; break;
+  }
+}
+
 function lose() {
   if (G.phase === 'over') return; G.phase = 'over'; G.stars = 0; banner('SMRODMAGEDDON!', 'green'); SFX.yuck(); after(.4, () => MIAUS.fart());
   for (const c of cats) if (!c.inBox && c.st !== 'away') { ZOO.pose(c.a, 'hurt'); c.a.puff = 1; }
