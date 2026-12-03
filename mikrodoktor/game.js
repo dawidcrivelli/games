@@ -72,7 +72,42 @@ const BACT_R = .75;
 // miejsca pracy: tylko przed przednią ścianą (z boków i z tyłu kamera by tego nie pokazała), co 1,2 w poprzek zęba
 teeth.forEach(t => t.spots = [-3, -1.8, -.6, .6, 1.8, 3].map(dx => { const p = pushOut(t.cx + dx, TDW/2, 1); return { t, x: p.x, z: p.z, front: true, who: null, tower: null }; }));
 function columnTop(t, a, c) { for (let b = TH - 1; b >= 0; b--) if (cellAt(t, a, b, c)) return b; return -1; }
-const surfY = (t, a, c) => TY + (columnTop(t, a, c) + 1)*CS;          // wierzch kolumny (tam stoi łobuz na czubku)
+const surfY = (t, a, c) => TY + (columnTop(t, a, c) + 1)*CS;          // wierzch kolumny
+// KOLIZJA NA CZUBKU: łobuz ma ~3 kostki szerokości, więc stoi na NAJWYŻSZEJ kolumnie pod całym ciałem (3×3 kostki), nie wpada w dziurę węższą od siebie
+function footY(t, x, z) { const o = cellOf(t, x, TY, z); let m = -1;
+  for (let a = o.a - 1; a <= o.a + 1; a++) for (let c = o.c - 1; c <= o.c + 1; c++) if (a >= 0 && a < TW && c >= 0 && c < TD) m = Math.max(m, columnTop(t, a, c));
+  return m < 0 ? null : TY + (m + 1)*CS; }
+const toothUnder = (x, z) => teeth.find(t => Math.abs(x - t.cx) < TWW/2 + .2 && Math.abs(z) < TDW/2 + .2);
+function groundY(x, z) { const g = gumY(x, z), t = toothUnder(x, z), f = t && footY(t, x, z); return f != null && f > g ? f : g; }
+// ROZBIÓRKA CZUBKA: wszyscy na zębie zdejmują razem najwyższą warstwę (od najwyższego punktu do połowy korony), każdy inną kostkę, z dala od kolegów
+const TOP_MIN = TH/2;
+function topLayer(t) { let m = -1; for (let a = 0; a < TW; a++) for (let c = 0; c < TD; c++) m = Math.max(m, columnTop(t, a, c)); return m; }
+function topTarget(b) {
+  const t = b.top.t, L = topLayer(t); if (L < TOP_MIN) return null;
+  const mates = bacts.filter(o => o !== b && o.top && o.top.t === t); let best = null, bs = 1e9;
+  for (let a = 0; a < TW; a++) for (let c = 0; c < TD; c++) { const top = columnTop(t, a, c); if (top < L - 1 || top < TOP_MIN) continue;
+    const m = t.mat[tIdx(a, top, c)]; if (m === MAT.SOFT || mates.some(o => o.tg && o.tg.a === a && o.tg.c === c)) continue;
+    const p = cellPos(t, a, top, c); let sc = Math.hypot(p.x - b.x, p.z - b.z) + (L - top)*3;
+    for (const o of mates) { const d = Math.hypot(p.x - o.x, p.z - o.z); if (d < 1.8) sc += (1.8 - d)*4; }
+    if (sc < bs) { bs = sc; best = { a, b: top, c }; } }
+  return best;
+}
+// praca na czubku: podejdź do swojej kostki (po wierzchu, bez wchodzenia w ząb), kop; gdy nie ma czego — zejdź na przednią krawędź i zeskocz
+function topWork(b, dt, per, base) {
+  const t = b.top.t, fy = footY(t, b.x, b.z);
+  if (fy === null) { releaseJob(b); setSt(b, 'dizzy'); b.dizzyT = .6; b.fall = true; b.vy = 0; return; }
+  b.y = fy > b.y ? fy : b.y + (fy - b.y)*Math.min(1, dt*8);   // wchodzi od razu na wyższą kostkę, schodzi płynnie
+  for (const o of bacts) if (o !== b && o.top && o.top.t === t) { const dx = b.x - o.x, dz = b.z - o.z, d = Math.hypot(dx, dz); if (d < 1.4 && d > 1e-3) { b.x += dx/d*(1.4 - d)*dt*3; b.z += dz/d*(1.4 - d)*dt*3; } }
+  b.x = clamp(b.x, t.cx - TWW/2 + .45, t.cx + TWW/2 - .45); b.z = clamp(b.z, -TDW/2 + .45, TDW/2 - .45);
+  if (!b.leave) { const g = b.tg; if (!g || !t.mat[tIdx(g.a, g.b, g.c)] || columnTop(t, g.a, g.c) !== g.b) b.tg = topTarget(b); if (!b.tg) b.leave = true; }
+  const goal = b.leave ? { x: b.x, z: TDW/2 - .45 } : cellPos(t, b.tg.a, b.tg.b, b.tg.c), dx = goal.x - b.x, dz = goal.z - b.z, d = Math.hypot(dx, dz), reach = b.leave ? .05 : .9;
+  if (d > .05) b.ang = Math.atan2(dx, dz);
+  b.walkT = b.walking ? (b.walkT || 0) + dt : 0;
+  if (d > reach + .03 && !(b.walkT > 2.5 && d < 1.6)) { const s = Math.min(d - reach, b.spd*.6*dt); b.x += dx/d*s; b.z += dz/d*s; b.walking = true; return; }   /* utknął (kolega, krawędź) — sięga dalej */
+  b.walking = false;
+  if (b.leave) { const bonked = b.leave === 'bonk' || b.leave === 'home'; releaseJob(b); b.bonked = bonked; setSt(b, 'dizzy'); b.dizzyT = .3; b.fall = true; b.vy = 4; b.vz = 2.4; b.ang = 0; return; }
+  if ((b.swingT += dt) < per) return; b.swingT = 0; hitCell(b, t, b.tg.a, b.tg.b, b.tg.c, base);
+}
 // CEL KOPANIA — „wszerz przy sobie”: najbliższa WIDOCZNA kostka w zasięgu rąk. Ubytek rośnie jak miska; gdy najbliższa kostka jest już
 // za głęboko (dalej niż REACH), łobuz idzie w inne miejsce. Młot pneumatyczny — „w głąb”: woli kostki na wprost, sięga dalej.
 const REACH = 3.2;
@@ -108,11 +143,11 @@ function spawnBact(kind, o = {}) {
   return b;
 }
 function removeBact(b) { dropRope(b); releaseJob(b); dropLoad(b); scene.remove(b.m.g); const i = bacts.indexOf(b); if (i >= 0) bacts.splice(i, 1); }
-function releaseJob(b) { if (b.spot && b.spot.who === b) b.spot.who = null; b.spot = null; if (b.tower) { const tw = b.tower; tw.slots = tw.slots.map(s => s === b ? null : s); if (tw.builder === b) tw.builder = null; } b.tower = null; b.lvl = -1; b.top = null; }
+function releaseJob(b) { if (b.spot && b.spot.who === b) b.spot.who = null; b.spot = null; if (b.tower) { const tw = b.tower; tw.slots = tw.slots.map(s => s === b ? null : s); if (tw.builder === b) tw.builder = null; } b.tower = null; b.lvl = -1; b.top = null; b.tg = null; b.leave = false; b.walking = false; }
 function setSt(b, st) { b.st = st; b.stT = 0; }
 function walkTo(b, pts, then) { b.path = pts; b.onArrive = then; setSt(b, b.carry.length ? 'carry' : 'walk'); }
 const carrySpd = b => b.st === 'carry' ? .6 : 1;   // z kawałkiem idą wolniej (czas, żeby go odebrać)
-function routeGround(b, x, z) { const pts = []; if (b.z < 4.2 || b.y > 1.5) pts.push({ x: b.x, z: LANE_Z }); pts.push({ x, z: LANE_Z }); pts.push({ x, z }); return pts; }
+function routeGround(b, x, z) { const pts = []; if (b.y > gumY(b.x, b.z) + 1) pts.push({ x: b.x, z: b.z });   /* z góry (rusztowanie) najpierw pionowo w dół */ if (b.z < 4.2 || b.y > 1.5) pts.push({ x: b.x, z: LANE_Z }); pts.push({ x, z: LANE_Z }); pts.push({ x, z }); return pts; }
 function stepPath(b, dt) {
   const p = b.path[0]; if (!p) return true;
   const ty = p.y ?? gumY(p.x, p.z), dx = p.x - b.x, dy = ty - b.y, dz = p.z - b.z, d = Math.hypot(dx, dy, dz), s = b.spd*dt*(G.ending ? 1.5 : carrySpd(b));
@@ -143,7 +178,7 @@ function jobGround(b) {
   return true;
 }
 function jobTower(b, tw) {
-  if (tw.levels >= 4 && rnd() < .6) return jobTop(b, tw);
+  if (tw.levels >= 4 && rnd() < .75 && jobTop(b, tw)) return true;
   const free = []; for (let k = 0; k < tw.levels; k++) if (!tw.slots[k] && digTarget(tw.sp.t, tw.sp.x, levelY(k), tw.sp.z, false, false)) free.push(k);
   if (!free.length) return tw.levels >= 4 ? jobTop(b, tw) : false;
   const k = pick(free); tw.slots[k] = b; b.tower = tw; b.lvl = k;
@@ -152,14 +187,15 @@ function jobTower(b, tw) {
 }
 // czubek zęba: kolumna wysoko (górna połowa korony), bliżej przodu (widać z kamery)
 function topColumn(t, nearX) {
-  const cols = []; for (let a = 1; a < TW - 1; a++) for (let c = 4; c < TD - 1; c++) { const top = columnTop(t, a, c); if (top < TH/2) continue;
-    const p = cellPos(t, a, top, c); if (bacts.some(o => o.top && o.top.t === t && Math.hypot(o.x - p.x, o.z - p.z) < 1.3)) continue; cols.push({ a, c, top, s: top + rnd()*4 - Math.abs(p.x - nearX)*.3 }); }
+  if (bacts.filter(o => o.top && o.top.t === t).length >= 4) return null; const cols = []; for (let a = 1; a < TW - 1; a++) for (let c = 4; c < TD - 1; c++) { const top = columnTop(t, a, c); if (top < TH/2) continue;
+    const p = cellPos(t, a, top, c); if (bacts.some(o => o.top && o.top.t === t && Math.hypot(o.x - p.x, o.z - p.z) < 1.8)) continue; cols.push({ a, c, top, s: top + rnd()*4 - Math.abs(p.x - nearX)*.3 }); }
   cols.sort((u, v) => v.s - u.s); return cols[0] || null;
 }
 function jobTop(b, tw) {
   const t = tw.sp.t, col = topColumn(t, tw.sp.x); if (!col) return false;
-  const p = cellPos(t, col.a, col.top, col.c); b.tower = tw; b.top = { t };
-  walkTo(b, [...routeGround(b, tw.sp.x, tw.sp.z), { x: tw.sp.x, z: tw.sp.z, y: TOP_Y + .07 }, { x: p.x, z: p.z, y: p.y + CS/2 }], () => { setSt(b, 'work'); b.ang = PI; });
+  b.tower = tw; b.top = { t };
+  const up = Math.hypot(b.x - tw.sp.x, b.z - tw.sp.z) < 1 && b.y > TY + 5;   /* już na rusztowaniu (budowniczy) */
+  walkTo(b, [...(up ? [] : routeGround(b, tw.sp.x, tw.sp.z)), { x: tw.sp.x, z: tw.sp.z, y: TOP_Y + .07 }, { x: clamp(tw.sp.x, t.cx - TWW/2 + .5, t.cx + TWW/2 - .5), z: TDW/2 - .5, y: TOP_Y + .07 }], () => { setSt(b, 'work'); b.ang = PI; });
   return true;
 }
 // alpinista: rzut hakiem na czubek zęba, wspinaczka po linie (bez rusztowania); stuknięcie liny ją przecina
@@ -204,7 +240,8 @@ function jobBarrow(b) {
     jobBarrow(b); });
 }
 function goPile(b) { walkTo(b, routeGround(b, exitX(b), LANE_Z), () => { unload(b); pickJob(b); }); }     // urobek wynoszą za ekran
-function goHome(b) { releaseJob(b); walkTo(b, routeGround(b, exitX(b), LANE_Z), () => removeBact(b)); }
+function goHome(b) { if (b.top && b.st === 'work') { b.leave = 'home'; return; }   /* z czubka: najpierw zejść na krawędź i zeskoczyć */
+  releaseJob(b); walkTo(b, routeGround(b, exitX(b), LANE_Z), () => removeBact(b)); }
 function take(b, ch) { ch.st = 'carried'; ch.claim = b; b.carry.push(ch); if (b.kind === 'barrow') { b.m.load.add(ch.mesh); ch.mesh.position.set((b.carry.length - 2)*.3, (b.carry.length - 1)*.15, 0); ch.mesh.scale.setScalar(1.1); }
   else { b.m.g.add(ch.mesh); ch.mesh.position.set(0, 1.85, 0); ch.mesh.scale.setScalar(1.3); } ch.mesh.rotation.set(0, 0, 0); }
 function unload(b) { for (const ch of b.carry) { killChunk(ch); G.stolen++; } if (b.carry.length) { DS.drop(); $('stolen').classList.remove('bump'); void $('stolen').offsetWidth; $('stolen').classList.add('bump'); hudStolen(); } b.carry = []; }
@@ -297,7 +334,7 @@ function collapse(tw) {
   tw.dead = true; tw.sp.tower = null; G.towersDown++; DS.collapse(); 
   for (const part of tw.parts) { const p = new T.Vector3(); part.getWorldPosition(p); const q = new T.Quaternion(); part.getWorldQuaternion(q); scene.add(part); part.position.copy(p); part.quaternion.copy(q);
     debris.push({ o: part, vx: rr(-3, 3), vy: rr(2, 6), vz: rr(1, 5), rx: rr(-3, 3), rz: rr(-3, 3), t: 0 }); }
-  scene.remove(tw.g); for (const b of bacts) if (b.tower === tw) { const wasHigh = b.y > 1; releaseJob(b); dropLoad(b); if (wasHigh) { setSt(b, 'dizzy'); b.dizzyT = 2; b.fall = true; } else pickJob(b); }
+  scene.remove(tw.g); for (const b of bacts) if (b.tower === tw) { if (b.top) { b.tower = null; continue; } const wasHigh = b.y > 1; releaseJob(b); dropLoad(b); if (wasHigh) { setSt(b, 'dizzy'); b.dizzyT = 2; b.fall = true; } else pickJob(b); }
   towers.splice(towers.indexOf(tw), 1);
 }
 function updateTowers(dt) {
@@ -306,7 +343,7 @@ function updateTowers(dt) {
     for (const part of tw.parts) if (part.userData.grow !== undefined && part.userData.grow < 1) { part.userData.grow = Math.min(1, part.userData.grow + dt*3); part.scale.y = part.userData.grow; }
     const b = tw.builder; if (b && b.st === 'build') { tw.prog += dt/4.5*(b.sugar ? 1.4 : 1); b.y = tw.levels ? TY + 2*tw.levels + .07 : gumY(tw.sp.x, tw.sp.z);
       if (G.clock - (b.bt || 0) > .45) { b.bt = G.clock; DS.build(); }
-      if (tw.prog >= 1) { tw.prog = 0; addLevel(tw); if (tw.levels >= 4) { tw.builder = null; b.tower = null; pickJob(b); } } }
+      if (tw.prog >= 1) { tw.prog = 0; addLevel(tw); if (tw.levels >= 4) { tw.builder = null; b.tower = null; releaseJob(b); if (!jobTop(b, tw)) pickJob(b); } } }   /* zbudował — wchodzi na czubek */
   }
   for (const d of debris.slice()) { d.t += dt; d.vy -= 18*dt; d.o.position.x += d.vx*dt; d.o.position.y += d.vy*dt; d.o.position.z += d.vz*dt; d.o.rotation.x += d.rx*dt; d.o.rotation.z += d.rz*dt;
     if (d.o.position.y < -2.5 || d.t > 1.8) { d.o.scale.multiplyScalar(.9); } if (d.t > 2.4) { scene.remove(d.o); debris.splice(debris.indexOf(d), 1); } }
@@ -377,13 +414,7 @@ function updateBact(b, dt) {
     case 'work': {
       const per = b.kind === 'jack' ? .1 : .3, base = b.kind === 'jack' ? .2 : .85;   // mała kostka: szkliwo ~3 uderzenia, zębina 2
       if (b.tower && b.tower.dead && !b.top) { pickJob(b); break; }
-      if (b.top) { const t = b.top.t, c0 = cellOf(t, b.x, b.y, b.z), sy = columnTop(t, c0.a, c0.c) >= 0 ? surfY(t, c0.a, c0.c) : TY;   // stoi na wierzchu kolumny (opada razem z nią)
-        b.y += (sy - b.y)*Math.min(1, dt*6);
-        if ((b.swingT += dt) < per) break; b.swingT = 0;
-        const tg = workTarget(b);
-        if (!tg) { const col = topColumn(t, b.x); if (col && b.y > TY + 2) { const p = cellPos(t, col.a, col.top, col.c); walkTo(b, [{ x: p.x, z: p.z, y: p.y + CS/2 }], () => { setSt(b, 'work'); b.ang = PI; }); b.top = { t }; break; }
-          releaseJob(b); b.z = TDW/2 + 1; b.fall = true; b.vy = 3; setSt(b, 'dizzy'); b.dizzyT = .4; break; }      // nic do kopania na górze → hop na dół
-        hitCell(b, t, tg.a, tg.b, tg.c, base); break; }
+      if (b.top) { topWork(b, dt, per, base); break; }
       if ((b.swingT += dt) < per) break; b.swingT = 0;
       const tg = workTarget(b); if (!tg) { pickJob(b); break; }
       hitCell(b, (b.tower ? b.tower.sp : b.spot).t, tg.a, tg.b, tg.c, base);
@@ -402,17 +433,18 @@ function updateBact(b, dt) {
         walkTo(b, [{ x: b.x, z: LANE_Z }], () => pickJob(b)); }
       break; }
     case 'dizzy': {
-      if (b.fall) { const gy = gumY(b.x, b.z); b.vy = (b.vy || 0) - 20*dt; b.y += b.vy*dt; if (b.y <= gy) { b.y = gy; b.vy = 0; b.fall = false; DS.thud(); } }
+      if (b.fall) { b.x += (b.vx || 0)*dt; b.z += (b.vz || 0)*dt; const gy = groundY(b.x, b.z); b.vy = (b.vy || 0) - 20*dt; b.y += b.vy*dt;
+        if (b.y <= gy && b.vy <= 0) { b.y = gy; b.vy = b.vx = b.vz = 0; b.fall = false; b.onTooth = gy > gumY(b.x, b.z) + .5 ? toothUnder(b.x, b.z) : null; DS.thud(); } }
       b.dizzyT -= dt; b.squash = Math.max(0, (b.squash || 0) - dt*.8);
       if (!b.stars) { b.stars = new T.Group(); for (let i = 0; i < 3; i++) mesh(new T.OctahedronGeometry(.16), new T.MeshBasicMaterial({ color: 0xffe14a }), 0, 0, 0, b.stars); b.stars.position.y = 2.1; m.g.add(b.stars); }
       b.stars.visible = true; b.stars.children.forEach((s, i) => { const a = G.clock*5 + i*TAU/3; s.position.set(Math.cos(a)*.5, Math.sin(a*2)*.05, Math.sin(a)*.5); });
-      if (b.dizzyT <= 0 && !b.fall) { b.stars.visible = false; if (b.bonked) { b.bonked = false; CREW.mood(b.m, 'scared'); goHome(b); } else pickJob(b); }
+      if (b.dizzyT <= 0 && !b.fall) { b.stars.visible = false; if (b.onTooth) { b.top = { t: b.onTooth }; b.leave = b.bonked ? 'bonk' : false; b.bonked = false; b.onTooth = null; setSt(b, 'work'); } else if (b.bonked) { b.bonked = false; CREW.mood(b.m, 'scared'); goHome(b); } else pickJob(b); }
       break; }
   }
-  if (b.st !== 'fly' && b.st !== 'swim' && !(b.st === 'work' && b.top) && b.y < TOP_Y - .3) { const p = pushOut(b.x, b.z, BACT_R); if (p.x !== b.x || p.z !== b.z) { b.x = p.x; b.z = p.z; if (b.y < TY + .5 && !b.fall) b.y = gumY(b.x, b.z); } }
+  if (b.st !== 'fly' && b.st !== 'swim' && !b.top && b.y < TOP_Y - .3 && !(b.y > TY + 1 && b.y >= groundY(b.x, b.z) - .3)) { const p = pushOut(b.x, b.z, BACT_R); if (p.x !== b.x || p.z !== b.z) { b.x = p.x; b.z = p.z; if (b.y < TY + .5 && !b.fall) b.y = gumY(b.x, b.z); } }
   m.g.position.set(b.x, b.y, b.z); m.g.rotation.y = b.ang;
   const sq = b.squash || 0; const S = CREW.BS, SW = S*.78; m.g.scale.set(SW*(1 + sq*.5), S*(1 - sq*.65), SW*(1 + sq*.5));   // trochę chudsze — widać, co kopią
-  CREW.anim(m, G.clock + b.t0, b.st === 'work' || b.st === 'build' ? 'work' : b.st, dt);
+  CREW.anim(m, G.clock + b.t0, b.st === 'work' && b.walking ? 'walk' : b.st === 'work' || b.st === 'build' ? 'work' : b.st, dt);
   if (m.hook) m.hook.visible = !b.rope && b.st !== 'work';
   if (b.sugar && rnd() < dt*6) emit(b.x + rr(-.5, .5), b.y + rr(.5, 1.8), b.z + rr(-.5, .5), 0, rr(.5, 1.5), 0, .6, 1, .55, .85, -1);
 }
