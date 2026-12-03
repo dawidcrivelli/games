@@ -12,7 +12,7 @@ const CREW = (() => {
     glass: ph(0xbfe8ff, { transparent: true, opacity: .55 }), cone: ph(0xff6a1a), gummy: ph(0xff3a5a, { transparent: true, opacity: .82, shininess: 120, specular: 0xffffff }),
     teal: ph(0x2bb8a6, { shininess: 90 }), tealD: ph(0x13786f), bristle: ph(0xf4fbff), bristleB: ph(0x4fc3e0), yellow: ph(0xffc21a), dark: ph(0x2c3236),
     syr: ph(0xeaf6fb, { transparent: true, opacity: .55, shininess: 140, specular: 0xffffff }), goo: ph(0x6fd2ff, { shininess: 140, specular: 0xffffff }),
-    uv: new T.MeshBasicMaterial({ color: 0x7a5cff }), uvCone: new T.MeshBasicMaterial({ color: 0x8f7aff, transparent: true, opacity: .28, depthWrite: false, blending: T.AdditiveBlending }),
+    uv: new T.MeshBasicMaterial({ color: 0x7a5cff }), uvGlass: ph(0xb9a8ff, { transparent: true, opacity: .75, shininess: 140, specular: 0xffffff, emissive: 0x3a2a90 }), uvCone: new T.MeshBasicMaterial({ color: 0x8f7aff, transparent: true, opacity: .28, depthWrite: false, blending: T.AdditiveBlending }),
     sugar: ph(0xffffff, { shininess: 70 }) };
   const BS = 1.45, BODY = { digger: 0x86d65a, builder: 0xb48af0, barrow: 0xffa24a, jack: 0x4fb4f0, driver: 0xff6fb0, climber: 0xff6a6a };
   const G = { sph: new T.SphereGeometry(1, 18, 14), half: new T.SphereGeometry(1, 18, 10, 0, TAU, 0, PI/2), cyl: new T.CylinderGeometry(1, 1, 1, 12), box: new T.BoxGeometry(1, 1, 1) };
@@ -87,7 +87,7 @@ const CREW = (() => {
   function flag() { const g = new T.Group(); cyl(M.steel, .04, 1.4, 0, .7, 0, g); const f = bx(M.red, .02, .4, .6, 0, 1.2, .3, g); f.material = new T.MeshPhongMaterial({ color: 0xffcf2a, side: T.DoubleSide });
     const tx = new T.Mesh(new T.CircleGeometry(.14, 10), M.mouth); tx.position.set(.02, 1.2, .3); tx.rotation.y = PI/2; g.add(tx); return g; }
   // ---------- kostka-urobek ----------
-  const chunkGeo = rboxGeo(.8, .8, .8, .14);
+  const chunkGeo = rboxGeo(.48, .48, .48, .08);   // kawałek = jedna kostka zęba (CS .5)
   function chunk(color) { const m = new T.Mesh(chunkGeo, new T.MeshPhongMaterial({ color, map: sugarTex, shininess: 70, specular: 0x777777 })); m.castShadow = true; return m; }
   // ---------- wywrotka ----------
   function truck() {
@@ -109,11 +109,13 @@ const CREW = (() => {
     sph(M.gummy, .4, 0, 3.4, 1, g, 1.2, .8, .6); for (const s of [-1, 1]) sph(M.pupil, .12, .45*s, 3.85, .95, g);
     g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
   function cone(p, x, z) { const g = new T.Group(); g.position.set(x, 0, z); p.add(g); mesh(new T.ConeGeometry(.32, .9, 14), M.cone, 0, .45, 0, g); bx(M.stripe, .44, .1, .44, 0, .42, 0, g).scale.set(.46, .12, .46); bx(M.cone, .7, .08, .7, 0, .04, 0, g); return g; }
-  // ---------- narzędzia gracza (olbrzymie) — punkt pracy w (0,0,0), rączka w górę i do kamery ----------
-  function brush() { const g = new T.Group(), r = new T.Group(); g.add(r); r.rotation.x = -.25;
-    rbox(3.4, .55, 1.4, M.teal, 0, 1.3, 0, r, .25);
-    for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) cyl((i + j) % 2 ? M.bristle : M.bristleB, .17, 1, -1.35 + i*.54, .55, -.42 + j*.42, r);
-    const h = rbox(.6, .45, 9, M.teal, 0, 1.45, 5.3, r, .2); h.rotation.x = .28; rbox(.66, .5, 2.2, M.tealD, 0, 2.2, 8, r, .2).rotation.x = .28;
+  // ---------- narzędzia gracza (olbrzymie) — punkt pracy w (0,0,0), korpus wzdłuż +y, „przód” narzędzia (włosie, dysza, światło) w stronę −z;
+  // gra obraca je tak, by +y szło do kamery i w prawo-dół ekranu (nie zasłaniają miejsca pracy)
+  function brush() { const g = new T.Group();
+    for (let i = 0; i < 7; i++) for (let j = 0; j < 3; j++) cyl((i + j) % 2 ? M.bristle : M.bristleB, .16, 1.1, -.48 + j*.48, -.4 + i*.5, .55, g).rotation.x = PI/2;   // włosie (końce w z = 0)
+    rbox(1.7, 4, .55, M.teal, 0, 1.1, 1.35, g, .25);                                            // główka
+    const neck = rbox(.8, 3, .5, M.teal, 0, 4.4, 1.55, g, .2); neck.rotation.x = -.12;             // szyjka
+    rbox(1.1, 6, .75, M.teal, 0, 8.7, 2.05, g, .3).rotation.x = -.12; rbox(1.16, 2.4, .5, M.tealD, 0, 8.3, 2.35, g, .2).rotation.x = -.12;   // rączka z gumowym uchwytem
     g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
   // młotek: oś obrotu (pv) nad miejscem uderzenia; arm.rotation.x = .2 → obuch uderza w (0,0,0)
   function hammer() { const g = new T.Group(), pv = new T.Group(); pv.position.set(0, 7.5, 5); g.add(pv);
@@ -126,15 +128,26 @@ const CREW = (() => {
     cyl(M.dark, .45, .9, 0, 2.9, 0, r); const body = rbox(1.4, 3, 1.5, M.yellow, 0, 4.6, 0, r, .35); rbox(1.45, 1.1, 1.55, M.dark, 0, 5.5, 0, r, .3);
     const grip = rbox(1, 2.6, 1, M.dark, 0, 5.6, 1.6, r, .3); grip.rotation.x = -.5; rbox(1.6, .8, 1.6, M.yellow, 0, 6.8, 2.2, r, .25);
     g.userData.spin = sp; g.userData.bit = bit; g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
-  function syringe() { const g = new T.Group(), r = new T.Group(); g.add(r); r.rotation.x = .15;
-    cyl(M.steel, .12, 1.4, 0, .7, 0, r); mesh(new T.CylinderGeometry(.85, .25, .6, 16), M.syr, 0, 1.55, 0, r);
-    cyl(M.syr, .85, 4, 0, 3.8, 0, r); const goo = cyl(M.goo, .74, 3.6, 0, 3.6, 0, r); cyl(M.white, 1.4, .25, 0, 5.9, 0, r); cyl(M.white, .2, 2.2, 0, 7, 0, r); cyl(M.teal, .9, .3, 0, 8.1, 0, r);
-    g.userData.goo = goo; g.traverse(o => { if (o.isMesh && o.material !== M.syr) o.castShadow = true; }); return g; }
-  function uvLamp() { const g = new T.Group(), r = new T.Group(); g.add(r); r.position.y = 2.6; r.rotation.x = -.35;
-    const c = mesh(new T.ConeGeometry(1.9, 2.8, 24, 1, true), M.uvCone, 0, -1.2, 0, g); g.userData.cone = c;
-    cyl(M.uv, .45, .2, 0, 0, 0, r); cyl(M.dark, .5, .5, 0, .35, 0, r); cyl(M.white, .55, 5, 0, 3, 0, r).rotation.x = 0; cyl(M.teal, .58, 1, 0, 4.4, 0, r);
+  // żywica: duża strzykawka dentystyczna — wygięta metalowa końcówka, przezroczysty cylinder z niebieską masą, skrzydełka, tłok z uchwytem
+  function syringe() { const g = new T.Group();
+    const tip = new T.Group(); tip.rotation.x = -.5; g.add(tip); cyl(M.steel, .13, 1.6, 0, .8, 0, tip);       // wygięta igła
+    cyl(M.steel, .2, .9, 0, 1.75, -.35, g); mesh(new T.CylinderGeometry(.7, .22, .8, 16), M.white, 0, 2.5, -.35, g);
+    cyl(M.syr, .78, 4.6, 0, 5.1, -.35, g); const goo = cyl(M.goo, .66, 4.2, 0, 4.95, -.35, g);
+    for (let i = 0; i < 5; i++) bx(M.dark, .5, .05, .05, .55, 3.5 + i*.8, .25, g);                           // podziałka
+    rbox(3.2, .3, 1.1, M.white, 0, 7.55, -.35, g, .12);                                                       // skrzydełka na palce
+    cyl(M.teal, .55, .5, 0, 7.4, -.35, g); cyl(M.white, .22, 2.6, 0, 8.9, -.35, g); cyl(M.teal, .95, .3, 0, 10.2, -.35, g);   // tłok
+    g.userData.goo = goo; goo.userData.base = 4.2; g.traverse(o => { if (o.isMesh && o.material !== M.syr) o.castShadow = true; }); return g; }
+  // lampa polimeryzacyjna: pistolet z wygiętym światłowodem; niebieskie światło świeci z końcówki na punkt pracy
+  function uvLamp() { const g = new T.Group();
+    const c = mesh(new T.ConeGeometry(1.7, 2.3, 24, 1, true), M.uvCone, 0, 1.15, 0, g); g.userData.cone = c;   // stożek światła (wierzchołek przy końcówce)
+    sph(M.uv, .32, 0, 2.35, 0, g); const wand = new T.Group(); wand.position.set(0, 2.35, 0); wand.rotation.x = .35; g.add(wand);
+    cyl(M.uvGlass, .28, 3.2, 0, 1.6, 0, wand);                                                                 // światłowód
+    const body = new T.Group(); body.position.set(0, 5.4, .55); body.rotation.x = .35; g.add(body);
+    rbox(1.3, 4.4, 1.5, M.white, 0, 2, 0, body, .5); rbox(1.36, 1.2, 1.56, M.teal, 0, .3, 0, body, .3);
+    const grip = rbox(1, 3, 1.2, M.tealD, 0, 2.6, 1.9, body, .4); grip.rotation.x = .9;                      // rękojeść pistoletu
+    rbox(.5, .7, .3, M.uv, 0, 3, -.8, body, .1);                                                              // przycisk
     g.traverse(o => { if (o.isMesh && o !== c) o.castShadow = true; }); return g; }
-  // dłoń w niebieskiej rękawiczce dentysty: czubek palca wskazującego w (0,0,0), palec lekko zgięty, reszta palców zwinięta, mankiet
+  // dłoń w niebieskiej rękawiczce dentysty (bez obracania przez grę): czubek palca wskazującego w (0,0,0), lekko zgięty, reszta palców zwinięta, mankiet
   function finger() { const g = new T.Group(), glove = ph(0x8fd0ff, { shininess: 80, specular: 0x6688aa }), cuff = ph(0xb8e4ff, { shininess: 60 });
     const h = new T.Group(); h.rotation.set(.3, .2, -.22); g.add(h);
     // rurka: walec z kulami na końcach (gładki „kapsułowy” kształt), od a do b

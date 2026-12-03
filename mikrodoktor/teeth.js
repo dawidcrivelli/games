@@ -1,26 +1,36 @@
 'use strict';
-// Mikro-Doktor: zęby z kostek cukru (woksele 1×1×1). Ząb trzonowy TW×TD×TH: szkliwo (wierzch), zębina, miazga (różowy nerw w środku),
+// Mikro-Doktor: zęby z kostek cukru (woksele CS = 0,5). Ząb trzonowy TW×TD×TH kostek (8×7×8 w świecie): szkliwo (wierzch), zębina, miazga (różowy nerw w środku),
 // plomba miękka (niebieska, przed lampą) i twarda (perłowa). hp komórki 0..1: <1 żółknie (płytka — szczoteczka czyści),
 // <.5 brązowieje (próchnica — tylko wiertarka). Buzia zęba (canvas) z minami: happy, worry, ouch, cry, shine.
-// makeTooth(i, cx, playable) · toothRebuild(t) · cellPos / cellAt / cellOf · toothHealth(t) · faceTex(mina)
-// wymaga: T, rboxGeo/tex (lib/3d/shapes.js), rnd
-const TW = 8, TD = 7, TH = 8, TY = 1.9, TN = TW*TD*TH,   // TY: spód korony; pod nią korzeń (3 warstwy kostek, nie do ruszenia), grzbiet dziąsła trochę niżej
-  TOOTH_P = 9.6, TOOTH_X = [-1.5*TOOTH_P, -.5*TOOTH_P, .5*TOOTH_P, 1.5*TOOTH_P], ROOT_N = 3;
+// makeTooth(i, cx, playable) · toothRebuild(t) · cellPos / cellAt / cellOf · toothHealth(t) · faceTex(mina) · kIdx(k) → [a, b, c]
+// wymaga: T, tex (lib/3d/shapes.js), rnd
+const CS = .5, TW = 16, TD = 14, TH = 16, TN = TW*TD*TH,       // kostka CS; korona 8 × 7 × 8 w świecie
+  TWW = TW*CS, TDW = TD*CS, THW = TH*CS, TY = 1.9, TOP_Y = TY + THW,   // TY: spód korony; pod nią korzeń (nie do ruszenia), grzbiet dziąsła trochę niżej
+  TOOTH_P = 9.6, TOOTH_X = [-1.5*TOOTH_P, -.5*TOOTH_P, .5*TOOTH_P, 1.5*TOOTH_P], ROOT_N = 4;
 const MAT = { EMPTY: 0, ENAMEL: 1, DENTIN: 2, PULP: 3, SOFT: 4, FILL: 5 };
-const tIdx = (a, b, c) => (b*TD + c)*TW + a;
+const tIdx = (a, b, c) => (b*TD + c)*TW + a, kIdx = k => [k % TW, Math.floor(k/(TW*TD)), Math.floor(k/TW) % TD];
 function toothShape(a, b, c) {
   if (a < 0 || a >= TW || c < 0 || c >= TD || b >= TH) return false; if (b < 0) return true;
-  const dx = (a - 3.5)/4.05, dz = (c - 3)/3.55, r2 = dx*dx + dz*dz;
-  if (b <= 5) return r2 <= 1.06;
-  if (b === 6) return r2 <= .9 && !((a === 3 || a === 4) && c === 3);
-  return r2 <= .8 && (a <= 2 || a >= 5) && (c <= 2 || c >= 4);       // 4 guzki na czubku
+  const dx = (a - 7.5)/8.1, dz = (c - 6.5)/7.1, r2 = dx*dx + dz*dz;
+  if (b <= 11) return r2 <= 1.06;
+  if (b <= 13) return r2 <= .92 - (b - 12)*.05 && !(a >= 6 && a <= 9 && c >= 5 && c <= 8);
+  return r2 <= .8 - (b - 14)*.1 && (a <= 5 || a >= 10) && (c <= 5 || c >= 8);       // 4 guzki na czubku
 }
 const N6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const sugarTex = tex(64, 64, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 260; i++) { const v = 215 + (rnd()*40 | 0); g.fillStyle = `rgba(${v},${v},${v + 6},${rr(.25, .7)})`; g.fillRect(rnd()*w, rnd()*h, rr(1, 4), rr(1, 4)); }
   for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(255,255,255,.95)'; g.fillRect(rnd()*w, rnd()*h, 2, 2); }
   g.strokeStyle = 'rgba(190,190,200,.6)'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2); });
-const cubeGeo = LITE_CUBES => LITE_CUBES ? new T.BoxGeometry(.97, .97, .97) : rboxGeo(.97, .97, .97, .16);
+// kostka z fazowanymi krawędziami (mało trójkątów — kostek jest kilka tysięcy); w słabej grafice zwykłe pudełko
+function cubeGeo(lite) {
+  if (lite) return new T.BoxGeometry(.97, .97, .97);
+  const h = .485, b = .1, s = new T.Shape([[-h + b, -h], [h - b, -h], [h, -h + b], [h, h - b], [h - b, h], [-h + b, h], [-h, h - b], [-h, -h + b]].map(([x, y]) => new T.Vector2(x, y)));
+  const g = new T.ExtrudeGeometry(s, { depth: 2*h - 2*b, bevelEnabled: true, bevelThickness: b, bevelSize: 0, bevelSegments: 1 }); g.translate(0, 0, -(h - b)); g.computeVertexNormals();
+  const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;           // UV „po pudełkowemu”: każda ścianka 0..1 (ramka tekstury na krawędziach)
+  for (let i = 0; i < P.count; i++) { const nx = Math.abs(N.getX(i)), ny = Math.abs(N.getY(i)), nz = Math.abs(N.getZ(i)), x = P.getX(i) + .5, y = P.getY(i) + .5, z = P.getZ(i) + .5;
+    if (nx >= ny && nx >= nz) U.setXY(i, z, y); else if (ny >= nz) U.setXY(i, x, z); else U.setXY(i, x, y); }
+  return g;
+}
 const COL = { enamel: new T.Color(0xfdfcf6), dentin: new T.Color(0xf3dc9e), pulp: new T.Color(0xff6f92), soft: new T.Color(0x6fd2ff), fill: new T.Color(0xeef8ff),
   plaque: new T.Color(0xe6c34a), root: new T.Color(0xf4e2c4), rot: new T.Color(0x8a5326), rot2: new T.Color(0x4a2a14), gold: new T.Color(0xffd34a) };
 let TOOTH_MAT = null;
@@ -30,7 +40,7 @@ function makeTooth(i, cx, playable, lite) {
   for (let b = 0; b < TH; b++) for (let c = 0; c < TD; c++) for (let a = 0; a < TW; a++) {
     if (!toothShape(a, b, c)) continue; const k = tIdx(a, b, c);
     let outer = false; for (const [dx, dy, dz] of N6) if (!toothShape(a + dx, b + dy, c + dz)) outer = true;
-    t.orig[k] = outer ? MAT.ENAMEL : (a >= 3 && a <= 4 && c >= 2 && c <= 3 && b >= 1 && b <= 3) ? MAT.PULP : MAT.DENTIN;
+    t.orig[k] = outer ? MAT.ENAMEL : (a >= 6 && a <= 9 && c >= 5 && c <= 8 && b >= 2 && b <= 7) ? MAT.PULP : MAT.DENTIN;
     t.mat[k] = t.orig[k]; t.hp[k] = 1; t.vr[k] = rr(-.035, .035); t.n0++;
   }
   if (!TOOTH_MAT) TOOTH_MAT = new T.MeshPhongMaterial({ map: sugarTex, shininess: 70, specular: 0x8a8a8a });
@@ -38,17 +48,17 @@ function makeTooth(i, cx, playable, lite) {
   t.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); t.mesh.setColorAt(0, COL.enamel); t.mesh.frustumCulled = false;
   t.g.position.set(cx, TY, 0); t.g.add(t.mesh);
   // korzeń: kostki pod koroną (coraz węższe), widać je w dolinach dziąsła
-  const roots = []; for (let b = 1; b <= ROOT_N; b++) for (let c = 0; c < TD; c++) for (let a = 0; a < TW; a++) { const dx = (a - 3.5)/4.05, dz = (c - 3)/3.55; if (dx*dx + dz*dz <= 1.06 - .16*b) roots.push([a, -b, c]); }
+  const roots = []; for (let b = 1; b <= ROOT_N; b++) for (let c = 0; c < TD; c++) for (let a = 0; a < TW; a++) { const dx = (a - 7.5)/8.1, dz = (c - 6.5)/7.1; if (dx*dx + dz*dz <= 1.06 - .09*b && toothShape(a, 0, c)) roots.push([a, -b, c]); }
   const rm = new T.InstancedMesh(t.mesh.geometry, TOOTH_MAT, roots.length); rm.castShadow = !lite; rm.receiveShadow = true;
-  roots.forEach(([a, b, c], n) => { _p.set(a - (TW - 1)/2, b + .5, c - (TD - 1)/2); _s.setScalar(.97); _m.compose(_p, _q, _s); rm.setMatrixAt(n, _m); rm.setColorAt(n, _c.copy(COL.root).multiplyScalar(1 + b*.04 + rr(-.03, .03))); });
+  roots.forEach(([a, b, c], n) => { _p.set((a - (TW - 1)/2)*CS, (b + .5)*CS, (c - (TD - 1)/2)*CS); _s.setScalar(CS); _m.compose(_p, _q, _s); rm.setMatrixAt(n, _m); rm.setColorAt(n, _c.copy(COL.root).multiplyScalar(1 + b*.04 + rr(-.03, .03))); });
   t.g.add(rm); t.roots = rm;
   // buzia na przedniej ściance
   t.face = new T.Mesh(new T.PlaneGeometry(3.9, 3.3), new T.MeshLambertMaterial({ map: faceTex('happy'), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   t.face.position.set(0, 4.1, 3.52); t.face.renderOrder = 2; t.g.add(t.face);
   toothRebuild(t); return t;
 }
-const cellPos = (t, a, b, c) => ({ x: t.cx + a - (TW - 1)/2, y: TY + b + .5, z: c - (TD - 1)/2 });
-const cellOf = (t, x, y, z) => ({ a: Math.round(x - t.cx + (TW - 1)/2), b: Math.floor(y - TY), c: Math.round(z + (TD - 1)/2) });
+const cellPos = (t, a, b, c) => ({ x: t.cx + (a - (TW - 1)/2)*CS, y: TY + (b + .5)*CS, z: (c - (TD - 1)/2)*CS });
+const cellOf = (t, x, y, z) => ({ a: Math.round((x - t.cx)/CS + (TW - 1)/2), b: Math.floor((y - TY)/CS), c: Math.round(z/CS + (TD - 1)/2) });
 function cellAt(t, a, b, c) { if (b < 0) return 9; if (a < 0 || a >= TW || c < 0 || c >= TD || b >= TH) return 0; return t.mat[tIdx(a, b, c)]; }
 const _m = new T.Matrix4(), _c = new T.Color(), _s = new T.Vector3(), _q = new T.Quaternion(), _p = new T.Vector3();
 function cellColor(t, k) {
@@ -65,14 +75,17 @@ function toothRebuild(t) {
     const k = tIdx(a, b, c); if (!t.mat[k]) continue;
     let vis = false; for (const [dx, dy, dz] of N6) if (!cellAt(t, a + dx, b + dy, c + dz)) { vis = true; break; }
     if (!vis) continue;
-    const hp = t.mat[k] >= MAT.SOFT ? 1 : t.hp[k], s = .68 + .32*hp, j = t.shk[k]*.14;   // nadgryziona kostka maleje; uderzona drży i błyska
-    _p.set(a - (TW - 1)/2 + (j ? rr(-j, j) : 0), b + .5 + (j ? rr(-j, j) : 0), c - (TD - 1)/2 + (j ? rr(-j, j) : 0)); _s.set(s, s, s); _m.compose(_p, _q, _s);
+    const hp = t.mat[k] >= MAT.SOFT ? 1 : t.hp[k], s = (.62 + .38*hp)*CS, j = t.shk[k]*.07;   // nadgryziona kostka maleje; uderzona drży i błyska
+    _p.set((a - (TW - 1)/2)*CS + (j ? rr(-j, j) : 0), (b + .5)*CS + (j ? rr(-j, j) : 0), (c - (TD - 1)/2)*CS + (j ? rr(-j, j) : 0)); _s.set(s, s, s); _m.compose(_p, _q, _s);
     t.mesh.setMatrixAt(n, _m); cellColor(t, k); if (j) _c.lerp(COL.rot, t.shk[k]*.35); t.mesh.setColorAt(n, _c); t.idx[n] = k; t.map[k] = n; n++;
   }
   t.mesh.count = n; t.mesh.instanceMatrix.needsUpdate = true; if (t.mesh.instanceColor) t.mesh.instanceColor.needsUpdate = true; t.dirty = false;
 }
-// zdrowie zęba 0..1: kostki na miejscu (plomba twarda = zdrowa, miękka = 80%), brąz i żółć obniżają
-function toothHealth(t) { let s = 0; for (let k = 0; k < TN; k++) if (t.orig[k]) { const m = t.mat[k]; s += m === MAT.FILL ? 1 : m === MAT.SOFT ? .8 : m ? .3 + .7*t.hp[k] : 0; } return s/t.n0; }
+// zdrowie zęba 0..1 — liczy się głównie to, co widać: szkliwo (zewnętrzna warstwa) waży 1, środek 0,35. Plomba twarda = zdrowa, miękka 80%;
+// nadgryziona kostka: żółta (hp .5–1) 60–100%, brązowa (hp < .5) 0–30%; brak kostki = 0. Ubytek liczony ×3 (10% szkliwa mniej → 70%), żeby pasek mówił prawdę o tym, co widać
+const HEALTH_K = 3;
+function toothHealth(t) { let s = 0, n = 0; for (let k = 0; k < TN; k++) if (t.orig[k]) { const w = t.orig[k] === MAT.ENAMEL ? 1 : .35, m = t.mat[k], hp = t.hp[k];
+  n += w; s += w*(m === MAT.FILL ? 1 : m === MAT.SOFT ? .8 : !m ? 0 : hp >= .5 ? .2 + .8*hp : .6*hp); } return Math.max(0, 1 - (1 - s/n)*HEALTH_K); }
 function pulpOpen(t) { for (let b = 0; b < TH; b++) for (let c = 0; c < TD; c++) for (let a = 0; a < TW; a++) { const k = tIdx(a, b, c); if (t.mat[k] !== MAT.PULP) continue;
   for (const [dx, dy, dz] of N6) if (!cellAt(t, a + dx, b + dy, c + dz)) return true; } return false; }
 // buzia zęba: oczy, brwi, usta, rumieńce; łzy przy „cry”, gwiazdki przy „shine”; „blink” — zamknięte oczy

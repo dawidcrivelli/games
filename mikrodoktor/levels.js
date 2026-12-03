@@ -4,7 +4,7 @@
 // Rodzaje bakterii: climber (alpinista: hak i lina na czubek zęba), digger (kopacz z kilofem), builder (rusztowacz), barrow (taczkarz), jack (młot pneumatyczny), truck (wywrotka).
 // stars: [próg 2 gwiazdek, próg 3 gwiazdek] — zdrowie zębów na koniec (bez grania wychodzi 1 gwiazdka); tools: narzędzia dostępne od startu; carry: kopacze sami noszą kostki (bez taczkarzy); spread: brązowa próchnica się rozlewa.
 const LEVELS = [
-  { name: 'Pierwsze łopaty', icon: 'digger', len: 95, stars: [.96, .985], tools: ['finger', 'brush'], carry: true, towers: 0,
+  { name: 'Pierwsze łopaty', icon: 'digger', len: 95, stars: [.95, .985], tools: ['finger', 'brush'], carry: true, towers: 0,
     script: [
       { t: 0, say: 'Uwaga! Na nasze ząbki wchodzą bakterie budowlańcy! Chcą je rozkopać i wynieść w kawałkach!' },
       { t: 1, spawn: 'digger', n: 1 },
@@ -22,7 +22,7 @@ const LEVELS = [
       { t: 70, spawn: 'digger', n: 6, gap: 1 },
       { t: 82, spawn: 'digger', n: 3, gap: 1 },
     ] },
-  { name: 'Rusztowania', icon: 'builder', len: 120, stars: [.9, .96], tools: ['finger', 'brush', 'hammer'], carry: false, towers: 2,
+  { name: 'Rusztowania', icon: 'builder', len: 120, stars: [.85, .95], tools: ['finger', 'brush', 'hammer'], carry: false, towers: 2,
     script: [
       { t: 0, say: 'Łobuzy przywiozły rusztowania! Chcą wejść wyżej, na sam czubek zęba.' },
       { t: 2, spawn: 'builder', n: 1, tut: 'hammer' },
@@ -43,7 +43,7 @@ const LEVELS = [
       { t: 100, spawn: 'builder', n: 2, gap: 2 },
       { t: 106, spawn: 'digger', n: 3, gap: 1 }, { t: 108, spawn: 'climber', n: 1 },
     ] },
-  { name: 'Dziura w zębie!', icon: 'drill', len: 140, stars: [.86, .94], tools: ['finger', 'brush', 'hammer', 'drill', 'resin', 'lamp'], carry: false, towers: 3, spread: true,
+  { name: 'Dziura w zębie!', icon: 'drill', len: 140, stars: [.85, .95], tools: ['finger', 'brush', 'hammer', 'drill', 'resin', 'lamp'], carry: false, towers: 3, spread: true,
     script: [
       { t: 0, cavity: 2, say: 'Ojej! Ten ząbek ma dziurę! Weź wiertarkę i wywierć brązowe kostki.', tut: 'drill' },
       { t: 1, wait: 'drilled' },
