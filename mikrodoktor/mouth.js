@@ -1,5 +1,5 @@
 'use strict';
-// Mikro-Doktor: buzia jako plac budowy — dziąsło (teren), ślina (jeziorko na języku), warga, policzki, tło „za buzią”,
+// Mikro-Doktor: buzia jako plac budowy — dziąsło (teren), ślina (jeziorko na języku; tu toną wypstrykane łobuzy), warga, policzki, tło „za buzią”,
 // lampa dentysty jak słońce (tarcza na górze kadru + światło kierunkowe, które wędruje przez poziom).
 // Teren: gumY(x, z) — wysokość dziąsła (bakterie chodzą po nim): pagórek pod każdym zębem; LANE_Z — „droga” przed zębami.
 // wymaga: T, tex/mesh (lib/3d/shapes.js), rnd/rr, clamp; TY, TOOTH_P (teeth.js)
@@ -45,11 +45,6 @@ function buildMouth(scene, lite) {
   // bąbelki śliny
   const bubM = new T.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: .55, shininess: 150, specular: 0xffffff }), bubG = new T.SphereGeometry(1, 12, 8);
   W.bubbles = []; for (let i = 0; i < 16; i++) { const b = new T.Mesh(bubG, bubM); const s = rr(.15, .5); b.scale.setScalar(s); b.position.set(rr(LAKE.x0, LAKE.x1), LAKE.y + s*.3, rr(LAKE.z0 + 1, LAKE.z1)); scene.add(b); W.bubbles.push(b); }
-  // ślinociąg: końcówka w ślinie z wirem (tu znikają łobuzy wypłukane drugi raz)
-  const suck = new T.Group(); suck.position.set(-12, LAKE.y, LAKE.z0 + 1.6); scene.add(suck); W.suck = suck;
-  const tipM = new T.MeshPhongMaterial({ color: 0x4fc3e0, shininess: 90 });
-  mesh(new T.CylinderGeometry(.75, .62, 1.4, 16), tipM, 0, .5, 0, suck);
-  const whirl = mesh(new T.RingGeometry(.9, 2.6, 24, 1), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .35, depthWrite: false }), 0, .06, 0, suck); whirl.rotation.x = -PI/2; W.whirl = whirl;
   // lampa dentysty: tarcza na górze kadru (ustawiana w updateMouth wg postępu poziomu), poświata
   const lamp = new T.Group(); lamp.scale.setScalar(1.5); scene.add(lamp); W.lamp = lamp;
   const housing = mesh(new T.CylinderGeometry(7, 8.5, 2.4, 40), new T.MeshBasicMaterial({ color: 0x9aa7ad, fog: false }), 0, 0, -.8, lamp); housing.rotation.x = PI/2;
@@ -70,7 +65,6 @@ function updateMouth(W, dt, t, k, camera, sun, on) {
   for (let i = 0; i < a.count; i++) a.array[i*3 + 1] = b[i*3 + 1] + Math.sin(b[i*3]*.7 + t*1.6)*.05 + Math.sin(b[i*3 + 2]*.9 - t*1.2)*.05;
   a.needsUpdate = true; W.lake.geometry.computeVertexNormals();
   W.bubbles.forEach((bb, i) => { bb.position.y = LAKE.y + .1 + Math.sin(t*1.3 + i)*.06; });
-  W.whirl.rotation.z = -t*2.5;
   const v = new T.Vector3(-.55 + 1.2*k, .8, .985).unproject(camera), d = v.sub(camera.position).normalize();
   W.lamp.position.copy(camera.position).addScaledVector(d, 140); W.lamp.lookAt(camera.position);
   const dim = on ? 1 : .35; W.lampFace.material.color.setRGB(1*dim + .0, .98*dim, .9*dim); W.glow.material.opacity = .9*dim;
