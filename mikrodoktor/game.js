@@ -35,7 +35,7 @@ particlesInit(scene, LITE ? 400 : 1000);
 const teeth = TOOTH_X.map((x, i) => { const t = makeTooth(i, x, true, LITE); scene.add(t.g); return t; });
 for (const [x, z] of [[-19.6, 6.4], [-9.6, 6.6], [0, 6.9], [9.6, 6.7], [19.6, 6.4]]) CREW.cone(scene, x, z).position.y = gumY(x, z);
 // wejścia bakterii: zza ekranu z boków i zza zębów (przez doliny dziąsła); wyjście — najbliższy bok
-const EDGE_X = 27, ENTRY = [{ x: -EDGE_X, z: LANE_Z }, { x: EDGE_X, z: LANE_Z }, { x: -9.6, z: -10 }, { x: 0, z: -10 }, { x: 9.6, z: -10 }];
+const EDGE_X = 27, ENTRY = [{ x: -EDGE_X, z: LANE_Z }, { x: EDGE_X, z: LANE_Z }, { x: -21, z: -10 }, { x: 21, z: -10 }];   // zza zębów tylko z boków (szczeliny między zębami są za wąskie)
 const exitX = b => (b.x < 0 ? -1 : 1)*EDGE_X;
 
 /* =====================================================================
@@ -58,12 +58,25 @@ const tapR = () => Math.max(34, innerHeight*.09);
 /* =====================================================================
    MIEJSCA PRACY: przy ścianie zęba (z ziemi albo z piętra rusztowania), linia „w głąb” na 2 kostki
    ===================================================================== */
+// kolizje z zębem: obrys korony = prostokąt TW×TD z zaokrąglonymi rogami; pushOut(x, z, R) — punkt odsunięty od wszystkich zębów na R
+const TOOTH_RC = 1.3;
+function pushOut(x, z, R) {
+  for (const t of teeth) { const px = x - t.cx, qx = Math.abs(px) - (TW/2 - TOOTH_RC), qz = Math.abs(z) - (TD/2 - TOOTH_RC);
+    const ox = Math.max(qx, 0), oz = Math.max(qz, 0), d = Math.hypot(ox, oz) + Math.min(Math.max(qx, qz), 0) - TOOTH_RC;
+    if (d >= R) continue; const k = R - d;
+    if (ox > 0 && oz > 0) { const l = Math.hypot(ox, oz); x += Math.sign(px)*ox/l*k; z += Math.sign(z || 1)*oz/l*k; }
+    else if (qx > qz) x += Math.sign(px || 1)*k; else z += Math.sign(z || 1)*k; }
+  return { x, z };
+}
+const BACT_R = .75;
 function spotsOf(t) {
   const out = [];
   for (let c = 1; c <= TD; c++) for (let a = -1; a <= TW; a++) {
     if (toothShape(a, 0, c)) continue;
     let dir = null; if (toothShape(a, 0, c - 1)) dir = [0, -1]; else if (toothShape(a + 1, 0, c)) dir = [1, 0]; else if (toothShape(a - 1, 0, c)) dir = [-1, 0];
-    if (!dir) continue; out.push({ t, a, c, dir, x: t.cx + a - (TW - 1)/2, z: c - (TD - 1)/2, who: null, tower: null, front: dir[1] === -1 });
+    if (!dir) continue; const p = pushOut(t.cx + a - (TW - 1)/2, c - (TD - 1)/2, 1);      // stoją przed ścianą, nie we wnęce (rusztowanie ma pół szer. ~1)
+    if (out.some(o => Math.hypot(o.x - p.x, o.z - p.z) < .9)) continue;
+    out.push({ t, a, c, dir, x: p.x, z: p.z, who: null, tower: null, front: dir[1] === -1 });
   }
   return out;
 }
@@ -371,6 +384,7 @@ function updateBact(b, dt) {
       if (b.dizzyT <= 0 && !b.fall) { b.stars.visible = false; if (b.bonked) { b.bonked = false; CREW.mood(b.m, 'scared'); goHome(b); } else pickJob(b); }
       break; }
   }
+  if (b.st !== 'fly' && b.st !== 'swim' && !(b.st === 'work' && b.top) && b.y < TY + TH - .3) { const p = pushOut(b.x, b.z, BACT_R); if (p.x !== b.x || p.z !== b.z) { b.x = p.x; b.z = p.z; if (b.y < TY + .5 && !b.fall) b.y = gumY(b.x, b.z); } }
   m.g.position.set(b.x, b.y, b.z); m.g.rotation.y = b.ang;
   const sq = b.squash || 0; const S = CREW.BS; m.g.scale.set(S*(1 + sq*.5), S*(1 - sq*.65), S*(1 + sq*.5));
   CREW.anim(m, G.clock + b.t0, b.st === 'work' || b.st === 'build' ? 'work' : b.st, dt);
