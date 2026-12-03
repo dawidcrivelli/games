@@ -4,8 +4,8 @@
 // <.5 brązowieje (próchnica — tylko wiertarka). Buzia zęba (canvas) z minami: happy, worry, ouch, cry, shine.
 // makeTooth(i, cx, playable) · toothRebuild(t) · cellPos / cellAt / cellOf · toothHealth(t) · faceTex(mina)
 // wymaga: T, rboxGeo/tex (lib/3d/shapes.js), rnd
-const TW = 8, TD = 7, TH = 8, TY = 1.1, TN = TW*TD*TH,   // TY: ząb stoi na pagórku dziąsła
-  TOOTH_X = [-9.6, 0, 9.6];
+const TW = 8, TD = 7, TH = 8, TY = 1.9, TN = TW*TD*TH,   // TY: spód korony; pod nią korzeń (3 warstwy kostek, nie do ruszenia), grzbiet dziąsła trochę niżej
+  TOOTH_P = 9.6, TOOTH_X = [-1.5*TOOTH_P, -.5*TOOTH_P, .5*TOOTH_P, 1.5*TOOTH_P], ROOT_N = 3;
 const MAT = { EMPTY: 0, ENAMEL: 1, DENTIN: 2, PULP: 3, SOFT: 4, FILL: 5 };
 const tIdx = (a, b, c) => (b*TD + c)*TW + a;
 function toothShape(a, b, c) {
@@ -22,11 +22,11 @@ const sugarTex = tex(64, 64, (g, w, h) => { g.fillStyle = '#ffffff'; g.fillRect(
   g.strokeStyle = 'rgba(190,190,200,.6)'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2); });
 const cubeGeo = LITE_CUBES => LITE_CUBES ? new T.BoxGeometry(.97, .97, .97) : rboxGeo(.97, .97, .97, .16);
 const COL = { enamel: new T.Color(0xfdfcf6), dentin: new T.Color(0xf3dc9e), pulp: new T.Color(0xff6f92), soft: new T.Color(0x6fd2ff), fill: new T.Color(0xeef8ff),
-  plaque: new T.Color(0xe6c34a), rot: new T.Color(0x8a5326), rot2: new T.Color(0x4a2a14), gold: new T.Color(0xffd34a) };
+  plaque: new T.Color(0xe6c34a), root: new T.Color(0xf4e2c4), rot: new T.Color(0x8a5326), rot2: new T.Color(0x4a2a14), gold: new T.Color(0xffd34a) };
 let TOOTH_MAT = null;
 function makeTooth(i, cx, playable, lite) {
   const t = { i, cx, playable, mat: new Uint8Array(TN), orig: new Uint8Array(TN), hp: new Float32Array(TN), cure: new Float32Array(TN), vr: new Float32Array(TN),
-    work: new Uint8Array(TN), map: new Int32Array(TN), dirty: true, mood: 'happy', moodT: 0, blinkT: rr(1, 4), hurtT: 0, n0: 0, g: new T.Group(), shine: 0 };
+    work: new Uint8Array(TN), shk: new Float32Array(TN), map: new Int32Array(TN), dirty: true, mood: 'happy', moodT: 0, blinkT: rr(1, 4), hurtT: 0, n0: 0, g: new T.Group(), shine: 0 };
   for (let b = 0; b < TH; b++) for (let c = 0; c < TD; c++) for (let a = 0; a < TW; a++) {
     if (!toothShape(a, b, c)) continue; const k = tIdx(a, b, c);
     let outer = false; for (const [dx, dy, dz] of N6) if (!toothShape(a + dx, b + dy, c + dz)) outer = true;
@@ -37,6 +37,11 @@ function makeTooth(i, cx, playable, lite) {
   t.mesh = new T.InstancedMesh(cubeGeo(lite), TOOTH_MAT, t.n0); t.mesh.castShadow = !lite; t.mesh.receiveShadow = true; t.mesh.userData.tooth = t;
   t.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); t.mesh.setColorAt(0, COL.enamel); t.mesh.frustumCulled = false;
   t.g.position.set(cx, TY, 0); t.g.add(t.mesh);
+  // korzeń: kostki pod koroną (coraz węższe), widać je w dolinach dziąsła
+  const roots = []; for (let b = 1; b <= ROOT_N; b++) for (let c = 0; c < TD; c++) for (let a = 0; a < TW; a++) { const dx = (a - 3.5)/4.05, dz = (c - 3)/3.55; if (dx*dx + dz*dz <= 1.06 - .16*b) roots.push([a, -b, c]); }
+  const rm = new T.InstancedMesh(t.mesh.geometry, TOOTH_MAT, roots.length); rm.castShadow = !lite; rm.receiveShadow = true;
+  roots.forEach(([a, b, c], n) => { _p.set(a - (TW - 1)/2, b + .5, c - (TD - 1)/2); _s.setScalar(.97); _m.compose(_p, _q, _s); rm.setMatrixAt(n, _m); rm.setColorAt(n, _c.copy(COL.root).multiplyScalar(1 + b*.04 + rr(-.03, .03))); });
+  t.g.add(rm); t.roots = rm;
   // buzia na przedniej ściance
   t.face = new T.Mesh(new T.PlaneGeometry(3.9, 3.3), new T.MeshLambertMaterial({ map: faceTex('happy'), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   t.face.position.set(0, 4.1, 3.52); t.face.renderOrder = 2; t.g.add(t.face);
@@ -60,9 +65,9 @@ function toothRebuild(t) {
     const k = tIdx(a, b, c); if (!t.mat[k]) continue;
     let vis = false; for (const [dx, dy, dz] of N6) if (!cellAt(t, a + dx, b + dy, c + dz)) { vis = true; break; }
     if (!vis) continue;
-    const hp = t.mat[k] >= MAT.SOFT ? 1 : t.hp[k], s = .8 + .2*hp;
-    _p.set(a - (TW - 1)/2, b + .5, c - (TD - 1)/2); _s.set(s, s, s); _m.compose(_p, _q, _s);
-    t.mesh.setMatrixAt(n, _m); t.mesh.setColorAt(n, cellColor(t, k)); t.idx[n] = k; t.map[k] = n; n++;
+    const hp = t.mat[k] >= MAT.SOFT ? 1 : t.hp[k], s = .68 + .32*hp, j = t.shk[k]*.14;   // nadgryziona kostka maleje; uderzona drży i błyska
+    _p.set(a - (TW - 1)/2 + (j ? rr(-j, j) : 0), b + .5 + (j ? rr(-j, j) : 0), c - (TD - 1)/2 + (j ? rr(-j, j) : 0)); _s.set(s, s, s); _m.compose(_p, _q, _s);
+    t.mesh.setMatrixAt(n, _m); cellColor(t, k); if (j) _c.lerp(COL.rot, t.shk[k]*.35); t.mesh.setColorAt(n, _c); t.idx[n] = k; t.map[k] = n; n++;
   }
   t.mesh.count = n; t.mesh.instanceMatrix.needsUpdate = true; if (t.mesh.instanceColor) t.mesh.instanceColor.needsUpdate = true; t.dirty = false;
 }

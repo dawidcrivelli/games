@@ -58,16 +58,16 @@ flowchart LR
   Koniec zmiany → „Ostatnie sprzątanie!” → „CZYSTO!”… i gag (`gagUpdate`): zwykle Czoko wskakuje sikać, czasem fałszywy alarm („…jednak nie”),
   cała ekipa naraz albo siusiu obok czyściutkiej kuwety („Szkoda brudzić!”); `TEST.G.gagMode` wymusza wariant. `?test` (`TEST.robot` — automatyczny sprzątacz do balansu: `lazy`, `skill`,
   `useSpec`), `?lite`, `?hq`, `?el=47`, `?poziom=3`, `?wszystkie`.
-- `mikrodoktor/` — Mikro-Doktor: Dentysta, dla 4–6 lat, tylko poziomo, bez przegranej. Zęby trzonowe z kostek cukru (woksele 8×7×8: szkliwo, zębina,
-  miazga; `teeth.js`) stoją na falujących, aksamitnych pagórkach dziąseł (`mouth.js`: teren `gumY`, ślina na języku, ślinociąg, warga, lampa dentysty jako słońce —
-  wędruje po górze kadru przez cały poziom, razem ze światłem i cieniami; efekt makiety tilt-shift w `postInit`, wyłączony w słabej grafice).
+- `mikrodoktor/` — Mikro-Doktor: Dentysta, dla 4–6 lat, tylko poziomo, bez przegranej. 4 zęby trzonowe z kostek cukru (woksele 8×7×8: szkliwo, zębina,
+  miazga, pod spodem korzeń; `teeth.js`) stoją na falujących, aksamitnych pagórkach dziąseł (`mouth.js`: teren `gumY`, ślina na języku, ślinociąg, warga, lampa dentysty jako słońce —
+  wędruje po górze kadru przez cały poziom, razem ze światłem i cieniami). Kamera z prawej-przodu i z góry: rząd zębów skręca w prawo w dół jak łuk, widać czubki.
   Bakterie-budowlańcy w kaskach (`crew.js`): kopacz z kilofem, rusztowacz (4 piętra po 2 kostki, z góry kopią dziury w czubku), alpinista (hak i lina na czubek zęba),
-  taczkarz, młot pneumatyczny, wywrotka; kawałki zęba wywożą na kupkę przy bazie „ZĄBEX”. Żelek (cukrowa dostawa) wypuszcza słodkie, szybsze bakterie.
+  taczkarz, młot pneumatyczny, wywrotka; wchodzą z boków i zza zębów, kawałki zęba wynoszą za ekran. Bez dymków z tekstem — mówi lektor (napisy na dole). Żelek (cukrowa dostawa) wypuszcza słodkie, szybsze bakterie.
   Narzędzia: z lewej palec (pstryk do śliny; drugi raz — do ślinociągu), szczoteczka (zmiata, czyści żółte plamki, rozkleja rusztowania i żelka), młotek
   (rusztowania, wywrotka, „BONK”), linę przecina stuknięcie; z prawej (poz. 3) wiertarka budowlana (tylko brązowa próchnica), żywica (plomba jak beton) i lampa UV.
-  Kawałek zęba na ziemi — stuknij, wraca na miejsce. 3 poziomy (`levels.js`, czas = droga lampy, `wait` zatrzymuje scenariusz do wykonania samouczka),
+  Kawałek zęba na ziemi — stuknij, wraca na miejsce. 3 poziomy (`levels.js`, czas = droga lampy, `wait` zatrzymuje scenariusz do wykonania samouczka; brakującego łobuza dosyła, po 25 s rusza dalej),
   gwiazdki za zdrowie zębów (progi na poziom; bez grania 1 gwiazdka). Dźwięki syntezowane (`sfx.js`), lektor. `?test` (`TEST.step/render`, `tools/quick.mjs`), `?lite`, `?hq`,
-  `?poziom=3`, `?wszystkie`, `?el=36&fov=30` (kamera).
+  `?poziom=3`, `?wszystkie`, `?el=40&az=16&fov=30` (kamera).
 - `narty/` — pingwin zjeżdża ze stoku na brzuchu i nartach (3D, tylko poziomo), **sterowanie żyroskopem** (`lib/input/tilt.js`: przechył w lewo / w prawo = skręt, do przodu = szybciej, do tyłu = wolniej; środek ustawia się przy starcie, guzik 🎯 ustawia go ponownie). Bez żyroskopu: guziki ◀ ▶ + 💨 albo strzałki / WASD. Trasa 1000 m z zakrętami, losowa przy każdym zjeździe (`narty/slope.js`: teren, przeszkody, rybki, skocznie; ziarno `?s=123`). Bez przegranej: drzewo / kamień przewraca pingwina i zwalnia, bałwan się rozpada, skocznia daje salto, rybki to wynik (1–3 gwiazdki, zapis w przeglądarce). Grafika (`narty/fx.js`): niebo ze słońcem i chmurami (shader), ciepłe niskie słońce z długimi cieniami (cienie tylko bez `?lite`), promienie i flary (nakładka CSS `#sunfx`), trasa to mieszanka ubitego śniegu i szklistego, półprzezroczystego lodu jak w Tux Racerze (`iceField` w `slope.js`: pasy i plamy, inne w każdym zjeździe; lód = mroźny spód z żyłkami + tafla z pęknięciami i połyskiem z mapy nieba, na lodzie szybciej i ślisko), ślady nart i wgniecenie od brzucha tylko na śniegu, kryształy i bloki lodu, turkusowe tafle „turbo” ze strzałkami, migoczący śnieg i puder; słońce za każdym razem w innym miejscu (`?sun=az,el` do testów), drzewa ze scalonej siatki z kolorami wierzchołków (`narty/trees.js`), muzyczka (`narty/music.js`, rośnie z prędkością). Żyroskop: pełny skręt już przy 15° / 10° / 7° przechyłu (czułość w menu, wygładzanie). Lektor + dźwięki syntezowane. `?test` (szybkie testy, `tools/quick.mjs`; `TEST.step(s, dt, bot)` z autopilotem), `?lite`, `?ctrl=buttons`.
 - `egzorcysta/` — Egzorcysta vs Chołota w 3D (przeróbka gry 2D z repo `egzorcysta-vs-cholota`, tylko poziomo): obrona zagrody w rzędach 9×5.
   **Logika bez zmian** (`js/` skopiowane z gry 2D: dane, poziomy, stan, logika, obrażenia, tryb chołoty, UI, dźwięk), nowy silnik grafiki:
@@ -119,8 +119,8 @@ flowchart LR
 | `lib/common/random.js` | 6 | ciuchcia taxi zniwa rafa ogrodek narty kuweta mikrodoktor | Losowanie z ziarnem (ten sam świat dla tego samego seed): rnd() → [0, 1), rr(a, b) → [a, b). |
 | `lib/common/screen.js` | 52 | ciuchcia taxi zniwa pralnia arka rafa piraci bryki klinika ogrodek narty kuweta mikrodoktor | Ekran telefonu: goFS() — pełny ekran; obrotInit({ pion }) — plansza „Obróć telefon poziomo/pionowo” + pełny ekran |
 | `lib/input/tilt.js` | 31 | taxi zniwa rafa narty | Przechylanie telefonu (żyroskop) jako sterowanie: stan tilt = {on, x, y, …} (x w prawo, y od siebie, od -1 do 1). |
-| `lib/ui/comic.css` | 26 | bryki klinika ogrodek kuweta mikrodoktor | Styl „komiks”: tabliczki-przyciski, okienka, komiksowe napisy w gwieździe, konfetti — Dzikie Bryki, Klinika Zoo. |
-| `lib/ui/comic.js` | 8 | bryki klinika ogrodek kuweta mikrodoktor | Komiksowy napis w gwieździe (CSS .bub z lib/ui/comic.css) w punkcie ekranu X, Y; znika sam |
+| `lib/ui/comic.css` | 26 | bryki klinika ogrodek kuweta | Styl „komiks”: tabliczki-przyciski, okienka, komiksowe napisy w gwieździe, konfetti — Dzikie Bryki, Klinika Zoo. |
+| `lib/ui/comic.js` | 8 | bryki klinika ogrodek kuweta | Komiksowy napis w gwieździe (CSS .bub z lib/ui/comic.css) w punkcie ekranu X, Y; znika sam |
 | `lib/ui/controls.js` | 8 | ciuchcia taxi narty | Przyciski sterowania: holdBtn(id, klucz, keys) — trzymany przycisk ustawia keys[klucz] = 1 (klasa .on); |
 | `lib/ui/toast.js` | 6 | ciuchcia taxi zniwa rafa narty | Krótki komunikat: toast(tekst, ms = 3200) — wstawia tekst do #toast i dodaje klasę .show na ms milisekund |
 | `models/anatomy.js` | 358 | klinika | Klinika Zoo — wnętrze pacjenta w rentgenie: kości (świecące, z niebieską poświatą), organy (kreskówkowe, kolorowe), |

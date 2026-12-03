@@ -1,14 +1,16 @@
 'use strict';
 // Mikro-Doktor: Dentysta — poziomy. Czas poziomu = droga lampy-słońca nad buzią (len, sekundy czasu scenariusza).
-// script: { t, say, spawn: rodzaj, n, gap, wait: warunek (czas scenariusza stoi, aż dziecko to zrobi), hint, candy, cavity, banner }
+// script: { t, say, spawn: rodzaj, n, gap, wait: warunek (czas scenariusza stoi, aż to się stanie — najwyżej WAIT_MAX s przy czekaniu na łobuzów; dig = łobuz wykopał pierwszą kostkę), hint, candy, cavity, banner }
 // Rodzaje bakterii: climber (alpinista: hak i lina na czubek zęba), digger (kopacz z kilofem), builder (rusztowacz), barrow (taczkarz), jack (młot pneumatyczny), truck (wywrotka).
 // stars: [próg 2 gwiazdek, próg 3 gwiazdek] — zdrowie zębów na koniec (bez grania wychodzi 1 gwiazdka); tools: narzędzia dostępne od startu; carry: kopacze sami noszą kostki (bez taczkarzy); spread: brązowa próchnica się rozlewa.
 const LEVELS = [
   { name: 'Pierwsze łopaty', icon: 'digger', len: 95, stars: [.96, .985], tools: ['finger', 'brush'], carry: true, towers: 0,
     script: [
       { t: 0, say: 'Uwaga! Na nasze ząbki wchodzą bakterie budowlańcy! Chcą je rozkopać i wynieść w kawałkach!' },
-      { t: 3, spawn: 'digger', n: 1, tut: 'flick' },
-      { t: 4, wait: 'flick' },
+      { t: 1, spawn: 'digger', n: 1 },
+      { t: 2, wait: 'dig', say: 'Patrz! Kopacz idzie do ząbka. Zobacz, co robi!' },
+      { t: 2.5, say: 'Ojej! Wykopał kawałek ząbka i go wynosi!', tut: 'flick' },
+      { t: 3, wait: 'flick' },
       { t: 5, say: 'Brawo! Plum, do śliny!' },
       { t: 8, spawn: 'digger', n: 2, gap: 2.5 },
       { t: 18, spawn: 'digger', n: 4, gap: .8, tut: 'brush' },
@@ -43,7 +45,7 @@ const LEVELS = [
     ] },
   { name: 'Dziura w zębie!', icon: 'drill', len: 140, stars: [.86, .94], tools: ['finger', 'brush', 'hammer', 'drill', 'resin', 'lamp'], carry: false, towers: 3, spread: true,
     script: [
-      { t: 0, cavity: 1, say: 'Ojej! Środkowy ząbek ma dziurę! Weź wiertarkę i wywierć brązowe kostki.', tut: 'drill' },
+      { t: 0, cavity: 2, say: 'Ojej! Ten ząbek ma dziurę! Weź wiertarkę i wywierć brązowe kostki.', tut: 'drill' },
       { t: 1, wait: 'drilled' },
       { t: 1.5, say: 'Czysto! Teraz zalej dziurę żywicą, jak betonem.', tut: 'resin' },
       { t: 2, wait: 'filled' },

@@ -1,7 +1,7 @@
 'use strict';
 // Mikro-Doktor: modele — bakterie-budowlańcy (kask, kamizelka, narzędzie), rusztowanie (piętra po 2 kostki), taczka, wywrotka,
-// żelek (cukrowa dostawa), baza bakterii (kontener, tablica, pachołki, lampa budowlana), kostka-urobek,
-// narzędzia gracza w skali „olbrzyma”: szczoteczka, młotek, wiertarka budowlana, strzykawka z żywicą, lampa UV.
+// żelek (cukrowa dostawa), pachołki, kostka-urobek,
+// narzędzia gracza w skali „olbrzyma”: dłoń w rękawiczce (palec wskazujący), szczoteczka, młotek, wiertarka budowlana, strzykawka z żywicą, lampa UV.
 // CREW.bact(rodzaj) → { g, body, armL, armR, legL, legR, eyes, brows, tool, kind } · CREW.anim(b, t, stan) · CREW.scaffold() · CREW.level(k) …
 // wymaga: T, mesh/box/cylY/rbox/hose (lib/3d/shapes.js), rr
 const CREW = (() => {
@@ -108,23 +108,6 @@ const CREW = (() => {
     for (const s of [-1, 1]) { sph(M.gummy, .45, .8*s, 4.5, 0, g); sph(M.gummy, .55, 1.4*s, 2.2, .3, g); sph(M.gummy, .6, .8*s, .45, .4, g); }
     sph(M.gummy, .4, 0, 3.4, 1, g, 1.2, .8, .6); for (const s of [-1, 1]) sph(M.pupil, .12, .45*s, 3.85, .95, g);
     g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
-  // ---------- baza bakterii ----------
-  function camp() {
-    const g = new T.Group();
-    const cont = new T.Group(); cont.position.set(0, 0, -2.6); g.add(cont);
-    const cTex = tex(128, 64, (c, w, h) => { c.fillStyle = '#2f9a5a'; c.fillRect(0, 0, w, h); for (let x = 0; x < w; x += 8) { c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(x, 0, 3, h); c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(x + 4, 0, 2, h); } });
-    rbox(6, 3, 3, new T.MeshPhongMaterial({ map: cTex, shininess: 30 }), 0, 1.5, 0, cont, .12);
-    rbox(1.2, 2.1, .1, M.dark, -1.6, 1.05, 1.52, cont, .05); rbox(1.4, .9, .1, M.glass, 1, 1.9, 1.52, cont, .05);
-    const sign = new T.Mesh(new T.PlaneGeometry(3.6, 1.2), new T.MeshLambertMaterial({ map: tex(256, 86, (c, w, h) => { c.fillStyle = '#ffcf2a'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#1d2a30'; for (let x = -40; x < w; x += 30) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 14, 0); c.lineTo(x - 6, 14); c.lineTo(x - 20, 14); c.fill(); c.beginPath(); c.moveTo(x, h - 14); c.lineTo(x + 14, h - 14); c.lineTo(x - 6, h); c.lineTo(x - 20, h); c.fill(); }
-      c.font = 'bold 44px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ZĄBEX sp. z o.o.', w/2, h/2 + 2); }) }));
-    sign.position.set(0, 3.7, 1.4); cont.add(sign); for (const x of [-1.6, 1.6]) cyl(M.steel, .06, 1.2, x, 3.3, 1.4, cont);
-    // lampa budowlana na maszcie
-    const lm = new T.Group(); lm.position.set(3.6, 0, -.8); g.add(lm); cyl(M.steel, .08, 4.5, 0, 2.25, 0, lm); const hd = rbox(.9, .6, .4, M.dark, 0, 4.6, .2, lm, .06); hd.rotation.x = .5;
-    mesh(new T.PlaneGeometry(.7, .4), new T.MeshBasicMaterial({ color: 0xfff6c8 }), 0, 4.52, .42, lm).rotation.x = .5;
-    for (const [x, z] of [[-4, 3.4], [-4.3, 6], [-3.4, -.2], [4.2, 3], [-1.5, 7.2]]) cone(g, x, z);
-    g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return g;
-  }
   function cone(p, x, z) { const g = new T.Group(); g.position.set(x, 0, z); p.add(g); mesh(new T.ConeGeometry(.32, .9, 14), M.cone, 0, .45, 0, g); bx(M.stripe, .44, .1, .44, 0, .42, 0, g).scale.set(.46, .12, .46); bx(M.cone, .7, .08, .7, 0, .04, 0, g); return g; }
   // ---------- narzędzia gracza (olbrzymie) — punkt pracy w (0,0,0), rączka w górę i do kamery ----------
   function brush() { const g = new T.Group(), r = new T.Group(); g.add(r); r.rotation.x = -.25;
@@ -149,7 +132,20 @@ const CREW = (() => {
     const c = mesh(new T.ConeGeometry(1.9, 2.8, 24, 1, true), M.uvCone, 0, -1.2, 0, g); g.userData.cone = c;
     cyl(M.uv, .45, .2, 0, 0, 0, r); cyl(M.dark, .5, .5, 0, .35, 0, r); cyl(M.white, .55, 5, 0, 3, 0, r).rotation.x = 0; cyl(M.teal, .58, 1, 0, 4.4, 0, r);
     g.traverse(o => { if (o.isMesh && o !== c) o.castShadow = true; }); return g; }
-  function finger() { const g = new T.Group(); const skin = ph(0xf6c6a8, { shininess: 30 }); const f = new T.Group(); f.rotation.x = -.5; g.add(f);
-    sph(skin, .9, 0, 1, 0, f, 1, 1, 1); cyl(skin, .9, 6, 0, 4, 0, f); sph(ph(0xfff0f0, { shininess: 100 }), .6, 0, 1.15, .55, f, 1, 1.1, .4); return g; }
-  return { BS, hook, bact, anim, mood, level, flag, chunk, truck, gummy, camp, cone, brush, hammer, drill, syringe, uvLamp, finger, M };
+  // dłoń w niebieskiej rękawiczce dentysty: czubek palca wskazującego w (0,0,0), palec lekko zgięty, reszta palców zwinięta, mankiet
+  function finger() { const g = new T.Group(), glove = ph(0x8fd0ff, { shininess: 80, specular: 0x6688aa }), cuff = ph(0xb8e4ff, { shininess: 60 });
+    const h = new T.Group(); h.rotation.set(.3, .2, -.22); g.add(h);
+    // rurka: walec z kulami na końcach (gładki „kapsułowy” kształt), od a do b
+    const tube = (p, ax, ay, az, bx2, by, bz, ra, rb) => { const A = new T.Vector3(ax, ay, az), B = new T.Vector3(bx2, by, bz), d = B.clone().sub(A), L = d.length();
+      const c = new T.Mesh(new T.CylinderGeometry(rb, ra, L, 16), glove); c.position.copy(A).addScaledVector(d, .5); c.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); p.add(c);
+      sph(glove, ra, ax, ay, az, p); sph(glove, rb, bx2, by, bz, p); return c; };
+    tube(h, 0, .4, 0, 0, 1.6, .05, .4, .46); tube(h, 0, 1.6, .05, .05, 2.9, -.05, .46, .52); tube(h, .05, 2.9, -.05, .15, 4.1, -.2, .52, .58);   // palec wskazujący, lekko zgięty
+    sph(glove, 1.5, 1.05, 4.75, -.3, h, 1.05, .95, .62);                                                  // śródręcze
+    tube(h, .75, 3.85, .45, 2.55, 3.6, .3, .5, .46);                                                       // zwinięte palce (wałek pięści)
+    tube(h, .8, 3.25, .15, 2.45, 3.1, 0, .44, .4);
+    tube(h, -.45, 4.9, .3, -.15, 3.6, .55, .5, .42);                                                       // kciuk przy palcu
+    const c = new T.Group(); c.position.set(1.05, 6.1, -.35); h.add(c);                                   // mankiet z rolowanym brzegiem
+    cyl(cuff, 1, .9, 0, .45, 0, c).scale.set(1.45, .9, .95); const rim = mesh(new T.TorusGeometry(1.45, .2, 8, 24), cuff, 0, .9, 0, c); rim.rotation.x = PI/2; rim.scale.set(1, .66, 1);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
+  return { BS, hook, bact, anim, mood, level, flag, chunk, truck, gummy, cone, brush, hammer, drill, syringe, uvLamp, finger, M };
 })();
