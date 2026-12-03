@@ -80,7 +80,7 @@ function footY(t, x, z) { const o = cellOf(t, x, TY, z); let m = -1;
 const toothUnder = (x, z) => teeth.find(t => Math.abs(x - t.cx) < TWW/2 + .2 && Math.abs(z) < TDW/2 + .2);
 function groundY(x, z) { const g = gumY(x, z), t = toothUnder(x, z), f = t && footY(t, x, z); return f != null && f > g ? f : g; }
 // ROZBIÓRKA CZUBKA: wszyscy na zębie zdejmują razem najwyższą warstwę (od najwyższego punktu do połowy korony), każdy inną kostkę, z dala od kolegów
-const TOP_MIN = TH/2;
+const TOP_MIN = 3;   // rozbiórka czubka aż nisko (nad korzeniem)
 function topLayer(t) { let m = -1; for (let a = 0; a < TW; a++) for (let c = 0; c < TD; c++) m = Math.max(m, columnTop(t, a, c)); return m; }
 function topTarget(b) {
   const t = b.top.t, L = topLayer(t); if (L < TOP_MIN) return null;
@@ -91,6 +91,12 @@ function topTarget(b) {
     for (const o of mates) { const d = Math.hypot(p.x - o.x, p.z - o.z); if (d < 1.8) sc += (1.8 - d)*4; }
     if (sc < bs) { bs = sc; best = { a, b: top, c }; } }
   return best;
+}
+// uderzenie w rytm animacji: kilof trafia, gdy faza zamachu mija CREW.HIT (młot pneumatyczny — co `per` s)
+function swingHit(b, dt, per) {
+  if (b.kind === 'jack') { if ((b.swingT += dt) < per) return false; b.swingT = 0; return true; }
+  const k = ((G.clock + b.t0)*CREW.SWING) % 1, k0 = b.swK; b.swK = k;
+  return k0 !== undefined && (k0 < CREW.HIT ? k >= CREW.HIT || k < k0 : k < k0 && k >= CREW.HIT);
 }
 // praca na czubku: podejdź do swojej kostki (po wierzchu, bez wchodzenia w ząb), kop; gdy nie ma czego — zejdź na przednią krawędź i zeskocz
 function topWork(b, dt, per, base) {
@@ -106,11 +112,11 @@ function topWork(b, dt, per, base) {
   if (d > reach + .03 && !(b.walkT > 2.5 && d < 1.6)) { const s = Math.min(d - reach, b.spd*.6*dt); b.x += dx/d*s; b.z += dz/d*s; b.walking = true; return; }   /* utknął (kolega, krawędź) — sięga dalej */
   b.walking = false;
   if (b.leave) { const bonked = b.leave === 'bonk' || b.leave === 'home'; releaseJob(b); b.bonked = bonked; setSt(b, 'dizzy'); b.dizzyT = .3; b.fall = true; b.vy = 4; b.vz = 2.4; b.ang = 0; return; }
-  if ((b.swingT += dt) < per) return; b.swingT = 0; hitCell(b, t, b.tg.a, b.tg.b, b.tg.c, base);
+  if (!swingHit(b, dt, per)) return; hitCell(b, t, b.tg.a, b.tg.b, b.tg.c, base);
 }
 // CEL KOPANIA — „wszerz przy sobie”: najbliższa WIDOCZNA kostka w zasięgu rąk. Ubytek rośnie jak miska; gdy najbliższa kostka jest już
 // za głęboko (dalej niż REACH), łobuz idzie w inne miejsce. Młot pneumatyczny — „w głąb”: woli kostki na wprost, sięga dalej.
-const REACH = 3.2;
+const REACH = 3.8;
 function digTarget(t, x, y, z, top, deep) {
   if (!t.idx) return null; let best = null, bs = 1e9; const hx = x, hy = top ? y - .2 : y + 1.1, hz = top ? z : z - .5;
   for (let n = 0; n < t.mesh.count; n++) { const k = t.idx[n], m = t.mat[k]; if (!m || m === MAT.SOFT || m === MAT.FILL && rnd() < .5) continue;
@@ -187,7 +193,7 @@ function jobTower(b, tw) {
 }
 // czubek zęba: kolumna wysoko (górna połowa korony), bliżej przodu (widać z kamery)
 function topColumn(t, nearX) {
-  if (bacts.filter(o => o.top && o.top.t === t).length >= 4) return null; const cols = []; for (let a = 1; a < TW - 1; a++) for (let c = 4; c < TD - 1; c++) { const top = columnTop(t, a, c); if (top < TH/2) continue;
+  if (bacts.filter(o => o.top && o.top.t === t).length >= 4) return null; const cols = []; for (let a = 1; a < TW - 1; a++) for (let c = 4; c < TD - 1; c++) { const top = columnTop(t, a, c); if (top < TOP_MIN + 2) continue;
     const p = cellPos(t, a, top, c); if (bacts.some(o => o.top && o.top.t === t && Math.hypot(o.x - p.x, o.z - p.z) < 1.8)) continue; cols.push({ a, c, top, s: top + rnd()*4 - Math.abs(p.x - nearX)*.3 }); }
   cols.sort((u, v) => v.s - u.s); return cols[0] || null;
 }
@@ -199,15 +205,25 @@ function jobTop(b, tw) {
   return true;
 }
 // alpinista: rzut hakiem na czubek zęba, wspinaczka po linie (bez rusztowania); stuknięcie liny ją przecina
+const towerNear = (t, x) => towers.some(tw => !tw.dead && tw.sp.t === t && Math.abs(tw.sp.x - x) < 2.6);
+const climbing = (t, x) => bacts.some(o => o.climb && o.climb.sp.t === t && Math.abs(o.climb.sp.x - x) < 2.6);
+// przednia ściana zęba na wysokości y w kolumnach a-1..a+1, na całej wysokości ciała: z najbardziej wysuniętej kostki (do niej przylega alpinista)
+function wallZ(t, a, y) { const b0 = Math.floor((y - TY)/CS); let best = -9;
+  for (let bb = Math.max(0, b0); bb <= Math.min(TH - 1, b0 + 5); bb++) for (let aa = a - 1; aa <= a + 1; aa++) for (let c = TD - 1; c >= 0; c--) if (cellAt(t, aa, bb, c) > 0) { best = Math.max(best, (c - (TD - 1)/2)*CS + CS/2); break; }
+  return best; }
+// alpinista: rzut hakiem na PRZEDNIĄ krawędź czubka nad sobą, wspinaczka po ścianie zęba (z dala od rusztowań); stuknięcie liny ją przecina
 function jobClimb(b) {
-  const cand = []; for (const t of teeth) for (const sp of t.spots) { if (sp.who || sp.tower) continue; const col = topColumn(t, sp.x); if (col) cand.push({ sp, a: col.a, c: col.c, top: col.top }); }
+  const cand = []; for (const t of teeth) { if (bacts.filter(o => o.top && o.top.t === t).length >= 4) continue;
+    for (const sp of t.spots) { if (sp.who || sp.tower || towerNear(t, sp.x) || climbing(t, sp.x)) continue;
+      const a = clamp(cellOf(t, sp.x, TY, 0).a, 1, TW - 2); let c = TD - 1; while (c >= 0 && columnTop(t, a, c) < TOP_MIN) c--; if (c < 0) continue;
+      cand.push({ sp, a, c, top: columnTop(t, a, c) }); } }
   if (!cand.length) return false;
-  const k = pick(cand); b.spot = k.sp; k.sp.who = b; b.climb = k;
-  walkTo(b, routeGround(b, k.sp.x, k.sp.z), () => { setSt(b, 'throw'); if (G.ropeTut === 1) { G.ropeTut = 2; tut('rope'); } b.ang = PI; DS.flick(); });
+  const k = pick(cand); b.spot = k.sp; k.sp.who = b; b.climb = k; const x = cellPos(k.sp.t, k.a, 0, 0).x;
+  walkTo(b, routeGround(b, x, k.sp.z), () => { setSt(b, 'throw'); if (G.ropeTut === 1) { G.ropeTut = 2; tut('rope'); } b.ang = PI; DS.flick(); });
   return true;
 }
 const ROPE_M = new T.MeshPhongMaterial({ color: 0xffa62a, shininess: 20 }), ROPE_G = new T.CylinderGeometry(.13, .13, 1, 6); ROPE_G.translate(0, .5, 0);
-function ropeTop(b) { const k = b.climb, p = cellPos(k.sp.t, k.a, k.top, k.c); return V3(p.x, p.y + CS*.6, p.z + .2); }
+function ropeTop(b) { const k = b.climb, p = cellPos(k.sp.t, k.a, k.top, k.c); return V3(p.x, p.y + CS*.55, p.z + CS*.5); }   // hak na przedniej krawędzi czubka
 function setRope(b, from, to) {
   if (!b.rope) { b.rope = new T.Group(); const r = new T.Mesh(ROPE_G, ROPE_M); r.castShadow = true; b.rope.add(r); b.rope.userData.line = r; const h = CREW.hook(); h.scale.setScalar(.8); b.rope.add(h); b.rope.userData.hook = h; scene.add(b.rope); }
   const r = b.rope.userData.line, d = to.clone().sub(from); r.position.copy(from); r.scale.set(1, d.length(), 1); r.quaternion.setFromUnitVectors(V3(0, 1, 0), d.normalize());
@@ -225,7 +241,7 @@ function nearRope(sx, sy, r) { for (const b of bacts) { if (!b.rope) continue; c
 function jobBuild(b) {
   let tw = towers.find(tw => !tw.dead && tw.levels < 4 && !tw.builder);
   if (!tw) { if (towers.filter(tw => !tw.dead).length >= LV().towers) return false;
-    const cand = []; for (const t of teeth) for (const sp of t.spots) if (!sp.who && !sp.tower && !t.spots.some(o => o.tower && Math.abs(o.x - sp.x) < 2) && digTarget(t, sp.x, levelY(0), sp.z, false, false)) cand.push(sp);
+    const cand = []; for (const t of teeth) for (const sp of t.spots) if (!sp.who && !sp.tower && !t.spots.some(o => o.tower && Math.abs(o.x - sp.x) < 2) && !climbing(t, sp.x) && digTarget(t, sp.x, levelY(0), sp.z, false, false)) cand.push(sp);
     if (!cand.length) return false; const sp = pick(cand); tw = makeTower(sp); }
   tw.builder = b; b.tower = tw;
   walkTo(b, routeGround(b, tw.sp.x, tw.sp.z), () => { setSt(b, 'build'); b.ang = PI; });
@@ -233,7 +249,9 @@ function jobBuild(b) {
 }
 function jobBarrow(b) {
   let best = null, bd = 1e9; for (const ch of chunks) { if (ch.st !== 'ground' || ch.claim) continue; const d = Math.hypot(ch.x - b.x, ch.z - b.z); if (d < bd) { bd = d; best = ch; } }
-  if (!best || b.carry.length >= 3) { if (b.carry.length) return goPile(b); setSt(b, 'idle'); b.idleT = 1; return; }
+  if (!best || b.carry.length >= 3) { if (b.carry.length) return goPile(b);
+    if (Math.abs(b.x) < EDGE_X - .5) return walkTo(b, routeGround(b, exitX(b), LANE_Z), () => { setSt(b, 'idle'); b.idleT = 1; });   /* nie ma co wozić — czeka za ekranem */
+    setSt(b, 'idle'); b.idleT = 1; return; }
   best.claim = b; b.target = best;
   walkTo(b, routeGround(b, best.x, Math.max(best.z, 4.3) + .9), () => { const ch = b.target; b.target = null;
     if (ch && ch.st === 'ground' && chunks.includes(ch)) { take(b, ch); DS.pick(); }
@@ -260,7 +278,7 @@ function flick(b, fromX, fromZ, power = 1) {
 function landSpot(b) {
   let best = null, bs = 1e9; const w = innerWidth, h = innerHeight, side = (Math.min(h*.155, 80) + 30);
   for (let i = 0; i < 40; i++) { const x = clamp(b.x + rr(-9, 9), LAKE.x0 + 1, LAKE.x1 - 1), z = rr(LAKE.z0 + .8, LAKE.z0 + 7), s = toScreen(x, LAKE.y, z);
-    const off = Math.max(0, side - s.X) + Math.max(0, s.X - (w - side)) + Math.max(0, h*.66 - s.Y)*2 + Math.max(0, s.Y - h*.88)*3;
+    const off = Math.max(0, side - s.X) + Math.max(0, s.X - (w - side)) + Math.max(0, h*.89 - s.Y)*2 + Math.max(0, s.Y - h*.97)*3;
     const sc = off*10 + Math.abs(x - b.x)*.6 + rnd()*2; if (sc < bs) { bs = sc; best = { x, z }; } }
   return best;
 }
@@ -406,16 +424,18 @@ function updateBact(b, dt) {
     case 'throw': { const to = ropeTop(b), from = V3(b.x, b.y + 2.4, b.z), k = Math.min(1, b.stT/.8); m.hook && (m.hook.visible = k >= 1);
       setRope(b, V3(b.x, b.y + .2, b.z), from.clone().lerp(to, k).setY(lerp(from.y, to.y, k) + Math.sin(k*PI)*3));
       if (k >= 1) { DS.tink(); setSt(b, 'climb'); b.y0 = b.y; } break; }
-    case 'climb': { const to = ropeTop(b); if (!b.climb || !b.climb.sp.t.mat[tIdx(b.climb.a, b.climb.top, b.climb.c)]) { cutRope(b); break; }
-      b.y += dt*1.3*(b.sugar ? 1.3 : 1); b.z = lerp(b.spot.z, to.z + .2, .15); setRope(b, V3(b.x, b.y0 + .2, b.z), to); b.ang = PI;
-      if (b.y >= to.y - .3) { const k = b.climb; dropRope(b); if (b.spot && b.spot.who === b) b.spot.who = null; b.spot = null; b.top = { t: k.sp.t, a: k.a, c: k.c }; b.climb = null;
-        const p = cellPos(k.sp.t, k.a, k.top, k.c); b.top = { t: k.sp.t }; b.x = p.x; b.z = p.z; b.y = p.y + CS/2; setSt(b, 'work'); } break; }
+    case 'climb': { const k = b.climb; if (!k || !k.sp.t.mat[tIdx(k.a, k.top, k.c)] || columnTop(k.sp.t, k.a, k.c) !== k.top) { cutRope(b); break; }
+      const to = ropeTop(b), t = k.sp.t; b.y += dt*1.9*(b.sugar ? 1.3 : 1); b.ang = PI; b.x += (to.x - b.x)*Math.min(1, dt*4);
+      const wz = wallZ(t, k.a, b.y); b.z += ((wz > -9 ? wz + .62 : k.sp.z) - b.z)*Math.min(1, dt*8);      // przylega do ściany (brzuchem do zęba)
+      setRope(b, V3(b.x, b.y0 + .1, b.z - .3), to);
+      if (b.y >= to.y - .2) { dropRope(b); if (b.spot && b.spot.who === b) b.spot.who = null; b.spot = null; b.climb = null;
+        b.top = { t }; b.x = clamp(to.x, t.cx - TWW/2 + .45, t.cx + TWW/2 - .45); b.z = Math.min(to.z - .45, TDW/2 - .45); b.y = footY(t, b.x, b.z) ?? to.y; setSt(b, 'work'); } break; }
     case 'build': if (!b.tower || b.tower.dead) pickJob(b); break;
     case 'work': {
-      const per = b.kind === 'jack' ? .1 : .3, base = b.kind === 'jack' ? .2 : .85;   // mała kostka: szkliwo ~3 uderzenia, zębina 2
+      const per = .1, base = b.kind === 'jack' ? .2 : 1.05;   // kilof: uderzenie w rytm animacji (2/s) — szkliwo zwykle 2 uderzenia, zębina 1
       if (b.tower && b.tower.dead && !b.top) { pickJob(b); break; }
       if (b.top) { topWork(b, dt, per, base); break; }
-      if ((b.swingT += dt) < per) break; b.swingT = 0;
+      if (!swingHit(b, dt, per)) break;
       const tg = workTarget(b); if (!tg) { pickJob(b); break; }
       hitCell(b, (b.tower ? b.tower.sp : b.spot).t, tg.a, tg.b, tg.c, base);
       break; }
@@ -441,7 +461,7 @@ function updateBact(b, dt) {
       if (b.dizzyT <= 0 && !b.fall) { b.stars.visible = false; if (b.onTooth) { b.top = { t: b.onTooth }; b.leave = b.bonked ? 'bonk' : false; b.bonked = false; b.onTooth = null; setSt(b, 'work'); } else if (b.bonked) { b.bonked = false; CREW.mood(b.m, 'scared'); goHome(b); } else pickJob(b); }
       break; }
   }
-  if (b.st !== 'fly' && b.st !== 'swim' && !b.top && b.y < TOP_Y - .3 && !(b.y > TY + 1 && b.y >= groundY(b.x, b.z) - .3)) { const p = pushOut(b.x, b.z, BACT_R); if (p.x !== b.x || p.z !== b.z) { b.x = p.x; b.z = p.z; if (b.y < TY + .5 && !b.fall) b.y = gumY(b.x, b.z); } }
+  if (b.st !== 'fly' && b.st !== 'swim' && b.st !== 'climb' && !b.top && b.y < TOP_Y - .3 && !(b.y > TY + 1 && b.y >= groundY(b.x, b.z) - .3)) { const p = pushOut(b.x, b.z, BACT_R); if (p.x !== b.x || p.z !== b.z) { b.x = p.x; b.z = p.z; if (b.y < TY + .5 && !b.fall) b.y = gumY(b.x, b.z); } }
   m.g.position.set(b.x, b.y, b.z); m.g.rotation.y = b.ang;
   const sq = b.squash || 0; const S = CREW.BS, SW = S*.78; m.g.scale.set(SW*(1 + sq*.5), S*(1 - sq*.65), SW*(1 + sq*.5));   // trochę chudsze — widać, co kopią
   CREW.anim(m, G.clock + b.t0, b.st === 'work' && b.walking ? 'walk' : b.st === 'work' || b.st === 'build' ? 'work' : b.st, dt);
@@ -756,13 +776,14 @@ function fitCamera() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w/h; camera.fov = CAM.fov; camera.clearViewOffset();
   const el = CAM.el*PI/180, az = CAM.az*PI/180, tgt = V3(0, TY + 1.2, 1.6), col = (Math.min(h*.155, 80) + 14)/w*2, padL = col, padR = G.run && LV().tools.some(k => DENTAL.includes(k)) ? col : .03;
   const place = d => { camera.position.set(tgt.x + Math.sin(az)*Math.cos(el)*d, tgt.y + Math.sin(el)*d, tgt.z + Math.cos(az)*Math.cos(el)*d); camera.lookAt(tgt); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
-  const span = () => { let l = 9, r = -9, t = -9; for (const p of ROW) { const v = p.clone().project(camera); l = Math.min(l, v.x); r = Math.max(r, v.x); t = Math.max(t, v.y); } return { l, r, t }; };
-  const fits = d => { place(d); const s = span(); return s.r - s.l <= 2 - padL - padR - .02 && s.t <= .8 && V3(0, LAKE.y, LAKE.z0).project(camera).y >= -.95; };
+  const span = () => { let l = 9, r = -9, t = -9; for (const p of ROW) { const v = p.clone().project(camera); l = Math.min(l, v.x); r = Math.max(r, v.x); t = Math.max(t, v.y); } return { l, r, t, lake: V3(0, LAKE.y, LAKE.z0).project(camera).y }; };
+  const TOPY = .78, LAKEY = -.72;   // czubki pod paskiem lampy, brzeg śliny nad dolną krawędzią (tam lądują pstryknięci)
+  const fits = d => { place(d); const s = span(); return s.r - s.l <= 2 - padL - padR - .02 && s.t - s.lake <= TOPY - LAKEY; };   // pionowo kadr się przesuwa — liczy się tylko rozpiętość
   let lo = 10, hi = 200; for (let i = 0; i < 30; i++) { const m = (lo + hi)/2; if (fits(m)) hi = m; else lo = m; }
   place(hi);
   // przesuń kadr w poziomie: zęby na środku wolnego miejsca między kolumnami narzędzi
   const s = span(), dx = (s.l + s.r)/2 - (padL - padR)/2;
-  camera.setViewOffset(w, h, dx*w/2, 0, w, h); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+  camera.setViewOffset(w, h, dx*w/2, (TOPY - s.t)*h/2, w, h); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
 addEventListener('resize', fitCamera); fitCamera();
 

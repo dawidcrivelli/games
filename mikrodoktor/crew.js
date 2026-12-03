@@ -54,19 +54,20 @@ const CREW = (() => {
     g.scale.setScalar(BS); shadowAll(g, true); return B;
   }
   function hook() { const g = new T.Group(); cyl(M.steel, .06, .7, 0, .35, 0, g); for (let i = 0; i < 3; i++) { const p = new T.Group(); p.rotation.y = i*TAU/3; g.add(p); const a = cyl(M.steel, .05, .45, .18, .1, 0, p); a.rotation.z = -.9; } g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
+  const SWING = 2;   // zamachy na sekundę; uderzenie (koniec zamachu) w fazie HIT — gra zdejmuje kostkę w tym samym momencie
   function anim(B, t, st, dt) {
     const w = st === 'walk' || st === 'carry' || st === 'swim', s = Math.sin(t*12);
     B.body.position.y = w ? Math.abs(s)*.1 : 0; B.body.rotation.z = w ? s*.06 : 0;
     B.legL.rotation.x = w ? s*.6 : 0; B.legR.rotation.x = w ? -s*.6 : 0;
-    if (B.kind === 'digger' || B.kind === 'builder') {
-      if (st === 'work') { const k = (t*1.7) % 1, sw = k < .7 ? -2.4 + k/.7*1.4 : -1 - (k - .7)/.3*1.6 + .2; B.armR.rotation.x = k < .7 ? -2.6*k/.7 : -2.6 + (k - .7)/.3*2.9; B.body.rotation.x = k < .7 ? -.08 : .18; }
+    if (B.kind === 'digger' || B.kind === 'builder' || B.kind === 'climber' && st === 'work') {
+      if (st === 'work') { const k = (t*SWING) % 1, sw = k < .7 ? -2.4 + k/.7*1.4 : -1 - (k - .7)/.3*1.6 + .2; B.armR.rotation.x = k < .7 ? -2.6*k/.7 : -2.6 + (k - .7)/.3*2.9; B.body.rotation.x = k < .7 ? -.08 : .18; }
       else { B.armR.rotation.x = w ? -s*.4 : -.2; B.body.rotation.x = 0; }
       B.armL.rotation.x = st === 'carry' ? -2.9 : w ? s*.4 : 0;
     }
     if (B.kind === 'jack') { if (st === 'work') { B.body.position.y = Math.abs(Math.sin(t*55))*.06; B.tool.position.y = .55 + Math.sin(t*55)*.04; } }
     if (st === 'climb') { const c = Math.sin(t*9); B.armL.rotation.x = -2.6 + c*.4; B.armR.rotation.x = -2.6 - c*.4; B.legL.rotation.x = -.6 + c*.5; B.legR.rotation.x = -.6 - c*.5; B.body.rotation.x = .15; }
     else if (st === 'throw') { B.armR.rotation.x = -2.8 + Math.sin(t*14)*.6; }
-    else if (B.kind === 'climber') { B.armR.rotation.x = w ? -Math.sin(t*12)*.4 : -.2; B.armL.rotation.x = w ? Math.sin(t*12)*.4 : 0; }
+    else if (B.kind === 'climber' && st !== 'work') { B.armR.rotation.x = w ? -Math.sin(t*12)*.4 : -.2; B.armL.rotation.x = w ? Math.sin(t*12)*.4 : 0; }
     if (B.wheel) B.wheel.rotation.x += w ? dt*8 : 0;
     B.eyes.children[1].position.x = .2 + Math.sin(t*.7)*.03; B.eyes.children[3].position.x = -.2 + Math.sin(t*.7)*.03;
   }
@@ -76,9 +77,9 @@ const CREW = (() => {
   function level(k) {
     const g = new T.Group(), s = .78, y0 = k*2;
     for (const [x, z] of [[-s, -s], [s, -s], [-s, s], [s, s]]) cyl(k % 2 ? M.poleY : M.pole, .07, 2, x, y0 + 1, z, g);
-    const pl = bx(M.wood, 1.9, .14, 1.9, 0, y0 + 2, 0, g); pl.receiveShadow = true;
-    for (let i = -1; i <= 1; i++) bx(M.woodD, .04, .15, 1.9, i*.62, y0 + 2.01, 0, g);
-    const br = cyl(M.steel, .04, 2.6, 0, y0 + 1, s, g); br.rotation.z = .9; const br2 = cyl(M.steel, .04, 2.6, -s, y0 + 1, 0, g); br2.rotation.x = .9;
+    for (let i = 0; i < 4; i++) { const pl = bx(M.wood, 1.9, .12, .3, 0, y0 + 2, -.72 + i*.48, g); pl.receiveShadow = true; }   // pomost z desek ze szparami — widać, co pod spodem
+    for (const x of [-.9, .9]) bx(M.woodD, .1, .16, 1.9, x, y0 + 2, 0, g);
+    const br2 = cyl(M.steel, .04, 2.6, -s, y0 + 1, 0, g); br2.rotation.x = .9;
     bx(M.steel, 1.6, .05, .05, 0, y0 + 2.7, -s, g); for (const x of [-s, s]) cyl(M.steel, .04, .7, x, y0 + 2.35, -s, g);
     for (let r = 0; r < 4; r++) bx(M.wood, .5, .05, .05, s + .12, y0 + .3 + r*.5, -.3, g);       // szczeble drabinki
     for (const z of [-.55, -.05]) cyl(M.wood, .04, 2, s + .12, y0 + 1, z - .0, g);
@@ -162,5 +163,5 @@ const CREW = (() => {
     const c = new T.Group(); c.position.set(1.05, 6.1, -.35); h.add(c);                                   // mankiet z rolowanym brzegiem
     cyl(cuff, 1, .9, 0, .45, 0, c).scale.set(1.45, .9, .95); const rim = mesh(new T.TorusGeometry(1.45, .2, 8, 24), cuff, 0, .9, 0, c); rim.rotation.x = PI/2; rim.scale.set(1, .66, 1);
     g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
-  return { BS, hook, bact, anim, mood, level, flag, chunk, truck, gummy, cone, brush, hammer, drill, syringe, uvLamp, finger, M };
+  return { BS, SWING, HIT: .93, hook, bact, anim, mood, level, flag, chunk, truck, gummy, cone, brush, hammer, drill, syringe, uvLamp, finger, M };
 })();

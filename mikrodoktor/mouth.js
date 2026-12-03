@@ -3,7 +3,7 @@
 // lampa dentysty jak słońce (tarcza na górze kadru + światło kierunkowe, które wędruje przez poziom).
 // Teren: gumY(x, z) — wysokość dziąsła (bakterie chodzą po nim): pagórek pod każdym zębem; LANE_Z — „droga” przed zębami.
 // wymaga: T, tex/mesh (lib/3d/shapes.js), rnd/rr, clamp; TY, TOOTH_P (teeth.js)
-const LANE_Z = 5.2, LAKE = { x0: -20, x1: 20, z0: 8.6, z1: 20, y: -1.05 };
+const LANE_Z = 5.2, LAKE = { x0: -20, x1: 20, z0: 7.6, z1: 20, y: -1.05 };
 const sstep = (a, b, v) => { const t = clamp((v - a)/(b - a), 0, 1); return t*t*(3 - 2*t); };
 function gumY(x, z) {
   // fale dziąsła: każdy ząb stoi na własnym pagórku, między zębami łagodne doliny; korona zaczyna się trochę nad grzbietem (widać korzeń)
@@ -11,7 +11,7 @@ function gumY(x, z) {
   for (const cx of TOOTH_X) { const e = Math.hypot((x - cx)/4.25, z/3.75), d = Math.max(0, e - .84); h = Math.max(h, A*Math.exp(-d*d/.13)); }
   h *= 1 - sstep(22, 27, Math.abs(x));
   h += .25*Math.sin(x*.65)*Math.exp(-(((z - 6)/1.6)**2));             // drobne fale przy brzegu śliny
-  h -= 2.1*sstep(6.6, 9.4, z);                                         // spadek do jeziorka śliny (z przodu)
+  h -= 2.1*sstep(5.8, 8.4, z);                                         // spadek do jeziorka śliny (z przodu)
   h += 3.2*sstep(-5, -8.5, z) - 9*sstep(-9.5, -14.5, z);                // warga z tyłu (za nią widać gabinet i lampę)
   h += 7*sstep(26, 35, Math.abs(x));                                   // policzki po bokach
   return h;
