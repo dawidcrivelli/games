@@ -13,6 +13,7 @@
   { "id": "zle-owoce", "title": "Złe Owoce", "emoji": "🍓", "opis": "Zbuduj groźnego owoca z części i pokonaj potwory (2D)." },
   { "id": "egzorcysta", "title": "Egzorcysta vs Chołota", "emoji": "🧟", "opis": "Obrona zagrody przed chołotą w 3D: rozstaw sprzęt, odeprzyj trupy, milicję, Lenina i Pałac Kultury — albo zagraj chołotą." },
   { "id": "kuweta", "title": "Kuweta Augiasza", "emoji": "🐱", "opis": "Sprzątaj kuwetę w czasie kociarmageddonu: łopatka, kubek żwirku, laser i saszetka. Koty sikają, kopią, tarzają się i stoją w kolejce!" },
+  { "id": "mikrodoktor", "title": "Mikro-Doktor: Dentysta", "emoji": "🦷", "opis": "Bakterie-budowlańcy rozkopują zęby z kostek cukru! Pstrykaj, szoruj, rozwalaj rusztowania, wierć, plombuj i świeć lampą." },
   { "id": "lowca-pokemonow", "title": "Łowca Pokémonów", "emoji": "⚡", "opis": "2D.", "url": "https://dawidcrivelli.github.io/lowca-pokemonow/" },
   { "id": "lowca-dinozaurow", "title": "Łowca Dinozaurów", "emoji": "🦖", "opis": "2D.", "url": "https://dawidcrivelli.github.io/lowca-dinozaurow/" },
   { "id": "kosmopatologia", "title": "Kosmopatologia", "emoji": "🚀", "opis": "Prowadź psujący się statek z załogą przez awarie i obcych (2D)." },
