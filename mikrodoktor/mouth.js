@@ -40,7 +40,7 @@ function buildMouth(scene, lite) {
   const gum = new T.Mesh(geo, velvet(new T.MeshPhongMaterial({ vertexColors: true, map: bump, shininess: 18, specular: 0x2a1a1e }), 0xffc4d0)); gum.receiveShadow = true; scene.add(gum); W.gum = gum;
   // jeziorko śliny na języku: półprzezroczyste, błyszczące, z falami (wierzchołki ruszane w updateMouth)
   const lg = new T.PlaneGeometry(LAKE.x1 - LAKE.x0 + 30, LAKE.z1 - LAKE.z0 + 10, 40, 16); lg.rotateX(-PI/2); lg.translate((LAKE.x0 + LAKE.x1)/2, LAKE.y, (LAKE.z0 + LAKE.z1)/2 + 3);
-  const lake = new T.Mesh(lg, new T.MeshPhongMaterial({ color: 0x6fcfe6, transparent: true, opacity: .62, shininess: 140, specular: 0xffffff, depthWrite: false })); lake.renderOrder = 1; scene.add(lake); W.lake = lake;
+  const lake = new T.Mesh(lg, new T.MeshPhongMaterial({ color: 0x58c6ee, emissive: 0x0c3a52, transparent: true, opacity: .74, shininess: 140, specular: 0xffffff, depthWrite: false })); lake.renderOrder = 1; scene.add(lake); W.lake = lake;
   W.lakeBase = Float32Array.from(lg.attributes.position.array);
   // bąbelki śliny
   const bubM = new T.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: .55, shininess: 150, specular: 0xffffff }), bubG = new T.SphereGeometry(1, 12, 8);

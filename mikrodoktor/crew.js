@@ -115,9 +115,11 @@ const CREW = (() => {
     for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) cyl((i + j) % 2 ? M.bristle : M.bristleB, .17, 1, -1.35 + i*.54, .55, -.42 + j*.42, r);
     const h = rbox(.6, .45, 9, M.teal, 0, 1.45, 5.3, r, .2); h.rotation.x = .28; rbox(.66, .5, 2.2, M.tealD, 0, 2.2, 8, r, .2).rotation.x = .28;
     g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
+  // młotek: oś obrotu (pv) nad miejscem uderzenia; arm.rotation.x = .2 → obuch uderza w (0,0,0)
   function hammer() { const g = new T.Group(), pv = new T.Group(); pv.position.set(0, 7.5, 5); g.add(pv);
-    const arm = new T.Group(); pv.add(arm); const h = cyl(M.wood, .26, 7.6, 0, -3.6, -2.4, arm); h.rotation.x = -.6;
-    const head = rbox(1.5, 1.5, 3.2, M.steel, 0, -6.9, -4.4, arm, .2); head.rotation.x = -.6; rbox(1.6, 1.6, .6, M.red, 0, -6.9, -4.4, arm, .1).rotation.x = -.6;
+    const arm = new T.Group(); pv.add(arm); const rig = new T.Group(); rig.rotation.x = Math.atan2(5, 7.5) - .2; arm.add(rig); const L = Math.hypot(7.5, 5) - .75;   // spód obucha dotyka punktu uderzenia
+    cyl(M.wood, .28, L - .2, 0, -(L - .2)/2, 0, rig); cyl(M.dark, .34, 1.6, 0, -1.4, 0, rig);                      // trzonek z gumowym uchwytem
+    rbox(1.5, 1.5, 3.2, M.steel, 0, -L, 0, rig, .2); rbox(1.62, 1.62, .55, M.red, 0, -L, 0, rig, .1);              // obuch na końcu trzonka
     g.userData.arm = arm; g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
   function drill() { const g = new T.Group(), r = new T.Group(); g.add(r);
     const bit = cyl(M.steel, .16, 2.6, 0, 1.3, 0, r); const sp = new T.Group(); r.add(sp); for (let i = 0; i < 6; i++) { const s = bx(M.steel, .5, .08, .14, 0, .3 + i*.38, 0, sp); s.rotation.y = i*1.05; }

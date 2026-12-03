@@ -80,7 +80,7 @@ function spotsOf(t) {
   }
   return out;
 }
-teeth.forEach(t => t.spots = spotsOf(t));
+teeth.forEach(t => t.spots = spotsOf(t).filter(sp => sp.front && sp.z > 3.3));   // tylko przednia ściana: z boków i z tyłu kamera by tego nie pokazała
 function lineTarget(sp, rows) {
   const { t, a, c, dir } = sp; let best = null;
   for (const b of rows) { if (b >= TH) continue; for (let i = 1; i <= 2; i++) { const aa = a + dir[0]*i, cc = c + dir[1]*i, m = cellAt(t, aa, b, cc); if (m) { if (!best || i < best.i) best = { i, a: aa, b, c: cc }; break; } } }
@@ -206,10 +206,18 @@ function dropLoad(b) { for (const ch of b.carry) { const p = new T.Vector3(); ch
 function flick(b, fromX, fromZ, power = 1) {
   if (['fly', 'swim', 'gone'].includes(b.st)) return false;
   releaseJob(b); dropLoad(b); dropRope(b); b.climb = null;
-  const tx = clamp(b.x*.6 + rr(-4, 4), LAKE.x0 + 2, LAKE.x1 - 2), tz = rr(LAKE.z0 + .9, Math.max(LAKE.z0 + 1.2, VIS.lakeZ));   // ląduje w widocznej części śliny
-  b.fly = { x0: b.x, y0: b.y, z0: b.z, x1: tx, z1: tz, t: 0, dur: .9 + .15*power, h: 5 + b.y*.4 };
+  const L = landSpot(b);
+  b.fly = { x0: b.x, y0: b.y, z0: b.z, x1: L.x, z1: L.z, t: 0, dur: .75 + .1*power, h: 4 + b.y*.3 };
   setSt(b, 'fly'); CREW.mood(b.m, 'scared'); DS.flick(); G.flicks++;
   return true;
+}
+// miejsce lądowania w ślinie: punkt jeziorka, który na ekranie jest w dolnym pasie (nie pod ekranem, nie pod narzędziami), blisko łobuza
+function landSpot(b) {
+  let best = null, bs = 1e9; const w = innerWidth, h = innerHeight, side = (Math.min(h*.155, 80) + 30);
+  for (let i = 0; i < 40; i++) { const x = clamp(b.x + rr(-9, 9), LAKE.x0 + 1, LAKE.x1 - 1), z = rr(LAKE.z0 + .8, LAKE.z0 + 7), s = toScreen(x, LAKE.y, z);
+    const off = Math.max(0, side - s.X) + Math.max(0, s.X - (w - side)) + Math.max(0, h*.66 - s.Y)*2 + Math.max(0, s.Y - h*.88)*3;
+    const sc = off*10 + Math.abs(x - b.x)*.6 + rnd()*2; if (sc < bs) { bs = sc; best = { x, z }; } }
+  return best;
 }
 function bonk(b) {
   if (['fly', 'swim', 'gone', 'dizzy'].includes(b.st)) return false;
@@ -671,9 +679,9 @@ function placeHint() {
 }
 
 /* =====================================================================
-   KAMERA: zęby na środku między kolumnami narzędzi; VIS.lakeZ — najdalszy widoczny pas śliny (tam lądują wypstrykane łobuzy)
+   KAMERA: zęby na środku między kolumnami narzędzi
    ===================================================================== */
-const CAM = { el: +Q.get('el') || 40, az: +Q.get('az') || 16, fov: +Q.get('fov') || 30 }, VIS = { lakeZ: LAKE.z0 + 3 };
+const CAM = { el: +Q.get('el') || 40, az: +Q.get('az') || 16, fov: +Q.get('fov') || 30 };
 const ROW = [-1, 1].flatMap(sx => [-3.5, 3.5].flatMap(z => [TY - .5, TY + TH].map(y => V3(sx*(1.5*TOOTH_P + 4.2), y, z))));   // narożniki rzędu zębów
 // kamera z prawej-przodu (az): rząd zębów biegnie lekko w prawo w dół jak łuk dolnych zębów, z góry (el) widać czubki
 function fitCamera() {
@@ -687,7 +695,6 @@ function fitCamera() {
   // przesuń kadr w poziomie: zęby na środku wolnego miejsca między kolumnami narzędzi
   const s = span(), dx = (s.l + s.r)/2 - (padL - padR)/2;
   camera.setViewOffset(w, h, dx*w/2, 0, w, h); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-  let z = LAKE.z0 + 1.2; while (z < LAKE.z1 && V3(0, LAKE.y, z + .3).project(camera).y > -.78) z += .3; VIS.lakeZ = z;
 }
 addEventListener('resize', fitCamera); fitCamera();
 
