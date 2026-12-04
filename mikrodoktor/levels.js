@@ -51,7 +51,7 @@ const LEVELS = [
       { t: 2, wait: 'filled' },
       { t: 2.5, say: 'Utwardź plombę lampą! Świeć, aż zabłyśnie.', tut: 'lamp' },
       { t: 3, wait: 'cured' },
-      { t: 3.5, say: 'Piękna plomba! A teraz uwaga, nadjeżdżają łobuzy!' },
+      { t: 3.5, say: 'Piękna plomba! Tak samo załatasz każdą dziurę, którą wykopią łobuzy: żywica, potem lampa. Ząbek wyzdrowieje! Uwaga, nadjeżdżają!' },
       { t: 7, spawn: 'digger', n: 5, gap: 1.2 }, { t: 9, spawn: 'barrow', n: 1 },
       { t: 16, spawn: 'builder', n: 1 },
       { t: 26, spawn: 'jack', n: 1, say: 'Młot pneumatyczny! Ten kuje szybko. Pstryknij go!' },
@@ -67,3 +67,6 @@ const LEVELS = [
       { t: 116, spawn: 'digger', n: 8, gap: .8 },
     ] },
 ];
+// TEMPO: krótsze poziomy i gęściej łobuzów (czasy w skryptach wyżej są „przed skróceniem”)
+const PACE = .72;
+for (const L of LEVELS) { L.len = Math.round(L.len*PACE); for (const e of L.script) { e.t *= PACE; if (e.gap) e.gap *= PACE; } }
