@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Mikro-Doktor: Dentysta</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦷</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Lilita+One&display=swap" rel="stylesheet">
+<style>
+/* Klimat: gabinet + plac budowy w miniaturze — miętowe kafle, biały lakier, żółto-czarne taśmy ostrzegawcze */
+:root{--ink:#16384a;--edge:#0d5f6a;--font:"Baloo 2","Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;--head:"Lilita One","Baloo 2",Impact,sans-serif;
+  --mint:#5fd6c4;--mint-d:#1f8f86;--tile:#e9fbf7;--hz:repeating-linear-gradient(-45deg,#ffcf2a 0 9px,#1d2a30 9px 18px);
+  --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#fdeee6;font-family:var(--font);color:var(--ink);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible{outline:4px solid #ffcf2a;outline-offset:2px}
+.panel{background:linear-gradient(#ffffff,var(--tile));border-radius:18px;border:3px solid #fff;box-shadow:0 4px 0 var(--mint-d),0 8px 14px rgba(10,50,60,.28);pointer-events:auto}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none}
+#teethBar{position:absolute;left:calc(8px + var(--sl));top:calc(6px + var(--st));display:flex;gap:6px;padding:4px 8px;height:clamp(46px,12vh,62px);align-items:center}
+.tf{position:relative;width:clamp(34px,9vh,48px);height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.tf img{width:100%;height:auto;flex:1 1 auto;min-height:0;object-fit:contain}
+.tf i{display:block;width:100%;height:6px;border-radius:4px;background:#244;overflow:hidden;margin-top:1px}
+.tf i b{display:block;height:100%;width:100%;background:#5fe06a;transition:width .3s,background .3s}
+.tf.hurt{animation:shake .4s}
+#lampBar{position:absolute;left:50%;top:calc(10px + var(--st));transform:translateX(-50%);width:min(36vw,340px);height:14px;border-radius:8px;background:rgba(20,50,60,.35);border:2px solid #fff;pointer-events:none}
+#lampFill{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,#fff6c0,#ffe07a 60%,#ffb347)}
+#lampIco{position:absolute;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;filter:drop-shadow(0 0 6px #fff6a0)}
+#right{position:absolute;right:calc(8px + var(--sr));top:calc(6px + var(--st));display:flex;gap:8px;pointer-events:none}
+#stolen{display:flex;align-items:center;gap:4px;padding:2px 10px 2px 6px;height:clamp(46px,12vh,62px)}
+#stolen img{height:86%;width:auto}
+#stolen b{font:400 clamp(24px,6.5vh,34px)/1 var(--head);color:#fff;-webkit-text-stroke:2.5px var(--ink);paint-order:stroke fill;min-width:1.1em;text-align:center}
+#stolen.bump{animation:bump .35s}
+#bPause{width:clamp(46px,12vh,62px);height:clamp(46px,12vh,62px);display:grid;place-items:center}
+#bPause svg{width:58%;height:58%}
+@keyframes bump{50%{transform:scale(1.2)}}
+@keyframes shake{20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}
+/* pasek narzędzi z lewej: biała tacka dentysty z taśmą ostrzegawczą */
+#toolsL,#toolsR{position:absolute;top:calc(clamp(46px,12vh,62px) + 14px + var(--st));bottom:calc(10px + var(--sb));display:flex;flex-direction:column;flex-wrap:wrap;align-content:flex-start;gap:clamp(5px,1.6vh,10px);justify-content:center;pointer-events:none}
+#toolsL{left:calc(6px + var(--sl))}#toolsR{right:calc(6px + var(--sr))}
+.tool.dent{background:linear-gradient(#ffffff,#e6f0ff)}.tool.dent::before{background:repeating-linear-gradient(-45deg,#5fd6c4 0 9px,#fff 9px 18px)}
+.tool{position:relative;pointer-events:auto;width:clamp(56px,15.5vh,80px);height:clamp(56px,15.5vh,80px);border-radius:20px;background:linear-gradient(#ffffff,#dff6f1);border:3px solid #fff;
+  box-shadow:0 4px 0 var(--mint-d),0 7px 12px rgba(10,50,60,.3);display:flex;align-items:center;justify-content:center;overflow:hidden;transition:transform .1s}
+.tool::before{content:"";position:absolute;left:0;right:0;bottom:0;height:7px;background:var(--hz);opacity:.85}
+.tool img{width:88%;height:auto;pointer-events:none}
+.tool.sel{transform:scale(1.1);border-color:#ffcf2a;box-shadow:0 0 0 4px #ffcf2a,0 5px 0 #b38a10,0 9px 14px rgba(10,50,60,.35);background:linear-gradient(#fffbe0,#ffe58a)}
+.tool.new{animation:newc 1.2s 3}
+.tool.pulse{animation:pulse 1s infinite}
+@keyframes newc{0%,100%{transform:scale(1)}30%{transform:scale(1.25) rotate(-6deg);box-shadow:0 0 0 6px #7dff6a,0 6px 0 #b38a10}60%{transform:scale(1.1) rotate(5deg)}}
+@keyframes pulse{50%{transform:scale(1.14);box-shadow:0 0 0 7px #ff7a50,0 5px 0 #b38a10}}
+#sub{position:fixed;left:50%;bottom:calc(10px + var(--sb));transform:translateX(-50%);max-width:min(640px,64vw);background:rgba(14,52,64,.82);color:#fff;font:600 clamp(13px,3.6vh,17px)/1.25 var(--font);padding:4px 14px;border-radius:12px;text-align:center;pointer-events:none;z-index:3;border:2px solid rgba(255,255,255,.5)}
+#fx{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2}
+#finger{position:fixed;width:70px;height:70px;margin:-6px 0 0 -18px;pointer-events:none;animation:tapf .9s infinite;filter:drop-shadow(0 4px 4px rgba(0,0,0,.35));z-index:4}
+#finger.drag{animation:dragf 1.4s infinite}
+@keyframes tapf{0%,100%{transform:translate(0,14px) scale(1)}50%{transform:translate(0,0) scale(.9)}}
+@keyframes dragf{0%,100%{transform:translate(-26px,6px)}50%{transform:translate(26px,6px)}}
+.banner{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);font:400 clamp(40px,12vh,78px)/1 var(--head);color:#ffcf2a;-webkit-text-stroke:4px var(--ink);paint-order:stroke fill;letter-spacing:2px;white-space:nowrap;text-shadow:0 6px 0 var(--ink);animation:ban 2.6s forwards;pointer-events:none}
+.banner.mint{color:#8ff0dc}.banner.red{color:#ff7a6a}
+@keyframes ban{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}15%{transform:translate(-50%,-50%) scale(1.15);opacity:1}25%,80%{transform:translate(-50%,-50%) scale(1)}100%{transform:translate(-50%,-80%) scale(1);opacity:0}}
+/* ---------- ekrany ---------- */
+.scr{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(255,255,255,.15),rgba(10,45,55,.62));z-index:5}
+.scr .in{display:flex;flex-direction:column;align-items:center;gap:clamp(6px,2vh,14px);padding:10px}
+.title{font:400 clamp(36px,12vh,80px)/.95 var(--head);letter-spacing:2px;color:#fff;-webkit-text-stroke:5px var(--ink);paint-order:stroke fill;text-shadow:0 7px 0 var(--ink);text-align:center}
+.title small{display:block;font-size:.5em;color:#8ff0dc;letter-spacing:4px}
+#bMode{display:flex;border-radius:30px;overflow:hidden;border:3px solid #fff;box-shadow:0 4px 0 var(--mint-d),0 7px 12px rgba(0,0,0,.2);padding:0;margin-top:clamp(4px,1.5vh,10px)}
+#bMode span{padding:4px 16px;font:800 clamp(13px,3.6vh,19px)/1.2 var(--font);background:#e9f4f1;color:#6a8a86}
+#bMode span.on{background:linear-gradient(#8ef0d6,#2bb8a6);color:#fff;text-shadow:0 2px 0 #13786f}
+.tape{height:12px;width:min(70vw,520px);background:var(--hz);border-radius:3px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.crew{display:flex;gap:0;align-items:flex-end;justify-content:center}
+.crew img{height:clamp(44px,14vh,96px);width:auto;filter:drop-shadow(0 5px 5px rgba(0,0,0,.35));animation:hop .55s ease-in-out infinite alternate}
+.crew img:nth-child(2n){animation-delay:.27s}
+@keyframes hop{to{transform:translateY(-8px) rotate(4deg)}}
+.big{width:clamp(84px,22vh,128px);height:clamp(84px,22vh,128px);border-radius:50%;background:radial-gradient(circle at 40% 35%,#7ff0dc,#2bb8a6 60%,#13786f);box-shadow:0 7px 0 #0d5048,0 12px 20px rgba(0,0,0,.35);display:grid;place-items:center;border:4px solid #fff}
+.big:active{transform:translateY(5px);box-shadow:0 2px 0 #0d5048}
+.big svg{width:52%;height:52%}
+.row{display:flex;gap:16px;justify-content:center;align-items:center}
+.rb{width:clamp(56px,15vh,80px);height:clamp(56px,15vh,80px);border-radius:22px;background:linear-gradient(#fff,#dff6f1);box-shadow:0 5px 0 var(--mint-d),0 9px 14px rgba(10,50,60,.3);display:grid;place-items:center;border:3px solid #fff}
+.rb:active{transform:translateY(4px);box-shadow:0 1px 0 var(--mint-d)}
+.rb svg{width:56%;height:56%}
+.corner{position:absolute;top:calc(8px + var(--st));left:calc(8px + var(--sl));width:52px;height:52px;border-radius:16px}.corner.r{left:auto;right:calc(8px + var(--sr))}
+.levels{display:flex;gap:clamp(5px,1.1vw,14px);justify-content:center;flex-wrap:wrap;max-width:96vw}
+.lvl{position:relative;width:clamp(80px,12vw,136px);height:clamp(88px,28vh,146px);border-radius:22px;background:linear-gradient(#fff,#dff6f1);border:3px solid #fff;overflow:hidden;
+  box-shadow:0 5px 0 var(--mint-d),0 9px 14px rgba(10,50,60,.3);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:4px}
+.lvl::before{content:"";position:absolute;left:0;right:0;top:0;height:8px;background:var(--hz)}
+.lvl:active{transform:translateY(4px);box-shadow:0 1px 0 var(--mint-d)}
+.lvl img{position:absolute;top:10px;left:12%;width:76%;height:auto;max-height:56%;object-fit:contain}
+.lvl b{position:absolute;left:7px;top:10px;font:400 clamp(22px,6vh,34px)/1 var(--head);color:#fff;-webkit-text-stroke:2.5px var(--ink);paint-order:stroke fill}
+.lvl em{font:800 clamp(11px,2.9vh,15px)/1.05 var(--font);font-style:normal;text-align:center;color:var(--ink);padding:0 3px}
+.lvl .st{display:flex;gap:1px}.lvl .st svg{width:clamp(15px,4.5vh,24px);height:auto}
+.lvl.locked img{filter:grayscale(1) brightness(.75);opacity:.55}
+.lvl .lk{position:absolute;inset:0;display:grid;place-items:center}.lvl .lk svg{width:38%;height:auto}
+#endStars{display:flex;gap:10px}
+#endStars svg{width:clamp(56px,15vh,96px);height:auto}
+#endStars svg.on{animation:pop .5s backwards}
+#endStars svg:nth-child(2).on{animation-delay:.35s}#endStars svg:nth-child(3).on{animation-delay:.7s}
+@keyframes pop{0%{transform:scale(0) rotate(-90deg)}70%{transform:scale(1.3)}100%{transform:scale(1)}}
+#endTeeth{display:flex;gap:10px}
+#endTeeth img{height:clamp(50px,15vh,96px);animation:hop .5s ease-in-out infinite alternate}
+#endTeeth img:nth-child(2){animation-delay:.2s}#endTeeth img:nth-child(3){animation-delay:.4s}
+#endInfo{font:600 clamp(13px,3.6vh,17px)/1.2 var(--font);color:#fff;text-shadow:0 2px 3px #000;text-align:center}
+#err{position:fixed;inset:0;display:none;place-items:center;background:#fdeee6;font-size:20px;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" hidden>
+  <div id="teethBar" class="panel" aria-label="Zdrowie zębów"></div>
+  <div id="lampBar" aria-label="Lampa — czas zmiany"><i id="lampFill"></i><img id="lampIco" alt=""></div>
+  <div id="right"><div id="stolen" class="panel" aria-label="Wyniesione kostki"><img id="stolenIco" alt=""><b id="stolenN">0</b></div><button id="bPause" class="panel" aria-label="Pauza"></button></div>
+  <div id="toolsL" class="tools"></div>
+  <div id="toolsR" class="tools"></div>
+</div>
+<div id="sub" hidden></div>
+<div id="fx"></div>
+<div id="finger" hidden></div>
+<div id="menu" class="scr">
+  <button class="rb corner" id="bGames" aria-label="Wszystkie gry"></button>
+  <button class="rb corner r" id="bSnd" aria-label="Dźwięk"></button>
+  <div class="in">
+    <div class="title">Mikro-Doktor<small>DENTYSTA</small></div>
+    <div class="crew" id="crew"></div>
+    <div class="tape"></div>
+    <div class="levels" id="levels"></div>
+    <button id="bMode" aria-label="Tempo gry: dziecko albo dorosły"></button>
+  </div>
+</div>
+<div id="pause" class="scr" hidden>
+  <div class="in">
+    <div class="row"><button class="big" id="bResume" aria-label="Graj dalej"></button></div>
+    <div class="row">
+      <button class="rb" id="bRestart" aria-label="Od nowa"></button>
+      <button class="rb" id="bSnd2" aria-label="Dźwięk"></button>
+      <button class="rb" id="bHome" aria-label="Wybór poziomu"></button>
+    </div>
+  </div>
+</div>
+<div id="end" class="scr" hidden>
+  <div class="in">
+    <div class="title" id="endTitle" style="font-size:clamp(30px,9vh,58px)">Koniec zmiany!</div>
+    <div id="endTeeth"></div>
+    <div id="endStars"></div>
+    <div id="endInfo"></div>
+    <div class="row">
+      <button class="rb" id="bAgain" aria-label="Jeszcze raz"></button>
+      <button class="big" id="bNext" aria-label="Następny poziom"></button>
+      <button class="rb" id="bHome2" aria-label="Wybór poziomu"></button>
+    </div>
+  </div>
+</div>
+<div id="err">Ta gra potrzebuje przeglądarki z grafiką 3D (WebGL).</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../lib/3d/three.js"></script>
+<script src="../lib/common/math.js"></script>
+<script src="../lib/common/dom.js"></script>
+<script src="../lib/common/random.js"></script>
+<script src="../lib/3d/shapes.js"></script>
+<script src="../lib/3d/particles.js"></script>
+<script src="../lib/3d/icons.js"></script>
+<script src="../lib/3d/post.js"></script>
+<script src="../lib/audio/synth.js"></script>
+<script src="../lib/audio/critters.js"></script>
+<script src="../lib/audio/speech.js"></script>
+<script src="levels.js"></script>
+<script src="sfx.js"></script>
+<script src="mouth.js"></script>
+<script src="teeth.js"></script>
+<script src="crew.js"></script>
+<script src="machines.js"></script>
+<script src="game.js"></script>
+<script src="../lib/common/screen.js"></script>
+<script>obrotInit()</script>
+</body>
+</html>
