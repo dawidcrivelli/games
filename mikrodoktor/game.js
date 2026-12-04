@@ -31,13 +31,6 @@ const sun = new T.DirectionalLight(0xfff6e0, .75); sun.castShadow = !LITE; sun.s
 Object.assign(sun.shadow.camera, { left: -30, right: 34, top: 24, bottom: -20, near: 1, far: 160 }); sun.shadow.bias = -.0008; sun.shadow.normalBias = .02;
 sun.target.position.set(3, 0, 0); scene.add(sun, sun.target);
 const fill = new T.DirectionalLight(0xe6f4ff, .38); fill.position.set(4, 18, 40); scene.add(fill);
-// OTOCZENIE do odbić (szkliwo, mokre dziąsło, ślina): jasny gabinet z lampą nad głową i chłodnym oknem z boku, rozmyte przez PMREM
-if (!LITE) { const es = new T.Scene(), eg = new T.SphereGeometry(50, 24, 16), ep = eg.attributes.position, ec = new Float32Array(ep.count*3);
-  for (let i = 0; i < ep.count; i++) { const y = ep.getY(i)/50, k = y > 0 ? [.05 + .1*y, .045 + .09*y, .04 + .08*y] : [.05, .03, .03]; ec.set(k, i*3); }   /* ciemne tło: odbicia dają głównie lampa i okno, światło rozproszone zostaje od świateł sceny */
-  eg.setAttribute('color', new T.BufferAttribute(ec, 3)); es.add(new T.Mesh(eg, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })));
-  const lampE = new T.Mesh(new T.CircleGeometry(11, 24), new T.MeshBasicMaterial({ color: new T.Color(9, 8.4, 6.6) })); lampE.position.set(6, 36, 20); lampE.lookAt(0, 0, 0); es.add(lampE);
-  const winE = new T.Mesh(new T.PlaneGeometry(16, 22), new T.MeshBasicMaterial({ color: new T.Color(2.2, 2.8, 3.6) })); winE.position.set(-40, 12, 10); winE.lookAt(0, 0, 0); es.add(winE);
-  const pm = new T.PMREMGenerator(renderer); scene.environment = pm.fromScene(es, .03).texture; pm.dispose(); }
 const W = buildMouth(scene, LITE);
 // NOC (poziom z night: true): ciemna buzia, granatowe tło, łobuzom świecą oczy i latarki na kaskach; światło daje narzędzie gracza (toolLight)
 const toolLight = new T.PointLight(0xfff0d0, 0, 17, 1.4); toolLight.position.set(0, 6, 8); scene.add(toolLight);
@@ -48,7 +41,7 @@ function setNight(on) { NIGHT = on;
   hemi.color.setHex(on ? 0x7f8fe8 : 0xfff4ec); hemi.groundColor.setHex(on ? 0x2a1c44 : 0xc86a78); hemi.intensity = on ? .36 : .62;
   sun.color.setHex(on ? 0x8fa4ff : 0xfff6e0); fill.intensity = on ? .1 : .38; scene.background = on ? BG_NIGHT : BG_DAY; scene.fog.color.setHex(on ? 0x1a1840 : 0xffe3d6);
   CREW.M.white.emissive.setHex(on ? 0xc8c890 : 0); CREW.M.hat.emissive.setHex(on ? 0x554400 : 0); CREW.M.headGlow.visible = on; W.glow.visible = !on;
-  if (TOOTH_MAT.envMapIntensity !== undefined) { TOOTH_MAT.envMapIntensity = on ? .22 : 1; W.gum.material.envMapIntensity = on ? .12 : .5; W.lake.material.envMapIntensity = on ? .3 : 1.1; } if (POST) { POST.bloom = on ? .9 : .55; POST.vig = on ? .4 : .22; } }
+  if (POST) { POST.bloom = on ? .9 : .45; POST.vig = on ? .4 : .22; } }
 
 particlesInit(scene, LITE ? 400 : 1600);
 // KŁĘBY: miękkie, rosnące obłoczki (dym z maszyn, piana, opary kwasu, błyski) — pula sprite'ów; cloud(x, y, z, vx, vy, vz, życie, rozmiar0, rozmiar1, kolor, alfa, addytywnie)
@@ -72,7 +65,7 @@ const exitX = b => (b.x < 0 ? -1 : 1)*EDGE_X;
 /* =====================================================================
    STAN GRY
    ===================================================================== */
-const G = { lv: Math.max(0, Math.min(LEVELS.length - 1, (+Q.get('poziom') || 1) - 1)), st: 0, clock: 0, run: false, paused: false, ended: false, ending: false, tool: 'finger', script: 0,
+const G = { said: {}, lv: Math.max(0, Math.min(LEVELS.length - 1, (+Q.get('poziom') || 1) - 1)), st: 0, clock: 0, run: false, paused: false, ended: false, ending: false, tool: 'finger', script: 0,
   wait: null, waitT: 0, lost: 0, later: [], stolen: 0, back: 0, flicks: 0, brushHits: 0, towersDown: 0, hint: null, muted: false, tutSay: '', tutT: 0 };
 try { G.muted = localStorage.getItem('mikrodoktor-cisza') === '1'; G.adult = localStorage.getItem('mikrodoktor-dorosly') === '1'; } catch (e) {}
 // TRYB: Dziecko (spokojnie) / Dorosły (szybciej) — tempo scenariusza i lampy, prędkość łobuzów, budowa rusztowań, słodycze
@@ -127,7 +120,7 @@ function topTarget(b) {
 }
 // uderzenie w rytm animacji: kilof trafia, gdy faza zamachu mija CREW.HIT (młot pneumatyczny — co `per` s)
 function swingHit(b, dt, per) {
-  if (b.kind === 'jack') { if ((b.swingT += dt) < per) return false; b.swingT = 0; return true; }
+  if (b.kind === 'jack' || b.kind === 'sprayer') { if ((b.swingT += dt) < per) return false; b.swingT = 0; return true; }
   const k = ((G.clock + b.t0)*CREW.SWING) % 1, k0 = b.swK; b.swK = k;
   return k0 !== undefined && (k0 < CREW.HIT ? k >= CREW.HIT || k < k0 : k < k0 && k >= CREW.HIT);
 }
@@ -171,19 +164,23 @@ function workTarget(b) {
 /* =====================================================================
    BAKTERIE
    ===================================================================== */
-const SPD = { digger: 2.4, builder: 2.2, barrow: 2.1, jack: 1.9, climber: 2.3 };   // ×MODE().spd
+const SPD = { digger: 2.4, builder: 2.2, barrow: 2.1, jack: 1.9, climber: 2.3, painter: 2.3, sprayer: 2.1, bomber: 2.5, brute: 1.6 };
+// pierwsze pojawienie się rodzaju w poziomie — lektor mówi, co on robi i jak się go pozbyć
+const KIND_SAY = { painter: 'Maziaj! Smaruje zęby żółtym nalotem. Wyszoruj nalot szczoteczką, bo zrobi się z niego brązowa próchnica!', sprayer: 'Kwasik! Pryska kwasem i ząb robi się brązowy. Pstryknij go szybko!',
+  bomber: 'Saper! Podkłada dynamit pod ząb.', brute: 'Osiłek z wielkim młotem! Jego trzeba pstryknąć dwa razy.' };   // ×MODE().spd
 function spawnBact(kind, o = {}) {
   if (kind === 'truck') return spawnTruck();
   const e = o.from ? o.from : o.x === undefined ? pick(ENTRY) : o, m = CREW.bact(kind), b = { kind, m, x: e.x, y: 0, z: e.z, ang: 0, st: 'walk', path: [], spd: SPD[kind]*MODE().spd, swingT: rnd(), wet: 0,
     sugar: !!o.sugar, spot: null, tower: null, lvl: -1, carry: [], t0: rnd()*10, stT: 0 };
   b.y = gumY(b.x, b.z); scene.add(m.g); bacts.push(b);
+  if (KIND_SAY[kind] && !G.said[kind]) { G.said[kind] = true; say(KIND_SAY[kind]); }
   if (o.sugar) b.spd *= 1.3;
   if (o.x === undefined && !o.from && rnd() < .5) after(2, () => { if (bacts.includes(b)) { DS.hey(); } });
   if (o.from) {      // wykluwa się ze słodyczy: wyskakuje z niej łukiem i rośnie; słodycz podskakuje, sypie się cukier
-    const c = o.from, sd = rnd() < .5 ? -1 : 1, l = pushOut(c.x + sd*rr(1.9, 2.8), rr(5, 5.7), BACT_R); c.pulse = 1; b.y = c.y + 1.6*c.g.scale.y; b.grow = .2;
-    b.hatch = { x0: b.x, y0: b.y, z0: b.z + .6, x1: l.x, z1: l.z, t: 0 }; setSt(b, 'hatch'); DS.glop();
-    for (let i = 0; i < 12; i++) emit(c.x + rr(-.8, .8), b.y + rr(-.5, .5), c.z + .8, rr(-2.5, 2.5), rr(2, 5), rr(0, 2.5), .7, 1, rr(.5, .9), .85, 8);
-    cloud(c.x, b.y, c.z + .9, 0, 1, .4, .6, .8, 2.4, 0xffd0e6, .6);
+    const c = o.from, l = pushOut(c.x + rr(-2.5, 2.5), rr(4.9, 5.6), BACT_R); c.pulse = 1; b.y = c.y + 1.6*c.g.scale.y; b.grow = .2;
+    b.hatch = { x0: b.x, y0: b.y, z0: b.z - .6, x1: l.x, z1: l.z, t: 0 }; setSt(b, 'hatch'); DS.glop();
+    for (let i = 0; i < 12; i++) emit(c.x + rr(-.8, .8), b.y + rr(-.5, .5), c.z - .8, rr(-2.5, 2.5), rr(2, 5), rr(0, 2.5), .7, 1, rr(.5, .9), .85, 8);
+    cloud(c.x, b.y, c.z - .9, 0, 1, -.4, .6, .8, 2.4, 0xffd0e6, .6);
     if (!G.hatchSaid) { G.hatchSaid = true; say('Patrz! Z cukru wyskakują nowe bakterie. Wyszoruj słodycz szczoteczką!'); }
     return b; }
   pickJob(b);
@@ -206,13 +203,59 @@ function stepPath(b, dt) {
 function pickJob(b) {
   releaseJob(b); if (G.ending) return goHome(b);
   if (b.kind === 'barrow') return jobBarrow(b);
+  if (b.kind === 'bomber') return jobBomb(b);
   if (b.kind === 'builder' && jobBuild(b)) return;
   if (b.kind === 'climber' && !b.top && jobClimb(b)) return;
   if (LV().carry && b.carry.length) return goPile(b);
   const ts = towers.filter(tw => !tw.dead && tw.levels > 0);
-  if (ts.length && (b.kind === 'jack' || b.kind === 'builder' || rnd() < .5)) { if (jobTower(b, pick(ts))) return; }
+  if (ts.length && b.kind !== 'painter' && b.kind !== 'sprayer' && (b.kind === 'jack' || b.kind === 'builder' || rnd() < .5)) { if (jobTower(b, pick(ts))) return; }
   if (jobGround(b)) return;
   setSt(b, 'idle'); b.idleT = rr(1, 2.5);
+}
+// SAPER: podkłada pod ścianę zęba dynamit z lontem (najwyżej 2), potem wraca do bazy
+function jobBomb(b) {
+  if ((b.plants || 0) >= 2) return goHome(b);
+  const cand = []; for (const t of teeth) for (const sp of t.spots) if (!sp.who && !sp.tower && !dyns.some(d => Math.abs(d.x - sp.x) < 1.5) && digTarget(t, sp.x, gumY(sp.x, sp.z), sp.z, false, false)) cand.push(sp);
+  if (!cand.length) { setSt(b, 'idle'); b.idleT = 2; return; }
+  const sp = pick(cand); b.spot = sp; sp.who = b; walkTo(b, routeGround(b, sp.x, sp.z), () => { setSt(b, 'plant'); b.ang = PI; });
+}
+const dyns = [], BOMB = { kind: 'bomb' };
+function plantDyn(b) {
+  const sp = b.spot, t = sp.t, tg = digTarget(t, sp.x, gumY(sp.x, sp.z), sp.z, false, false), q = tg ? cellPos(t, tg.a, Math.min(tg.b, 2), tg.c) : { x: sp.x, y: TY + .6, z: TDW/2 - .25 };
+  const g = CREW.dynamite(), d = { g, t, x: q.x, y: Math.max(gumY(q.x, q.z + .6), q.y - .6), z: q.z + .55, fuse: 8, tick: 0 }; g.position.set(d.x, d.y, d.z); g.rotation.x = -.35; scene.add(g); dyns.push(d); DS.build();
+  if (!G.said.dyn) { G.said.dyn = true; say('Dynamit! Stuknij go palcem, zanim wybuchnie!'); G.tut = 'dyn'; G.tutT = 0; }
+}
+function updateDyns(dt) {
+  for (const d of dyns.slice()) { d.fuse -= dt*MODE().tempo; d.tick -= dt; const k = 1 - d.fuse/8, s = 1 + Math.sin(G.clock*(8 + k*30))*(.05 + k*.12); d.g.scale.set(s, s, s);
+    if (rnd() < dt*30) emit(d.x - .08, d.y + 1.4, d.z + .1, rr(-1, 1), rr(.5, 2.5), rr(-1, 1), .3, 2.6, 1.8, .5, 3);
+    if (d.tick <= 0) { d.tick = .25 + d.fuse*.1; DS.tink(); }
+    if (G.ending) { scene.remove(d.g); dyns.splice(dyns.indexOf(d), 1); continue; }
+    if (d.fuse <= 0) boom(d); }
+}
+function boom(d) {      // wybuch: wyrywa do 16 kostek ze ściany (kawałki lecą przed ząb — można je odesłać stuknięciem), łobuzy obok są oszołomione
+  scene.remove(d.g); dyns.splice(dyns.indexOf(d), 1); const p = { x: d.x, y: d.y + .7, z: d.z - .5 }, cs = [];
+  cellsNear(d.t, p, 1.8, (k, a, bb, c, q, dist) => { if (d.t.mat[k]) cs.push([a, bb, c, dist]); }); cs.sort((u, v) => u[3] - v[3]);
+  for (const c of cs.slice(0, 16)) removeCell(d.t, c[0], c[1], c[2], BOMB);
+  for (const b of bacts) if (Math.hypot(b.x - d.x, b.z - d.z) < 3.2 && b.y < 4) bonk(b);
+  d.t.hurtT = 1.2; G.shake = 1; DS.collapse(); DS.candy();
+  for (let i = 0; i < 40; i++) emit(d.x + rr(-.5, .5), d.y + rr(.2, 1.5), d.z + rr(-.3, .5), rr(-7, 7), rr(2, 9), rr(-2, 8), .8, 2.6, rr(1, 2), .4, 10);
+  for (let i = 0; i < 8; i++) cloud(d.x + rr(-1, 1), d.y + rr(.5, 2.5), d.z + rr(0, 1), rr(-2, 2), rr(1, 3.5), rr(0, 2), rr(.7, 1.4), 1.2, 4.6, i % 2 ? 0x3a3a40 : 0xffa040, .8, i % 2 === 0);
+}
+function defuse(d) {      // dynamit pstryknięty do śliny — gaśnie
+  dyns.splice(dyns.indexOf(d), 1); G.defused = (G.defused || 0) + 1; DS.flick(); after(.75, () => DS.splash());
+  debris.push({ o: d.g, vx: rr(-2, 2), vy: 10, vz: 9, rx: rr(-8, 8), rz: rr(-8, 8), t: 0 });
+  if (G.defused === 1) say('Brawo! Dynamit zgasł w ślinie.', false);
+}
+function nearDyn(sx, sy, r) { return dyns.find(d => { const s = toScreen(d.x, d.y + .6, d.z); return Math.hypot(s.X - sx, s.Y - sy) < r*1.2; }); }
+// MAZIAJ i KWASIK: nie kują — psują kolor. Maziaj smaruje żółtym nalotem (hp do .58: szczoteczka czyści; nieczyszczony brązowieje — updateTeeth), kwasik pryska na brązowo (hp do .2: wiertarka + plomba)
+function stainWork(b, dt) {
+  const sp = b.spot; if (!sp) return pickJob(b); const t = sp.t, spr = b.kind === 'sprayer'; if (!swingHit(b, dt, .16)) return;
+  const tg = digTarget(t, sp.x, gumY(sp.x, sp.z), sp.z, false, false); if (!tg) return pickJob(b);
+  const q = cellPos(t, tg.a, tg.b, tg.c), p = { x: q.x + rr(-.9, .9), y: q.y + rr(-.6, 1), z: q.z }, lo = spr ? .2 : .58; let any = false;
+  cellsNear(t, p, spr ? 1 : 1.4, k => { const m = t.mat[k]; if ((m === MAT.ENAMEL || m === MAT.DENTIN) && t.hp[k] > lo) { t.hp[k] = Math.max(lo, t.hp[k] - (spr ? .06 : .2)); any = true; } });
+  if (any) { t.dirty = true; t.attackT = .5; b.dry = 0; } else if ((b.dry = (b.dry || 0) + 1) > (spr ? 14 : 4)) { b.dry = 0; return pickJob(b); }
+  if (spr) { for (let i = 0; i < 3; i++) { const k = rnd(); emit(lerp(b.x, p.x, k), lerp(b.y + 1.2, p.y, k), lerp(b.z - .9, p.z + .4, k), rr(-.4, .4), rr(.2, 1), rr(-.4, .4), .25, 1.2, 2.2, .5, 4); } if (rnd() < .2) cloud(p.x, p.y, p.z + .5, 0, .8, .4, .7, .4, 1.5, 0xa8ff5a, .4); }
+  else { for (let i = 0; i < 5; i++) emit(p.x + rr(-.5, .5), p.y + rr(-.4, .4), p.z + .5, rr(-1.5, 1.5), rr(.5, 2.5), rr(0, 1.5), .5, 1, .8, .25, 8); DS.glop(); }
 }
 const crowd = t => bacts.filter(o => (o.spot && o.spot.t === t) || (o.tower && o.tower.sp.t === t) || (o.top && o.top.t === t)).length;
 function jobGround(b) {
@@ -315,6 +358,9 @@ function dropLoad(b) { for (const ch of b.carry) { const p = new T.Vector3(); ch
 /* ---------- reakcje na gracza ---------- */
 function flick(b, fromX, fromZ, power = 1) {
   if (['fly', 'swim', 'gone'].includes(b.st)) return false;
+  if (b.kind === 'brute' && !b.noHat) {      // osiłek: pierwszy pstryk zrzuca mu kask i oszałamia, dopiero drugi wyrzuca do śliny
+    b.noHat = true; for (const o of b.m.hatParts) o.visible = false; const h = CREW.helmet(); h.position.set(b.x, b.y + 2.6, b.z); scene.add(h); debris.push({ o: h, vx: rr(-3, 3), vy: 8, vz: rr(2, 5), rx: rr(-6, 6), rz: rr(-6, 6), t: 0, bounce: 2 });
+    const high = b.y > .9; releaseJob(b); dropLoad(b); setSt(b, 'dizzy'); b.dizzyT = 1.3; b.squash = .45; b.fall = high; DS.bonk(); return true; }
   releaseJob(b); dropLoad(b); dropRope(b); b.climb = null;
   const L = landSpot(b);
   b.fly = { x0: b.x, y0: b.y, z0: b.z, x1: L.x, z1: L.z, t: 0, dur: .75 + .1*power, h: 4 + b.y*.3 };
@@ -326,7 +372,7 @@ function landSpot(b) {
   let best = null, bs = 1e9; const w = innerWidth, h = innerHeight, side = (Math.min(h*.155, 80) + 30);
   for (let i = 0; i < 40; i++) { const x = clamp(b.x + rr(-9, 9), LAKE.x0 + 1, LAKE.x1 - 1), z = rr(LAKE.z0 + .8, LAKE.z0 + 7), s = toScreen(x, LAKE.y, z);
     const off = Math.max(0, side - s.X) + Math.max(0, s.X - (w - side)) + Math.max(0, h*.89 - s.Y)*2 + Math.max(0, s.Y - h*.97)*3;
-    const sc = off*10 + Math.abs(x - b.x)*.6 + rnd()*2; if (sc < bs) { bs = sc; best = { x, z }; } }
+    const sc = off*10 + Math.abs(x - b.x)*.6 + rnd()*2 + (candies.some(c => Math.hypot(c.x - x, c.z - z) < 3) ? 50 : 0); if (sc < bs) { bs = sc; best = { x, z }; } }
   return best;
 }
 function bonk(b) {
@@ -341,14 +387,14 @@ function scare(b) { if (['fly', 'swim', 'gone', 'dizzy', 'flee'].includes(b.st) 
 function hitCell(b, t, a, bb, c, base) {
   const k = tIdx(a, bb, c), m = t.mat[k]; if (!m) return;
   const f = m === MAT.ENAMEL ? .8 : m === MAT.DENTIN ? 1.1 : m === MAT.PULP ? 1.3 : m === MAT.SOFT ? 3 : .42;
-  t.hp[k] -= base*f*(b.sugar ? 1.4 : 1)*(rr(.8, 1.2)); t.dirty = true; t.attackT = .6; t.shk[k] = 1; t.shaking = true;
+  t.crk[k] += base*f*(b.sugar ? 1.4 : 1)*(rr(.8, 1.2)); t.dirty = true; t.attackT = .6; t.shk[k] = 1; t.shaking = true;
   const p = cellPos(t, a, bb, c), q = V3(b.x - p.x, 0, b.z - p.z).normalize(), col = cellColor(t, k);
   for (let i = 0; i < 6; i++) emit(p.x + q.x*.5 + rr(-.3, .3), p.y + rr(-.2, .3), p.z + q.z*.5 + rr(-.3, .3), q.x*2 + rr(-1.5, 1.5), rr(1.5, 4), q.z*2 + rr(-1.5, 1.5), .7, col.r, col.g, col.b, 12);
   if (G.clock - (G.tinkT || 0) > .09) { G.tinkT = G.clock; DS.tink(); }
-  if (t.hp[k] <= 0) return removeCell(t, a, bb, c, b);
+  if (t.crk[k] >= 1) return removeCell(t, a, bb, c, b);
 }
 function removeCell(t, a, bb, c, by) {
-  const k = tIdx(a, bb, c); t.hp[k] = 1; const col = cellColor(t, k).getHex(); t.mat[k] = 0; t.hp[k] = 0; t.shk[k] = 0; t.dirty = true; t.hurtT = .7; t.pulpChecked = false; if (by) G.lost++;
+  const k = tIdx(a, bb, c); t.hp[k] = 1; const col = cellColor(t, k).getHex(); t.mat[k] = 0; t.hp[k] = 0; t.shk[k] = 0; t.crk[k] = 0; t.dirty = true; t.hurtT = .7; t.pulpChecked = false; if (by) G.lost++;
   const p = cellPos(t, a, bb, c);
   if (chunks.length > 160) { const old = chunks.find(c => c.st === 'ground' && !c.claim); if (old) { for (let i = 0; i < 5; i++) emit(old.x, old.y, old.z, rr(-1, 1), rr(1, 2), rr(-1, 1), .5, 1, .95, .85, 9); killChunk(old); } }   // najstarszy leżący kruszy się
   const ch = { mesh: CREW.chunk(col), color: col, t, k, x: p.x, y: p.y, z: p.z, st: 'toss', claim: null };
@@ -458,15 +504,14 @@ const SWEETS = {
   misY:      { make: () => CREW.gummy('gummyY'), hp: 10, kind: 'digger', every: 4 },
   cukierek:  { make: () => CREW.bonbon(), hp: 6, kind: 'digger', every: 3.5 },
   lizak:     { make: () => CREW.lollipop(), hp: 9, kind: 'climber', every: 6.5 },
-  czekolada: { make: () => CREW.chocolate(), hp: 14, kind: 'digger', every: 3 },
+  czekolada: { make: () => CREW.chocolate(), hp: 14, kind: 'painter', every: 5 },
   paczek:    { make: () => CREW.donut(), hp: 12, kind: 'builder', every: 9 },
 };
-const SWEET_X = [-9.6, 0, 9.6, -19.2, 19.2];
+const SWEET_X = [-12, -6, 0, 6, 12], SWEET_Z = ROAD_Z + 3.1;      // słodycze lądują na brzegu śliny, za drogą pojazdów — nikt przez nie nie przechodzi
 function dropCandy(kind) {
   kind = SWEETS[kind] ? kind : pick(Object.keys(SWEETS)); const S = SWEETS[kind];
-  const free = SWEET_X.filter(x => !candies.some(c => Math.abs(c.x - x) < 3) && !machines.some(m => m.kind === 'crane' && Math.abs(m.goal.piv - x) < 3)),   /* nie pod gondolę dźwigu */ mid = free.filter(x => Math.abs(x) < 15);   // najpierw szczeliny między zębami
-  const x = mid.length ? pick(mid) : free.length ? pick(free) : pick(SWEET_X) + rr(-1.5, 1.5);
-  const g = S.make(), c = { g, kind, S, x, z: 4.7, y: 26, vy: 0, hp: S.hp, hp0: S.hp, spT: 2, landed: false };
+  const free = SWEET_X.filter(x => !candies.some(c => Math.abs(c.x - x) < 4.5)), x = free.length ? pick(free) : pick(SWEET_X) + rr(-2, 2);
+  const g = S.make(), c = { g, kind, S, x, z: SWEET_Z, y: 26, vy: 0, hp: S.hp, hp0: S.hp, spT: 2, landed: false };
   g.position.set(x, c.y, c.z); g.rotation.y = rr(-.5, .5); scene.add(g); candies.push(c); return c;
 }
 function updateCandies(dt) {
@@ -494,7 +539,7 @@ function updateBact(b, dt) {
   switch (b.st) {
     case 'walk': case 'carry': case 'flee': if (stepPath(b, dt)) { const f = b.onArrive; b.onArrive = null; f && f(); } break;
     case 'idle': if ((b.idleT -= dt) <= 0) pickJob(b); break;
-    case 'hatch': { const h = b.hatch; h.t += dt/.65; const k = Math.min(1, h.t); b.x = lerp(h.x0, h.x1, k); b.z = lerp(h.z0, h.z1, k); b.y = lerp(h.y0, gumY(h.x1, h.z1), k) + Math.sin(k*PI)*1.8; b.grow = .2 + .8*k; b.ang = Math.atan2(h.x1 - h.x0, h.z1 - h.z0);
+    case 'hatch': { const h = b.hatch; h.t += dt/.9; const k = Math.min(1, h.t); b.x = lerp(h.x0, h.x1, k); b.z = lerp(h.z0, h.z1, k); b.y = lerp(h.y0, gumY(h.x1, h.z1), k) + Math.sin(k*PI)*3.2; b.grow = .2 + .8*k; b.ang = Math.atan2(h.x1 - h.x0, h.z1 - h.z0);
       if (k >= 1) { b.grow = 1; b.hatch = null; b.squash = .35; pickJob(b); } break; }
     case 'throw': { const to = ropeTop(b), from = V3(b.x, b.y + 2.4, b.z), k = Math.min(1, b.stT/.8); m.hook && (m.hook.visible = k >= 1);
       setRope(b, V3(b.x, b.y + .2, b.z), from.clone().lerp(to, k).setY(lerp(from.y, to.y, k) + Math.sin(k*PI)*3));
@@ -506,10 +551,12 @@ function updateBact(b, dt) {
       if (b.y >= to.y - .2) { dropRope(b); if (b.spot && b.spot.who === b) b.spot.who = null; b.spot = null; b.climb = null;
         b.top = { t }; b.x = clamp(to.x, t.cx - TWW/2 + .45, t.cx + TWW/2 - .45); b.z = Math.min(to.z - .45, TDW/2 - .45); b.y = footY(t, b.x, b.z) ?? to.y; setSt(b, 'work'); } break; }
     case 'build': if (!b.tower || b.tower.dead) pickJob(b); break;
+    case 'plant': if (b.stT > 1.4) { plantDyn(b); b.plants = (b.plants || 0) + 1; releaseJob(b); setSt(b, 'idle'); b.idleT = 2.5; } break;
     case 'work': {
-      const per = .1, base = b.kind === 'jack' ? .2 : 1.05;   // kilof: uderzenie w rytm animacji (2/s) — szkliwo zwykle 2 uderzenia, zębina 1
+      const per = .1, base = b.kind === 'jack' ? .2 : b.kind === 'brute' ? 2.6 : 1.05;   // kilof: uderzenie w rytm animacji (2/s) — szkliwo zwykle 2 uderzenia, zębina 1
       if (b.tower && b.tower.dead && !b.top) { pickJob(b); break; }
       if (b.top) { topWork(b, dt, per, base); break; }
+      if (b.kind === 'painter' || b.kind === 'sprayer') { stainWork(b, dt); break; }
       if (!swingHit(b, dt, per)) break;
       const tg = workTarget(b); if (!tg) { pickJob(b); break; }
       hitCell(b, (b.tower ? b.tower.sp : b.spot).t, tg.a, tg.b, tg.c, base);
@@ -539,10 +586,11 @@ function updateBact(b, dt) {
       break; }
   }
   if (b.st !== 'ride' && b.st !== 'hatch' && b.st !== 'fly' && b.st !== 'swim' && b.st !== 'climb' && !b.top && b.y < TOP_Y - .3 && !(b.y > TY + 1 && b.y >= groundY(b.x, b.z) - .3)) { const p = pushOut(b.x, b.z, BACT_R); if (p.x !== b.x || p.z !== b.z) { b.x = p.x; b.z = p.z; if (b.y < TY + .5 && !b.fall) b.y = gumY(b.x, b.z); } }
+  if (b.st !== 'ride' && b.st !== 'hatch' && b.st !== 'fly' && b.y < 3) for (const c of candies) { if (!c.landed) continue; const r = 1.7*c.g.scale.y + BACT_R, dx = b.x - c.x, dz = b.z - c.z, d = Math.hypot(dx, dz); if (d < r && d > 1e-3) { b.x += dx/d*(r - d); b.z += dz/d*(r - d); } }   // słodycz to przeszkoda
   if (b.st !== 'ride' && b.st !== 'hatch' && b.st !== 'fly' && b.st !== 'swim' && b.st !== 'climb' && b.st !== 'dizzy' && !b.top && (machines.length || trucks.length)) pushMach(b, dt);
   m.g.position.set(b.x, b.y, b.z); m.g.rotation.y = b.ang;
-  const sq = b.squash || 0; const S = CREW.BS, SW = S*.78; const gr = b.grow ?? 1; m.g.scale.set(SW*(1 + sq*.5)*gr, S*(1 - sq*.65)*gr, SW*(1 + sq*.5)*gr);   // trochę chudsze — widać, co kopią
-  CREW.anim(m, G.clock + b.t0, b.st === 'work' && b.walking ? 'walk' : b.st === 'work' || b.st === 'build' ? 'work' : b.st, dt);
+  const sq = b.squash || 0; const S = CREW.BS*(b.kind === 'brute' ? 1.4 : 1), SW = S*.78; const gr = b.grow ?? 1; m.g.scale.set(SW*(1 + sq*.5)*gr, S*(1 - sq*.65)*gr, SW*(1 + sq*.5)*gr);   // trochę chudsze — widać, co kopią
+  CREW.anim(m, G.clock + b.t0, b.st === 'work' && b.walking ? 'walk' : b.st === 'work' || b.st === 'build' || b.st === 'plant' ? 'work' : b.st, dt);
   if (m.hook) m.hook.visible = !b.rope && b.st !== 'work';
   if (b.sugar && rnd() < dt*6) emit(b.x + rr(-.5, .5), b.y + rr(.5, 1.8), b.z + rr(-.5, .5), 0, rr(.5, 1.5), 0, .6, 1, .55, .85, -1);
 }
@@ -550,12 +598,14 @@ function updateBact(b, dt) {
 /* =====================================================================
    ZĘBY: miny, próchnica (poz. 3), utwardzanie
    ===================================================================== */
-let spreadT = 0;
+let spreadT = 0, rotT = 0;
 function updateTeeth(dt) {
   if (LV().spread && !G.wait && !G.ending && (spreadT += dt) > 1.2) { spreadT = 0;
     for (const t of teeth) for (let k = 0; k < TN; k++) { const m = t.mat[k]; if (m < 1 || m > 3 || t.hp[k] >= .5 || rnd() > .35) continue;
       const a = k % TW, bb = Math.floor(k/(TW*TD)), c = Math.floor(k/TW) % TD, [dx, dy, dz] = pick(N6), m2 = cellAt(t, a + dx, bb + dy, c + dz);
       if (m2 >= 1 && m2 <= 3) { const k2 = tIdx(a + dx, bb + dy, c + dz); t.hp[k2] = Math.max(.05, t.hp[k2] - .07); t.dirty = true; } } }
+  if (LV().tools.includes('drill') && G.run && !G.wait && !G.ending && (rotT += dt) > 1.5) { rotT = 0;      // nalot (żółty) zostawiony bez szczotkowania powoli brązowieje (~20 s) — tylko gdy jest już wiertarka
+    for (const t of teeth) for (let n = 0; n < t.mesh.count; n++) { const k = t.idx[n], m = t.mat[k]; if ((m === MAT.ENAMEL || m === MAT.DENTIN) && t.hp[k] < .97 && t.hp[k] >= .5 && rnd() < .5) { t.hp[k] -= .012; t.dirty = true; } } }
   for (const t of teeth) {
     t.hurtT = Math.max(0, t.hurtT - dt); t.attackT = Math.max(0, (t.attackT || 0) - dt); t.shine = Math.max(0, t.shine - dt); t.blinkT -= dt;
     for (let k = 0; k < TN; k++) if (t.mat[k] === MAT.SOFT) { t.cure[k] = Math.min(1, t.cure[k] + dt*.012); if (t.cure[k] >= 1) curedCell(t, k); }
@@ -564,8 +614,6 @@ function updateTeeth(dt) {
       let miss = 0, n = 0; for (let a = 4; a <= 11; a++) for (let b = 6; b <= 11; b++) { const k = tIdx(a, b, TD - 1); if (t.orig[k]) { n++; if (!t.mat[k]) miss++; } }   // buzia znika, gdy pod nią wykopano
       t.face.material.opacity = clamp(1 - (miss/(n || 1))*4, 0, 1); t.face.visible = t.face.material.opacity > .05; }
     if (!t.pulpChecked) { t.pulpChecked = true; const o = pulpOpen(t); if (o && !t.pulp) { DS.ouch(); } t.pulp = o; }
-    if (!LITE && ((t.health ?? 1) > .97 || t.shine > 0) && t.idx && rnd() < dt*(t.shine > 0 ? 6 : .9)) { const k = t.idx[Math.floor(rnd()*t.mesh.count)], [a, bb, c] = kIdx(k);      // błysk na czystym szkliwie
-      if (t.mat[k] === MAT.ENAMEL && (c >= TD - 4 || bb >= TH - 4)) { const q = cellPos(t, a, bb, c); cloud(q.x, q.y + .2, q.z + .45, 0, 0, 0, rr(.35, .6), .2, rr(1.3, 2.2), 0xffffff, 1, true); } }
     const mood = t.shine > 0 ? 'shine' : t.pulp ? 'cry' : t.hurtT > 0 ? 'ouch' : t.blinkT < 0 ? 'blink' : t.attackT > 0 || t.health < .8 ? 'worry' : 'happy';
     if (t.blinkT < -.14) t.blinkT = rr(2, 5);
     setMood(t, mood);
@@ -613,6 +661,7 @@ function onDown(sx, sy) {
   const R = tapR();
   if (G.tool === 'finger') {
     const rb = nearRope(sx, sy, R*.7); if (rb && !nearBact(sx, sy, R*.6)) { cutRope(rb); showTool(ptr.hit.p, .3); return; }
+    const dy = nearDyn(sx, sy, R); if (dy) { defuse(dy); showTool(ptr.hit.p, .3); return; }
     const b = nearBact(sx, sy, R); if (b) { flick(b); showTool(ptr.hit.p, .3); return; }
     const ch = nearChunk(sx, sy, R*.9); if (ch) { sendBack(ch); return; }
     const tr = nearTruck(sx, sy, R); if (tr) { say(LV().tools.includes('hammer') ? 'Wywrotkę przewróci tylko młotek!' : 'Za ciężka!', false); return; }
@@ -627,7 +676,7 @@ function onDown(sx, sy) {
 function onMove(sx, sy) {
   if (!ptr.down) return; const d = Math.hypot(sx - ptr.px, sy - ptr.py); ptr.speed = ptr.speed*.6 + d*.4; if (Math.hypot(sx - ptr.sx, sy - ptr.sy) > 12) ptr.moved = true;
   ptr.px = sx; ptr.py = sy; ptr.hit = worldAt(sx, sy - toolOff());
-  if (G.tool === 'finger' && ptr.moved) { const b = nearBact(sx, sy, tapR()*.8); if (b) flick(b, 0, 0, 1.2); else { const rb = nearRope(sx, sy, tapR()*.6); if (rb) cutRope(rb); } }
+  if (G.tool === 'finger' && ptr.moved) { const dy = nearDyn(sx, sy, tapR()*.8); if (dy) defuse(dy); const b = nearBact(sx, sy, tapR()*.8); if (b) flick(b, 0, 0, 1.2); else { const rb = nearRope(sx, sy, tapR()*.6); if (rb) cutRope(rb); } }
   if (G.tool === 'brush') { const rb = nearRope(sx, sy - toolOff(), tapR()*.6); if (rb) cutRope(rb); }
 }
 function onUp() { ptr.down = false; }
@@ -639,6 +688,7 @@ function swingHammer(sx, sy) {
     for (let i = 0; i < 14; i++) emit(p.x + rr(-.5, .5), p.y + .3, p.z + rr(-.5, .5), rr(-3, 3), rr(2, 5), rr(-3, 3), .5, 1, .9, .6, 12);
     const R = tapR(); let did = false;
     const mc = nearMachine(sx, sy, R); if (mc) { hitMachine(mc); did = true; }
+    const dy = !did && nearDyn(sx, sy, R); if (dy) { defuse(dy); did = true; }
     const tr = !did && nearTruck(sx, sy, R); if (tr) { hitTruck(tr); did = true; }
     const rb = !did && nearRope(sx, sy, R*.7); if (rb) { cutRope(rb); did = true; }
     const tw = !did && nearTower(sx, sy, R*1.1); if (tw) { hurtTower(tw, 1); DS.hammer(); did = true; }
@@ -652,6 +702,7 @@ function brushAt(hit, k) {
   for (let i = 0; i < 3; i++) emit(p.x + rr(-1.4, 1.4), p.y + rr(0, .6), p.z + rr(-.6, .6), rr(-1, 1), rr(.5, 2), rr(-1, 1), .9, 1, 1, 1, 1.5);
   if (rnd() < .5) cloud(p.x + rr(-1.2, 1.2), p.y + rr(-.2, .7), p.z + rr(0, .6), rr(-.4, .4), rr(.2, .9), rr(0, .5), rr(.5, .9), .5, 1.5, 0xffffff, .75);   // piana
   for (const b of bacts) { if (Math.hypot(b.x - p.x, b.z - p.z) < 2.4 && Math.abs(b.y + .8 - p.y) < 2.6) { if (flick(b, p.x, p.z, .8)) { G.brushHits++; } } }
+  for (const d of dyns.slice()) if (Math.hypot(d.x - p.x, d.z - p.z) < 2.4 && Math.abs(d.y - p.y) < 2.6) defuse(d);
   for (const tw of towers) if (Math.hypot(tw.sp.x - p.x, tw.sp.z - p.z) < 2.6 && p.y < TY + 2*tw.levels + 1.5) hurtTower(tw, k*.45);
   for (const c of candies) if (c.landed && Math.hypot(c.x - p.x, c.z - p.z) < 3.2) { c.hp -= k*2.2; if (rnd() < k*2) emit(c.x + rr(-1, 1), rr(1, 3), c.z + rr(-1, 1), rr(-2, 2), rr(1, 3), rr(-2, 2), .7, 1, .4, .6, 6); }
   for (const t of teeth) { if (Math.abs(t.cx - p.x) > 6) continue; let any = false;
@@ -754,6 +805,7 @@ const TUT = {
   resin: { say: 'Teraz żywica! Trzymaj palec na dziurze, aż się zapełni.', tool: 'resin', at: () => cavityAt() },
   lamp: { say: 'Lampa! Świeć na niebieską plombę, aż zrobi się biała.', tool: 'lamp', at: () => cavityAt() },
   uv: { say: 'Ciemno! Weź lampę i poświeć na łobuza. Zaświeci się i zamrze — wtedy go pstryknij!', tool: 'lamp', drag: true, at: () => { const b = bacts.find(b => b.st === 'work') || bacts.find(busy); return b && V3(b.x, b.y + 1, b.z); } },
+  dyn: { say: 'Dynamit! Stuknij go palcem, zanim wybuchnie!', tool: 'finger', at: () => dyns[0] && V3(dyns[0].x, dyns[0].y + .7, dyns[0].z) },
   machine: { say: 'Maszynę zatrzyma tylko młotek! Walnij ją kilka razy!', tool: 'hammer', at: () => { const mc = machines.find(m => m.st !== 'out' && m.st !== 'broken'); return mc && V3(mc.x, mc.kind === 'borer' ? 3 : 2, mc.z); } },
 };
 function cavityAt() { const t = G.cavT || teeth[2]; let best = null; for (let k = 0; k < TN; k++) { const m = t.mat[k]; if ((m >= 1 && m <= 3 && t.hp[k] < .5) || m === MAT.SOFT || (t.orig[k] && !m)) { const q = cellPos(t, k % TW, Math.floor(k/(TW*TD)), Math.floor(k/TW) % TD); if (!best || q.z > best.z) best = q; } } return best && V3(best.x, best.y, best.z + .6); }
@@ -783,7 +835,7 @@ function checkWait(dt) {
     const at = d.at();
     G.hint = G.tool !== d.tool ? { el: 'tool-' + d.tool } : at ? { world: at, drag: d.drag } : null;
     if (!G.wait && G.tut !== 'flick' && G.tut !== 'brush') { /* czekamy na zdarzenie wieży */ }
-    if (G.tut === 'rope' && WAITS.rope() || G.tut === 'flick' && G.flicks > 0 || G.tut === 'brush' && G.brushHits > 0) { G.tut = null; G.hint = null; } }
+    if (G.tut === 'rope' && WAITS.rope() || G.tut === 'flick' && G.flicks > 0 || G.tut === 'brush' && G.brushHits > 0 || G.tut === 'dyn' && !dyns.length) { G.tut = null; G.hint = null; } }
 }
 function makeCavity(t) {      // dziura z przodu, nisko z lewej (widać ją z kamery): 4×4×4 kostki, brązowe ścianki (z dala od miazgi)
   const pit = []; for (let a = 3; a <= 6; a++) for (let b = 2; b <= 5; b++) for (let c = 10; c <= 13; c++) { const k = tIdx(a, b, c); if (t.mat[k]) { t.mat[k] = 0; t.hp[k] = 0; pit.push([a, b, c]); } }
@@ -891,7 +943,7 @@ function update(dt) {
     runScript(); checkWait(dt);
     for (const l of G.later.slice()) if (l.t <= G.clock) { G.later.splice(G.later.indexOf(l), 1); l.fn(); }
     for (const b of bacts.slice()) updateBact(b, dt);
-    updateTowers(dt); updateChunks(dt); updateTrucks(dt); updateCandies(dt); updateMachines(dt); updateTools(dt); updateTeeth(dt);
+    updateTowers(dt); updateChunks(dt); updateTrucks(dt); updateCandies(dt); updateDyns(dt); updateMachines(dt); updateTools(dt); updateTeeth(dt);
     if (!G.ending && G.st >= LV().len) startShiftEnd();
     if (G.ending && !G.ended && (G.clock - G.endT > 7 || (!bacts.length && !trucks.length && !machines.length))) finish();
     if (subT > 0 && (subT -= dt) <= 0) $('sub').hidden = true;
@@ -929,14 +981,14 @@ addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
 
 function clearLevel() {
   for (const b of bacts.slice()) removeBact(b); for (const ch of chunks.slice()) killChunk(ch); for (const tw of towers.slice()) { scene.remove(tw.g); tw.sp.tower = null; } towers.length = 0;
-  for (const tr of trucks) scene.remove(tr.m.g); trucks.length = 0; for (const c of candies) scene.remove(c.g); candies.length = 0; for (const d of debris) scene.remove(d.o); debris.length = 0; for (const mc of machines.slice()) removeMachine(mc);
-  for (const t of teeth) { for (let k = 0; k < TN; k++) { t.mat[k] = t.orig[k]; t.hp[k] = t.orig[k] ? 1 : 0; t.cure[k] = 0; } t.dirty = true; t.pulpChecked = false; t.pulp = false; t.shine = 0; t.hurtT = 0; t.spots.forEach(s => { s.who = null; s.tower = null; }); }
+  for (const tr of trucks) scene.remove(tr.m.g); trucks.length = 0; for (const c of candies) scene.remove(c.g); candies.length = 0; for (const d of debris) scene.remove(d.o); debris.length = 0; for (const mc of machines.slice()) removeMachine(mc); for (const d of dyns) scene.remove(d.g); dyns.length = 0;
+  for (const t of teeth) { for (let k = 0; k < TN; k++) { t.mat[k] = t.orig[k]; t.hp[k] = t.orig[k] ? 1 : 0; t.cure[k] = 0; t.crk[k] = 0; } t.dirty = true; t.pulpChecked = false; t.pulp = false; t.shine = 0; t.hurtT = 0; t.spots.forEach(s => { s.who = null; s.tower = null; }); }
   DS.stop();
 }
 function startGame(lv) {
   critAudioInit(); goFS(); if (typeof lv === 'number') G.lv = lv;
   clearLevel(); CAMK = 0;
-  Object.assign(G, { stunned: 0, machDown: 0, bossDown: false, shake: 0, mEng: 0, boreOn: 0, st: 0, run: true, paused: false, ended: false, ending: false, script: 0, wait: null, waitT: 0, lost: 0, later: [], stolen: 0, back: 0, flicks: 0, brushHits: 0, towersDown: 0, hint: null, tut: null, firstTower: false, ropeTut: 0, ropes: 0, needT: 0, drilled: 0, candyDone: 0, tool: 'finger' });
+  Object.assign(G, { said: {}, defused: 0, stunned: 0, machDown: 0, bossDown: false, shake: 0, mEng: 0, boreOn: 0, st: 0, run: true, paused: false, ended: false, ending: false, script: 0, wait: null, waitT: 0, lost: 0, later: [], stolen: 0, back: 0, flicks: 0, brushHits: 0, towersDown: 0, hint: null, tut: null, firstTower: false, ropeTut: 0, ropes: 0, needT: 0, drilled: 0, candyDone: 0, tool: 'finger' });
   $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; buildTools(); buildTeethBar(); hudStolen(); hudT = 0; fitCamera();
   setNight(!!LV().night); G.hatchSaid = false;
   banner(`${G.lv + 1}. ${LV().name}`);
@@ -970,7 +1022,7 @@ $('bGames').innerHTML = $('bHome').innerHTML = $('bHome2').innerHTML = SVG_IKONY
 $('bAgain').innerHTML = $('bRestart').innerHTML = SVG.again; $('bNext').innerHTML = SVG_IKONY.dalej; $('finger').innerHTML = SVG.finger; sndIcons();
 if (Q.has('poziom') && !IS_TEST) startGame(G.lv);
 
-if (IS_TEST) { window.TEST = { acidAt, machines, spawnMachine, hitMachine, tunnelCells, vehicles, roadFree, cloud, dropCandy, G, TOOL3, poseTool, bacts, cutRope, nearRope, chunks, towers, trucks, candies, teeth, LEVELS, startGame, spawnBact, flick, bonk, sendBack, setTool, onDown, onMove, onUp, toScreen, worldAt, brushAt, hurtTower, collapse, hitTruck, dropCandy, makeCavity,
+if (IS_TEST) { window.TEST = { acidAt, machines, spawnMachine, hitMachine, tunnelCells, vehicles, roadFree, cloud, dyns, defuse, boom, dropCandy, G, TOOL3, poseTool, bacts, cutRope, nearRope, chunks, towers, trucks, candies, teeth, LEVELS, startGame, spawnBact, flick, bonk, sendBack, setTool, onDown, onMove, onUp, toScreen, worldAt, brushAt, hurtTower, collapse, hitTruck, dropCandy, makeCavity,
   brownLeft, holesLeft, softLeft, camera, scene, drillAt, resinAt, lampAt, toothHealth, cellPos, showMenu, finish, PROG,
   step(sec, dt = 1/30) { for (let t = 0; t < sec; t += dt) update(dt); hudT = 0; hud(1); },
   render() { draw(); }, setQuality, POST, QUAL }; draw(); }

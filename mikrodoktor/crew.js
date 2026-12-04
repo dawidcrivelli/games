@@ -1,5 +1,5 @@
 'use strict';
-// Mikro-Doktor: modele — bakterie-budowlańcy (kask, kamizelka, narzędzie), rusztowanie (piętra po 2 kostki), taczka, wywrotka,
+// Mikro-Doktor: modele — bakterie-budowlańcy (kask, kamizelka, narzędzie; także maziaj, kwasik, saper z dynamitem, osiłek), rusztowanie (piętra po 2 kostki), taczka, wywrotka,
 // maszyny z poz. 6–7 (koparka, dźwig, kwasiarka, boss Kombajn Próchnicy), nitka, słodycze (cukrowa dostawa: żelek w 3 kolorach, cukierek, lizak, czekolada, pączek), pachołki, kostka-urobek,
 // narzędzia gracza w skali „olbrzyma”: dłoń w rękawiczce (palec wskazujący), szczoteczka, młotek, wiertarka budowlana, strzykawka z żywicą, lampa UV.
 // CREW.bact(rodzaj) → { g, body, armL, armR, legL, legR, eyes, brows, tool, kind } · CREW.anim(b, t, stan) · CREW.scaffold() · CREW.level(k) …
@@ -23,8 +23,9 @@ const CREW = (() => {
     exc: ph(0xffb81a, { shininess: 70 }), excD: ph(0xd78a0a, { shininess: 60 }), rust: ph(0x7a3a1e, { shininess: 30 }), borer: ph(0x5a2a6a, { shininess: 80 }), borerL: ph(0x8a4aa0, { shininess: 80 }),
     acid: ph(0x8cff3a, { transparent: true, opacity: .7, shininess: 150, specular: 0xffffff, emissive: 0x2a7a00 }), acidS: new T.MeshBasicMaterial({ color: 0xb4ff4a, transparent: true, opacity: .55, depthWrite: false }),
     headGlow: new T.SpriteMaterial({ map: tex(64, 64, g => { const r = g.createRadialGradient(32, 32, 1, 32, 32, 31); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.3, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }), color: 0xfff0b0, transparent: true, opacity: .5, depthWrite: false, blending: T.AdditiveBlending, visible: false }),
+    plaque: ph(0xe6c34a, { shininess: 110, specular: 0xffffff }), dyn: ph(0xe23a2a, { shininess: 60 }),
     blade: ph(0xc7ced4, { shininess: 150, specular: 0xffffff }), lamp: new T.MeshBasicMaterial({ color: 0xffe68a }), eyeR: new T.MeshBasicMaterial({ color: 0xff3a2a }) };
-  const BS = 1.45, BODY = { digger: 0x86d65a, builder: 0xb48af0, barrow: 0xffa24a, jack: 0x4fb4f0, driver: 0xff6fb0, climber: 0xff6a6a };
+  const BS = 1.45, BODY = { digger: 0x86d65a, builder: 0xb48af0, barrow: 0xffa24a, jack: 0x4fb4f0, driver: 0xff6fb0, climber: 0xff6a6a, painter: 0x38c8b0, sprayer: 0xd4e23a, bomber: 0x9a6a48, brute: 0xa03a78 };
   const G = { sph: new T.SphereGeometry(1, 18, 14), half: new T.SphereGeometry(1, 18, 10, 0, TAU, 0, PI/2), cyl: new T.CylinderGeometry(1, 1, 1, 12), box: new T.BoxGeometry(1, 1, 1) };
   const sph = (m, r, x, y, z, p, sx, sy, sz) => { const o = mesh(G.sph, m, x, y, z, p); o.scale.set(r*(sx || 1), r*(sy || 1), r*(sz || 1)); return o; };
   const cyl = (m, r, h, x, y, z, p) => { const o = mesh(G.cyl, m, x, y, z, p); o.scale.set(r, h, r); return o; };
@@ -39,8 +40,8 @@ const CREW = (() => {
     const vest = cyl(M.vest, .6, .34, 0, .74, 0, body); vest.scale.set(.6, .34, .58);
     cyl(M.stripe, .615, .07, 0, .76, 0, body).scale.set(.615, .07, .595);
     const hat = sph(M.hat, .5, 0, 1.46, 0, body, 1, .62, 1); hat.geometry = G.half; hat.scale.set(.5, .38, .5);
-    cyl(M.hat, .62, .06, 0, 1.47, .06, body).scale.set(.62, .06, .58); bx(M.hat, .08, .14, .62, 0, 1.6, 0, body);
-    sph(M.lamp, .1, 0, 1.62, .44, body); const glow = new T.Sprite(M.headGlow); glow.scale.setScalar(3.2); glow.position.set(0, 1.5, .5); body.add(glow);   // latarka na kasku; poświata widoczna tylko w nocy (M.headGlow.visible)
+    const brim = cyl(M.hat, .62, .06, 0, 1.47, .06, body); brim.scale.set(.62, .06, .58); const ridge = bx(M.hat, .08, .14, .62, 0, 1.6, 0, body);
+    const hl = sph(M.lamp, .1, 0, 1.62, .44, body), glow = new T.Sprite(M.headGlow); glow.scale.setScalar(3.2); glow.position.set(0, 1.5, .5); body.add(glow); const hatParts = [hat, brim, ridge, hl, glow];   // latarka na kasku; poświata widoczna tylko w nocy (M.headGlow.visible)
     const eyes = new T.Group(); eyes.position.set(0, 1.12, .46); body.add(eyes);
     for (const s of [-1, 1]) { sph(M.white, .17, .19*s, 0, 0, eyes, 1, 1.15, .7); sph(M.pupil, .085, .2*s, -.01, .11, eyes); }
     const brows = new T.Group(); brows.position.set(0, 1.33, .52); body.add(brows);
@@ -48,7 +49,7 @@ const CREW = (() => {
     const mouth = sph(M.mouth, .2, 0, .9, .52, body, 1, .5, .4); bx(M.white, .2, .05, .05, 0, .96, .6, body);
     const leg = s => { const l = new T.Group(); l.position.set(.24*s, .42, 0); g.add(l); cyl(M.boot, .09, .3, 0, -.15, 0, l); sph(M.boot, .14, 0, -.34, .06, l, 1, .7, 1.3); return l; };
     const arm = s => { const a = new T.Group(); a.position.set(.58*s, 1.0, 0); body.add(a); const u = cyl(skin, .07, .5, 0, -.25, 0, a); sph(skin, .11, 0, -.5, 0, a); return a; };
-    const B = { g, body, eyes, brows, mouth, kind, skin, legL: leg(-1), legR: leg(1), armL: arm(-1), armR: arm(1), tool: null };
+    const B = { g, body, eyes, brows, mouth, kind, skin, hatParts, legL: leg(-1), legR: leg(1), armL: arm(-1), armR: arm(1), tool: null };
     if (kind === 'digger') { const p = new T.Group(); p.position.set(0, -.5, 0); B.armR.add(p); cyl(M.wood, .05, 1.25, 0, 0, .55, p).rotation.x = PI/2;
       const hd = bx(M.steel, .13, 1.05, .15, 0, 0, 1.15, p); hd.rotation.x = .15; sph(M.steel, .08, 0, .52, 1.2, p); B.tool = p; }
     if (kind === 'builder') { const p = new T.Group(); p.position.set(0, -.5, 0); B.armR.add(p); cyl(M.wood, .05, .7, 0, 0, .2, p).rotation.x = PI/2; bx(M.steel, .32, .16, .16, 0, 0, .55, p); B.tool = p;
@@ -57,6 +58,13 @@ const CREW = (() => {
       B.armL.rotation.x = B.armR.rotation.x = -.9; }
     if (kind === 'climber') { const coil = new T.Mesh(new T.TorusGeometry(.38, .09, 8, 18), M.wood); coil.position.set(0, 1.0, -.55); body.add(coil);
       const hk = hook(); hk.scale.setScalar(.6); hk.position.set(0, -.55, .1); B.armR.add(hk); B.hook = hk; }
+    // maziaj: wałek z żółtym nalotem i wiaderko; kwasik: zbiornik z kwasem na plecach i dysza; saper: dynamit na plecach; osiłek: wielki młot (rośnie w grze ×1,4)
+    if (kind === 'painter') { const p = new T.Group(); p.position.set(0, -.5, 0); B.armR.add(p); cyl(M.wood, .05, 1.1, 0, 0, .5, p).rotation.x = PI/2; cyl(M.plaque, .17, .6, 0, 0, 1.1, p).rotation.z = PI/2; B.tool = p;
+      const bk = new T.Group(); bk.position.set(0, -.62, .05); B.armL.add(bk); cyl(M.steel, .2, .3, 0, 0, 0, bk); cyl(M.plaque, .18, .06, 0, .15, 0, bk); }
+    if (kind === 'sprayer') { const tk = mesh(G.cyl, M.acid, 0, 1.0, -.62, body); tk.scale.set(.27, .7, .27); cyl(M.steel, .29, .08, 0, 1.36, -.62, body); cyl(M.steel, .29, .08, 0, .66, -.62, body);
+      const p = new T.Group(); p.position.set(0, .8, .62); body.add(p); cyl(M.steel, .06, .7, 0, 0, .1, p).rotation.x = PI/2; cyl(M.green, .1, .16, 0, 0, .48, p).rotation.x = PI/2; B.tool = p; B.armL.rotation.x = B.armR.rotation.x = -1.1; }
+    if (kind === 'bomber') { const d = dynamite(); d.scale.setScalar(.55); d.position.set(0, .75, -.62); d.rotation.x = -.2; body.add(d); B.pack = d; B.armR.rotation.x = -.3; }
+    if (kind === 'brute') { const p = new T.Group(); p.position.set(0, -.5, 0); B.armR.add(p); cyl(M.wood, .06, 1.5, 0, 0, .65, p).rotation.x = PI/2; bx(M.dark, .34, .7, .36, 0, 0, 1.4, p); bx(M.steel, .36, .1, .38, 0, .3, 1.4, p); bx(M.steel, .36, .1, .38, 0, -.3, 1.4, p); B.tool = p; }
     if (kind === 'barrow') { const p = new T.Group(); p.position.set(0, 0, .95); g.add(p);
       const tray = new T.Mesh(new T.CylinderGeometry(.62, .42, .4, 4, 1, true), M.red); tray.material.side = T.DoubleSide; tray.rotation.y = PI/4; tray.scale.set(1, 1, 1.3); tray.position.set(0, .6, .25); p.add(tray);
       bx(M.red, .58, .04, .7, 0, .42, .25, p); const w = cyl(M.tire, .22, .12, 0, .22, .85, p); w.rotation.z = PI/2; B.wheel = w;
@@ -64,6 +72,10 @@ const CREW = (() => {
       B.armL.rotation.x = B.armR.rotation.x = -.6; }
     g.scale.setScalar(BS); shadowAll(g, true); return B;
   }
+  // dynamit: 3 laski, opaska, lont z iskrą (userData.spark) — podstawa w y = 0
+  function dynamite() { const g = new T.Group(); for (const x of [-.34, 0, .34]) cyl(M.dyn, .17, 1, x, .5, x ? 0 : .12, g); bx(M.dark, 1.1, .16, .42, 0, .5, .05, g);
+    const f = cyl(M.wood, .03, .5, 0, 1.2, .12, g); f.rotation.z = .3; g.userData.spark = sph(M.lamp, .12, -.08, 1.45, .12, g); g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
+  function helmet() { const g = new T.Group(), h = mesh(G.half, M.hat, 0, 0, 0, g); h.scale.set(.7, .55, .7); cyl(M.hat, .86, .08, 0, 0, .08, g); return g; }
   function hook() { const g = new T.Group(); cyl(M.steel, .06, .7, 0, .35, 0, g); for (let i = 0; i < 3; i++) { const p = new T.Group(); p.rotation.y = i*TAU/3; g.add(p); const a = cyl(M.steel, .05, .45, .18, .1, 0, p); a.rotation.z = -.9; } g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
   const SWING = 2;   // zamachy na sekundę; uderzenie (koniec zamachu) w fazie HIT — gra zdejmuje kostkę w tym samym momencie
   function anim(B, t, st, dt) {
@@ -71,7 +83,7 @@ const CREW = (() => {
     B.body.position.y = w ? Math.abs(s)*.1 : 0; B.body.rotation.z = w ? s*.06 : 0;
     B.body.scale.y = w ? 1 + Math.abs(s)*.07 - .03 : 1 + Math.sin(t*3)*.015; B.eyes.scale.y = (t*.37) % 1 < .045 ? .12 : 1;   // sprężysty krok, oddech, mruganie
     B.legL.rotation.x = w ? s*.6 : 0; B.legR.rotation.x = w ? -s*.6 : 0;
-    if (B.kind === 'digger' || B.kind === 'builder' || B.kind === 'climber' && st === 'work') {
+    if (B.kind === 'digger' || B.kind === 'builder' || B.kind === 'painter' || B.kind === 'brute' || B.kind === 'bomber' || B.kind === 'climber' && st === 'work') {
       if (st === 'work') { const k = (t*SWING) % 1, sw = k < .7 ? -2.4 + k/.7*1.4 : -1 - (k - .7)/.3*1.6 + .2; B.armR.rotation.x = k < .7 ? -2.6*k/.7 : -2.6 + (k - .7)/.3*2.9; B.body.rotation.x = k < .7 ? -.08 : .18; }
       else { B.armR.rotation.x = w ? -s*.4 : -.2; B.body.rotation.x = 0; }
       B.armL.rotation.x = st === 'carry' ? -2.9 : w ? s*.4 : 0;
@@ -252,5 +264,5 @@ const CREW = (() => {
     const c = new T.Group(); c.position.set(1.05, 6.1, -.35); h.add(c);                                   // mankiet z rolowanym brzegiem
     cyl(cuff, 1, .9, 0, .45, 0, c).scale.set(1.45, .9, .95); const rim = mesh(new T.TorusGeometry(1.45, .2, 8, 24), cuff, 0, .9, 0, c); rim.rotation.x = PI/2; rim.scale.set(1, .66, 1);
     g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
-  return { BS, SWING, HIT: .93, bonbon, lollipop, chocolate, donut, excavator, crane, borer, acid: acidTruck, hook, bact, anim, mood, level, flag, chunk, truck, gummy, cone, brush, hammer, drill, syringe, uvLamp, finger, M };
+  return { BS, SWING, HIT: .93, bonbon, lollipop, chocolate, donut, excavator, crane, borer, acid: acidTruck, dynamite, helmet, hook, bact, anim, mood, level, flag, chunk, truck, gummy, cone, brush, hammer, drill, syringe, uvLamp, finger, M };
 })();

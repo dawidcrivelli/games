@@ -13,12 +13,14 @@ const DS = (() => {
     const c = AU.ctx, out = g => { g.gain.value = 0; g.connect(AU.master); return g; };
     const noise = (type, f, q) => { const s = c.createBufferSource(), fl = c.createBiquadFilter(); s.buffer = AU.noiseBuf; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q || 1; s.connect(fl); s.start(); return fl; };
     L = {};
-    // wiertarka budowlana: silnik (piła + kwadrat) przez filtr, „grzechotanie” przekładni (modulacja kwadratem ~30 Hz) i szum wióra
-    { const g = out(c.createGain()), am = c.createGain(), o1 = c.createOscillator(), o2 = c.createOscillator(), lp = c.createBiquadFilter(), lfo = c.createOscillator(), lg = c.createGain();
-      o1.type = 'sawtooth'; o2.type = 'square'; o1.frequency.value = 160; o2.frequency.value = 241; lp.type = 'lowpass'; lp.frequency.value = 1400; lp.Q.value = 3;
-      lfo.type = 'square'; lfo.frequency.value = 31; lg.gain.value = .35; am.gain.value = .65; lfo.connect(lg); lg.connect(am.gain);
-      o1.connect(lp); o2.connect(lp); lp.connect(am); am.connect(g); const n = noise('bandpass', 2600, 1.2), ng = c.createGain(); ng.gain.value = 0; n.connect(ng); ng.connect(g);
-      [o1, o2, lfo].forEach(o => o.start()); L.drill = { g, o1, o2, lp, lfo, ng }; }
+    // wiertarka udarowa: niski silnik (piła 58 Hz + kwadrat kwintę wyżej + rozstrojona piła oktawę wyżej → dudnienie i alikwoty) przez filtr z rezonansem,
+    // udar (głębokie „tu-tu-tu” ~21 Hz jak w młocie pneumatycznym) i szum kruszonego zęba pod obciążeniem
+    { const g = out(c.createGain()), am = c.createGain(), o1 = c.createOscillator(), o2 = c.createOscillator(), o3 = c.createOscillator(), lp = c.createBiquadFilter(), lfo = c.createOscillator(), lg = c.createGain(), g2 = c.createGain(), g3 = c.createGain();
+      o1.type = 'sawtooth'; o2.type = 'square'; o3.type = 'sawtooth'; o1.frequency.value = 58; o2.frequency.value = 87; o3.frequency.value = 117.5; g2.gain.value = .45; g3.gain.value = .5; lp.type = 'lowpass'; lp.frequency.value = 950; lp.Q.value = 4;
+      lfo.type = 'square'; lfo.frequency.value = 21; lg.gain.value = .5; am.gain.value = .5; lfo.connect(lg); lg.connect(am.gain);
+      o1.connect(lp); o2.connect(g2); g2.connect(lp); o3.connect(g3); g3.connect(lp); lp.connect(am); am.connect(g);
+      const n = noise('bandpass', 1100, 1.4), ng = c.createGain(), nam = c.createGain(), nl = c.createGain(); ng.gain.value = 0; nam.gain.value = .5; nl.gain.value = .5; lfo.connect(nl); nl.connect(nam.gain); n.connect(nam); nam.connect(ng); ng.connect(g);
+      [o1, o2, o3, lfo].forEach(o => o.start()); L.drill = { g, o1, o2, o3, lp, lfo, ng }; }
     { const g = out(c.createGain()); noise('bandpass', 3400, .9).connect(g); L.brush = { g }; }
     { const g = out(c.createGain()), o = c.createOscillator(), o2 = c.createOscillator(); o.type = 'sine'; o.frequency.value = 118; o2.type = 'triangle'; o2.frequency.value = 1760;
       const g2 = c.createGain(); g2.gain.value = .12; o.connect(g); o2.connect(g2); g2.connect(g); o.start(); o2.start(); L.uv = { g }; }
@@ -31,9 +33,9 @@ const DS = (() => {
   // dźwięk jednorazowy: tone/burst z lib/audio/synth.js
   const T1 = (...a) => { if (ok()) tone(...a); }, B1 = (...a) => { if (ok()) burst(...a); };
   return {
-    drill(v, load) { const l = loops(); if (!l) return; const d = l.drill, t = AU.ctx.currentTime; level(d.g, v*.32);
-      d.o1.frequency.setTargetAtTime(160 - load*50 + Math.random()*6, t, .08); d.o2.frequency.setTargetAtTime(241 - load*70, t, .08); d.lp.frequency.setTargetAtTime(1400 + load*900, t, .1);
-      d.lfo.frequency.setTargetAtTime(31 - load*9, t, .1); d.ng.gain.setTargetAtTime(load*.6, t, .05); },
+    drill(v, load) { const l = loops(); if (!l) return; const d = l.drill, t = AU.ctx.currentTime, f = 58 - load*12 + Math.random()*2; level(d.g, v*.5);      // pod obciążeniem silnik przysiada, udar zwalnia
+      d.o1.frequency.setTargetAtTime(f, t, .08); d.o2.frequency.setTargetAtTime(f*1.5, t, .08); d.o3.frequency.setTargetAtTime(f*2.025, t, .08); d.lp.frequency.setTargetAtTime(950 + load*500, t, .1);
+      d.lfo.frequency.setTargetAtTime(21 - load*5, t, .1); d.ng.gain.setTargetAtTime(load*.7, t, .05); },
     brush(v) { const l = loops(); if (l) level(l.brush.g, Math.min(1, v)*.22, .03); },
     uv(v) { const l = loops(); if (l) level(l.uv.g, v*.12); },
     jack(v) { const l = loops(); if (l) level(l.jack.g, Math.min(1, v)*.2); },

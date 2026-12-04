@@ -201,10 +201,10 @@ function updateBorer(mc, dt) {
   if (mc.st !== 'bore') return 0;
   mc.inTunnel = true; mc.y = mc.y0;
   const t = g.t, face = mc.z - 2.55, axY = mc.y + 2.1;     // przód tarczy; najgłębiej do z = .3 (kabina zostaje przed zębem)
-  if ((mc.acc += dt*MODE().tempo) > .22) { mc.acc = 0; let n = 0;
-    for (const k of tunnelCells(t, mc.x, axY, face - .6)) { removeCell(t, k[0], k[1], k[2], mc); if (++n >= 4) break; } if (n) { t.attackT = .6; t.hurtT = .4; } }
+  if ((mc.acc += dt*MODE().tempo) > .16) { mc.acc = 0; let n = 0;
+    for (const k of tunnelCells(t, mc.x, axY, face - .6)) { removeCell(t, k[0], k[1], k[2], mc); if (++n >= 8) break; } if (n) { t.attackT = .6; t.hurtT = .4; } }
   const blocked = tunnelCells(t, mc.x, axY, face - .35).length > 0;
-  if (!blocked && face > .3) mc.z -= dt*.55*MODE().tempo;
+  if (!blocked && face > .3) mc.z -= dt*.8*MODE().tempo;
   if (face <= .3 && !blocked) { const ng = machineGoal(mc); if (ng) { mc.goal = ng; mc.gx = ng.x; } mc.st = 'back'; mc.t = 0; mc.done = (mc.done || 0) + 1; }
   return 1;
 }
@@ -224,7 +224,7 @@ function updateAcid(mc, dt) {
   const want = Math.atan2(-dz, dx) - mc.yaw, pitch = Math.atan2(q.y - P.y - .25, hd);
   m.turret.rotation.y += clamp(angDiff(want, m.turret.rotation.y), -dt*2, dt*2); m.gun.rotation.z += clamp(pitch - m.gun.rotation.z, -dt*2, dt*2);
   const aimed = Math.abs(angDiff(want, m.turret.rotation.y)) < .03 && Math.abs(pitch - m.gun.rotation.z) < .03;
-  if (mc.st === 'aim') { m.stream.visible = false; if (aimed) { mc.st = 'spray'; mc.t = 0; } return; }
+  if (mc.st === 'aim') { m.stream.visible = false; if (aimed && mc.t > 2.5/MODE().tempo) { mc.st = 'spray'; mc.t = 0; } return; }
   if (mc.st === 'spray') {
     const L = Math.hypot(hd, q.y - P.y - .25) - 2.3; m.stream.visible = true; m.stream.scale.set(Math.max(.1, L), 1 + Math.sin(G.clock*30)*.15, 1 + Math.cos(G.clock*27)*.15);
     if (rnd() < dt*5) cloud(q.x + rr(-.5, .5), q.y + rr(-.2, .5), q.z + .5, rr(-.3, .3), rr(.8, 1.6), rr(.2, .8), rr(.7, 1.2), .5, 1.8, 0xa8ff5a, .45);
@@ -239,7 +239,7 @@ function acidSpot(mc) {     // zdrowe miejsce przedniej ściany w zasięgu (najb
   return cand.length ? pick(cand) : null;
 }
 function acidAt(t, p, dt) { let any = false;
-  cellsNear(t, p, 1.5, (k, a, bb, c, q, d) => { const m = t.mat[k]; if (m !== MAT.ENAMEL && m !== MAT.DENTIN) return; const lo = .3; if (t.hp[k] > lo) { t.hp[k] = Math.max(lo, t.hp[k] - dt*.45*(1.6 - d)); t.shk[k] = .4; any = true; } });
+  cellsNear(t, p, 1.15, (k, a, bb, c, q, d) => { const m = t.mat[k]; if (m !== MAT.ENAMEL && m !== MAT.DENTIN) return; const lo = .3; if (t.hp[k] > lo) { t.hp[k] = Math.max(lo, t.hp[k] - dt*.24*(1.25 - d)); t.shk[k] = .4; any = true; } });
   if (any) { t.dirty = true; t.attackT = .4; t.shaking = true; }
 }
 // łobuzy omijają pojazdy na drodze: prostokąt pojazdu, wypychanie tylko wzdłuż drogi (nigdy w stronę zęba), płynnie; potem i tak pilnuje pushOut

@@ -1,7 +1,7 @@
 'use strict';
 // Mikro-Doktor: zęby z kostek cukru (woksele CS = 0,5). Ząb trzonowy TW×TD×TH kostek (8×7×8 w świecie): szkliwo (wierzch), zębina, miazga (różowy nerw w środku),
 // plomba miękka (niebieska, przed lampą) i twarda (perłowa). hp komórki 0..1: <1 żółknie (płytka — szczoteczka czyści),
-// <.5 brązowieje (próchnica — tylko wiertarka). Buzia zęba (canvas) z minami: happy, worry, ouch, cry, shine.
+// <.5 brązowieje (próchnica — tylko wiertarka). Kucie (kilof, młot) nie zmienia hp ani koloru: rośnie crk 0..1 (kostka maleje), przy 1 odpada. Buzia zęba (canvas) z minami: happy, worry, ouch, cry, shine.
 // makeTooth(i, cx, playable) · toothRebuild(t) · cellPos / cellAt / cellOf · toothHealth(t) · faceTex(mina) · kIdx(k) → [a, b, c]
 // wymaga: T, tex (lib/3d/shapes.js), rnd
 const CS = .5, TW = 16, TD = 14, TH = 16, TN = TW*TD*TH,       // kostka CS; korona 8 × 7 × 8 w świecie
@@ -36,17 +36,14 @@ const COL = { enamel: new T.Color(0xfdfcf6), dentin: new T.Color(0xf3dc9e), pulp
 let TOOTH_MAT = null;
 function makeTooth(i, cx, playable, lite) {
   const t = { i, cx, playable, mat: new Uint8Array(TN), orig: new Uint8Array(TN), hp: new Float32Array(TN), cure: new Float32Array(TN), vr: new Float32Array(TN),
-    work: new Uint8Array(TN), shk: new Float32Array(TN), map: new Int32Array(TN), dirty: true, mood: 'happy', moodT: 0, blinkT: rr(1, 4), hurtT: 0, n0: 0, g: new T.Group(), shine: 0 };
+    work: new Uint8Array(TN), shk: new Float32Array(TN), crk: new Float32Array(TN), map: new Int32Array(TN), dirty: true, mood: 'happy', moodT: 0, blinkT: rr(1, 4), hurtT: 0, n0: 0, g: new T.Group(), shine: 0 };
   for (let b = 0; b < TH; b++) for (let c = 0; c < TD; c++) for (let a = 0; a < TW; a++) {
     if (!toothShape(a, b, c)) continue; const k = tIdx(a, b, c);
     let outer = false; for (const [dx, dy, dz] of N6) if (!toothShape(a + dx, b + dy, c + dz)) outer = true;
     t.orig[k] = outer ? MAT.ENAMEL : (a >= 6 && a <= 9 && c >= 5 && c <= 8 && b >= 2 && b <= 7) ? MAT.PULP : MAT.DENTIN;
     t.mat[k] = t.orig[k]; t.hp[k] = 1; t.vr[k] = rr(-.035, .035); t.n0++;
   }
-  // szkliwo: w pełnej grafice materiał fizyczny z odbiciem otoczenia — białe (zdrowe) kostki i plomby gładkie i lśniące, żółte, brązowe i zębina matowe
-  if (!TOOTH_MAT) { TOOTH_MAT = lite ? new T.MeshPhongMaterial({ map: sugarTex, shininess: 70, specular: 0x8a8a8a }) : new T.MeshStandardMaterial({ map: sugarTex, roughness: .2, metalness: 0, envMapIntensity: 1 });
-    if (!lite) TOOTH_MAT.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>',
-      '#include <roughnessmap_fragment>\n#ifdef USE_COLOR\n roughnessFactor = mix(.16, .9, clamp((1. - min(vColor.g, vColor.b)/max(vColor.r, .001))*3.5, 0., 1.));\n#endif'); }; }
+  if (!TOOTH_MAT) TOOTH_MAT = new T.MeshPhongMaterial({ map: sugarTex, shininess: 70, specular: 0x8a8a8a });
   t.mesh = new T.InstancedMesh(cubeGeo(lite), TOOTH_MAT, t.n0); t.mesh.castShadow = !lite; t.mesh.receiveShadow = true; t.mesh.userData.tooth = t;
   t.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); t.mesh.setColorAt(0, COL.enamel); t.mesh.frustumCulled = false;
   t.g.position.set(cx, TY, 0); t.g.add(t.mesh);
@@ -78,9 +75,9 @@ function toothRebuild(t) {
     const k = tIdx(a, b, c); if (!t.mat[k]) continue;
     let vis = false; for (const [dx, dy, dz] of N6) if (!cellAt(t, a + dx, b + dy, c + dz)) { vis = true; break; }
     if (!vis) continue;
-    const hp = t.mat[k] >= MAT.SOFT ? 1 : t.hp[k], s = (.62 + .38*hp)*CS, j = t.shk[k]*.07;   // nadgryziona kostka maleje; uderzona drży i błyska
+    const hp = t.mat[k] >= MAT.SOFT ? 1 : t.hp[k], s = (.62 + .38*hp)*(1 - .32*t.crk[k])*CS, j = t.shk[k]*.07;   // chora kostka maleje, nadkuta (crk) też; uderzona drży — bez zmiany koloru
     _p.set((a - (TW - 1)/2)*CS + (j ? rr(-j, j) : 0), (b + .5)*CS + (j ? rr(-j, j) : 0), (c - (TD - 1)/2)*CS + (j ? rr(-j, j) : 0)); _s.set(s, s, s); _m.compose(_p, _q, _s);
-    t.mesh.setMatrixAt(n, _m); cellColor(t, k); if (j) _c.lerp(COL.rot, t.shk[k]*.35); t.mesh.setColorAt(n, _c); t.idx[n] = k; t.map[k] = n; n++;
+    t.mesh.setMatrixAt(n, _m); cellColor(t, k); t.mesh.setColorAt(n, _c); t.idx[n] = k; t.map[k] = n; n++;
   }
   t.mesh.count = n; t.mesh.instanceMatrix.needsUpdate = true; if (t.mesh.instanceColor) t.mesh.instanceColor.needsUpdate = true; t.dirty = false;
 }

@@ -39,10 +39,10 @@ function buildMouth(scene, lite) {
     const n = ao*(.8 + .28*clamp(y + .2, 0, 1.8)/1.8)*(.97 + .03*Math.sin(x*3.1 + z*2.3)*Math.sin(z*4.7 - x*1.3));   /* grzbiety jaśniejsze, doliny głębsze */ col[i*3] = tmp.r*n; col[i*3 + 1] = tmp.g*n; col[i*3 + 2] = tmp.b*n; }
   geo.setAttribute('color', new T.BufferAttribute(col, 3)); geo.computeVertexNormals();
   const bump = tex(256, 256, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '255,240,244' : '214,150,160'},${rr(.08, .22)})`; g.beginPath(); g.arc(rnd()*w, rnd()*h, rr(.8, 2.6), 0, TAU); g.fill(); } }, 22, 12);   // drobny „meszek”
-  const gum = new T.Mesh(geo, velvet(lite ? new T.MeshPhongMaterial({ vertexColors: true, map: bump, shininess: 18, specular: 0x2a1a1e }) : new T.MeshStandardMaterial({ vertexColors: true, map: bump, roughness: .38, metalness: 0, envMapIntensity: .5 }), 0xffc4d0));   /* mokre dziąsło: gładkie, z odbiciem lampy */ gum.receiveShadow = true; scene.add(gum); W.gum = gum;
+  const gum = new T.Mesh(geo, velvet(new T.MeshPhongMaterial({ vertexColors: true, map: bump, shininess: 18, specular: 0x2a1a1e }), 0xffc4d0)); gum.receiveShadow = true; scene.add(gum); W.gum = gum;
   // jeziorko śliny na języku: półprzezroczyste, błyszczące, z falami (wierzchołki ruszane w updateMouth)
   const lg = new T.PlaneGeometry(LAKE.x1 - LAKE.x0 + 30, LAKE.z1 - LAKE.z0 + 10, 40, 16); lg.rotateX(-PI/2); lg.translate((LAKE.x0 + LAKE.x1)/2, LAKE.y, (LAKE.z0 + LAKE.z1)/2 + 3);
-  const lake = new T.Mesh(lg, lite ? new T.MeshPhongMaterial({ color: 0x58c6ee, emissive: 0x0c3a52, transparent: true, opacity: .74, shininess: 140, specular: 0xffffff, depthWrite: false }) : new T.MeshStandardMaterial({ color: 0x58c6ee, emissive: 0x0c3a52, transparent: true, opacity: .78, roughness: .06, metalness: 0, envMapIntensity: 1.1, depthWrite: false })); lake.renderOrder = 1; scene.add(lake); W.lake = lake;
+  const lake = new T.Mesh(lg, new T.MeshPhongMaterial({ color: 0x58c6ee, emissive: 0x0c3a52, transparent: true, opacity: .74, shininess: 140, specular: 0xffffff, depthWrite: false })); lake.renderOrder = 1; scene.add(lake); W.lake = lake;
   W.lakeBase = Float32Array.from(lg.attributes.position.array);
   // bąbelki śliny
   const bubM = new T.MeshPhongMaterial({ color: 0xffffff, transparent: true, opacity: .55, shininess: 150, specular: 0xffffff }), bubG = new T.SphereGeometry(1, 12, 8);
