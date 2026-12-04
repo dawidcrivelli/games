@@ -233,7 +233,7 @@ function onTouch(e) {
   if (e.bad) { if (G.pu.turbo > 0) { hitEnt(e, 99); return; } hurtSub(1, true); if (e.kind === 'drop' || e.kind === 'slime' || e.kind === 'spike') removeEnt(e); }
 }
 function collect(e) {
-  if (e.kind === 'vit') { G.vits++; G.streak = G.vitT > 0 ? G.streak + 1 : 0; G.vitT = 1.2; BZ.ding(G.streak); sparks(entPos(e, _wp), 3, [1, .9, .4], .5); hudBump('vits'); }
+  if (e.kind === 'vit') { G.vits++; G.streak = G.vitT > 0 ? G.streak + 1 : 0; G.vitT = 1.2; if (!SONG.pick(G.streak)) BZ.ding(G.streak); sparks(entPos(e, _wp), 3, [1, .9, .4], .5); hudBump('vits'); }
   else if (e.kind === 'star') appxStar(e);
   else if (e.kind === 'power') givePower(e.pu);
   else if (e.kind === 'gas') { G.pu.turbo = Math.max(G.pu.turbo, 2.2); SFX.fart(rr(.5, .9)); puff(SUBS.pos, 1.2, 0xbfe86a, 1.8, 6); banner('PRRRT! Turbo!', 'mint'); G.farts++; }
@@ -252,7 +252,7 @@ function useBomb() {
 }
 function hurtSub(k, loseVits) {
   if (SUBS.inv > 0) return; if (G.pu.shield > 0) { G.pu.shield = 0; hudPower(); BZ.pop(.6); puff(SUBS.pos, 1, 0x7ac8ff, 1.6, 5); SUBS.inv = .8; return; }
-  G.hits++; SUBS.inv = 1.2; SUBS.v *= 1 - .6*k; G.shake = Math.max(G.shake, .5*k + .2); BZ.hit();
+  G.hits++; SUBS.inv = 1.2; SUBS.v *= 1 - .6*k; G.shake = Math.max(G.shake, .5*k + .2); BZ.hit(); SONG.hit();
   if (loseVits && G.vits > 0) { const n = Math.min(3, G.vits); G.vits -= n; G.lost += n; for (let i = 0; i < n; i++) spawnEnt({ kind: 'vit', s: SUBS.s + rr(5, 10), th: SUBS.th + rr(-.6, .6), v: i }); hudBump('vits'); }
 }
 function hitEnt(e, dmg, byOther) {

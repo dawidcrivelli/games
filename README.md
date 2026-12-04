@@ -81,6 +81,7 @@ flowchart LR
   Szefowie (`bosses.js`): w połowie każdego poziomu mini-szef na arenie (bąbel powietrza / gazów, pancernik z tarczą, wirus-jeżozwierz z pierścieniem kolców, mama owsik w dziurach), na końcu szef albo pościg: Helikobakter, tasiemiec, korek z kupy, królowa gronkowców, wielka kupa.
   Przeszkody do ominięcia sterowaniem (`obstacles.js`; fałdy z dziurą są w kodzie, ale wyłączone we wszystkich poziomach — za trudne żyroskopem): żółć (strumień spycha w bok, chlapie na szybę), śluz (klei się do szyby, spowalnia), kwas na dnie żołądka i kałuże po kroplach.
   Działko przegrzewa się tylko u dorosłego (pierścień na FIRE, krótkie serie). Sprytne bakterie: unikacz (uskakuje przed pociskiem), pancernik (tarcza — strzał z boku), złodziejka witaminek (podpływa z tyłu, widać ją w lusterku).
+  Muzyka (`lib/audio/songplayer.js` + `lib/audio/songs.js`, utwór poziomu w `LEVELS[i].song`): harfa, elektryczne pianino, kalimba, fortepian w stylu Rez, finał z wiolonczelą; warstwy rosną z postępem trasy, BOOST przyspiesza, potworek (mini-szef, złodziejka tuż za łodzią) ciemni, szef = pełny skład, uderzenie tłumi; strzał i witaminka grają nuty w rytmie (bez muzyki — dawne dźwięki), serce bije w tempie utworu. Menu bez muzyki.
   Tryb Dziecko / Dorosły w menu (`?dorosly`): dorosły — szybciej, na zakrętach prąd znosi łódź na zewnętrzną ścianę (trzeba kontrować, inaczej ociera się i zwalnia), celownik tylko przed nosem, mocniejsi szefowie, ruchome fałdy, kwas zabiera witaminki, trudniejsze gwiazdki; nadal bez przegranej.
   Rozwidlenie (`appendix.js`): w jelicie grubym złote drzwi do wyrostka — osobna, ślepo zakończona rura z witaminkami i 5 złotymi gwiazdkami, potem powrót za drzwi; kto je minie, nic nie traci.
   Lektor (mowa przeglądarki) tylko w trybie Dziecko: krótsze wersje zdań (`VOICE` w `game.js`, napis zostaje pełny), każde raz na poziom, nie przerywa sam siebie.
@@ -129,6 +130,8 @@ flowchart LR
 | `lib/audio/engine.js` | 50 | taxi | Silnik spalinowy z biegami: stałe generatory sterowane obrotami, strzały z wydechu, pisk opon, syrena. |
 | `lib/audio/horns.js` | 31 | ciuchcia taxi | Klaksony i gwizdki pojazdów: hornKind, hornStart (trzymany klakson), whistleStart, trainHornStart, hornStop, hornTap. |
 | `lib/audio/music.js` | 32 | pralnia arka piraci | Dźwięk w stylu Pralni / Arki / Piratów: musicInit zakłada AC (AudioContext), master, sfx i mus (efekty, muzyka), nbuf (szum). |
+| `lib/audio/songplayer.js` | 143 | brzuszek | Odtwarzacz piosenek z warstwami (w stylu Rez): muzyka grana na żywo syntezą Web Audio, bez plików — miękkie instrumenty |
+| `lib/audio/songs.js` | 50 | brzuszek | Melodie do lib/audio/songplayer.js — SONG.play(SONGS.nazwa). Każdy utwór ma 4 warstwy: 1 serce i bas, 2 główny puls, 3 tło, 4 melodia na górze. |
 | `lib/audio/speech.js` | 15 | ogrodek narty kuweta mikrodoktor brzuszek | Lektor: krótkie polskie zdania mową syntetyczną przeglądarki (dla dzieci, które jeszcze nie czytają). |
 | `lib/audio/synth.js` | 15 | ciuchcia taxi zniwa ogrodek narty kuweta mikrodoktor brzuszek | Syntezator na wspólnym stanie AU (Web Audio): tone(częstotliwość, czas, fala, głośność, f2, opóźnienie) — ton ze zjazdem, |
 | `lib/common/angle.js` | 3 | ciuchcia taxi zniwa | Kąty: wrap(a) → a w przedziale [-π, π] (różnica kierunków, skręcanie najkrótszą drogą). |

@@ -1,6 +1,6 @@
 'use strict';
 // Mikro-Doktor: Brzuszek — dźwięki (syntezowane na AU z lib/audio/synth.js; kontekst zakłada critAudioInit z lib/audio/critters.js).
-// BZ.engine(v) — szum śruby łodzi (0..1, co klatkę) · BZ.ambient(on) — bicie serca i burczenie w brzuchu w tle.
+// BZ.engine(v) — szum śruby łodzi (0..1, co klatkę) · BZ.ambient(on) — bicie serca (gdy nie gra muzyka — wtedy serce bije w niej) i burczenie w brzuchu w tle.
 // Jednorazowe: shot, laser, hit, pop(wysokość), splat, ding(seria), power, bump, gulp, squish, roar, splash, flush, win, ojej, slurp, sizzle, crack,
 // click (puste działko), steam (przegrzanie), clank (strzał w tarczę), boing (unik skoczka).
 // Pierdy i beknięcia: SFX.fart / SFX.burp (lib/audio/critters.js).
@@ -22,7 +22,7 @@ const BZ = (() => {
     ambient(on) { amb = on; },
     tick(dt) {       // tło: serce i burczenie
       if (!amb || !ok()) return; beatT -= dt; gurT -= dt;
-      if (beatT <= 0) { beatT = .95; tone(58, .16, 'sine', .14, 40); tone(52, .14, 'sine', .1, 36, .2); }
+      if (beatT <= 0 && !SONG.playing()) { beatT = .95; tone(58, .16, 'sine', .14, 40); tone(52, .14, 'sine', .1, 36, .2); }
       if (gurT <= 0) { gurT = R(4, 9); const d = R(.6, 1.3); noise(d, 'lowpass', R(160, 260), 8, .14, R(60, 110)); tone(R(70, 110), d, 'sawtooth', .025, R(40, 60)); }
     },
     shot() { if (!ok()) return; tone(1300, .12, 'square', .06, 380); tone(2400, .06, 'sine', .05, 900); },

@@ -131,7 +131,7 @@ function fireOnce(target, aim) {
   G.heat += HEAT().add; G.firedT = .25; if (G.heat >= 1) overheat();
   if (!tg && !aim) b.th = SUBS.th;
   if (G.pu.triple > 0) { shoot(from, null, false, -.4); shoot(from, null, false, .4); }
-  SUB.muzzle.material.opacity = 1; BZ.shot(); G.shots++;
+  SUB.muzzle.material.opacity = 1; if (!SONG.shot()) BZ.shot(); G.shots++;       // przy muzyce strzał gra nutę w rytmie
 }
 const LASER = new T.Mesh(new T.CylinderGeometry(.05, .05, 1, 8, 1, true), new T.MeshBasicMaterial({ color: new T.Color(1.7, 1.5, .4), transparent: true, opacity: .7, depthWrite: false, blending: T.AdditiveBlending }));
 LASER.geometry.translate(0, .5, 0); LASER.geometry.rotateX(PI/2); LASER.visible = false; scene.add(LASER); let laserT = 0;
@@ -230,12 +230,18 @@ function startLevel(lv) {
   Object.assign(SUBS, { s: 3, th: 0, thV: 0, v: 5, inv: 0, fireT: 0 });
   planLevel(G.lv); forkInit(D); if (D.boss === 'tapeworm') spawnBoss({ boss: 'tapeworm', s: 0 }); if (D.chase) spawnBoss({ boss: 'chase', s: -30 });
   $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; $('bossBar').hidden = true; $('glass').innerHTML = ''; ctrlUI(); setCamUI(); hudPower(); hudBump('vits'); hudBump('kills');
-  camSnap = true; driveSub(0); updateCamera(0); BZ.ambient(true); banner(`${G.lv + 1}. ${D.name}`); BZ.gulp(); if (G.lv === 1) G.later.push({ t: G.t + 1.2, fn: () => SFX.burp() });
+  camSnap = true; driveSub(0); updateCamera(0); BZ.ambient(true); musicStart(D); banner(`${G.lv + 1}. ${D.name}`); BZ.gulp(); if (G.lv === 1) G.later.push({ t: G.t + 1.2, fn: () => SFX.burp() });
   G.later.push({ t: G.t + 1.6, fn: () => say(D.say, true, true) });
   if (G.ctrl === 'tilt' && !IS_TEST) { tilt.cal = true; enableTilt(TILT_BASE).then(ok => { tilt.on = ok; if (!ok) { G.ctrl = 'buttons'; ctrlUI(); say('Przechylanie nie działa na tym urządzeniu. Włączam przyciski.'); } }); }
 }
+// muzyka (lib/audio/songplayer.js): utwór poziomu (LEVELS[i].song), warstwy z postępem trasy, BOOST / turbo = szybciej,
+// potworek = mini-szef albo złodziejka / goniąca kupa tuż za łodzią, szef = walka z szefem. W ?test bez muzyki.
+function musicStart(D) { if (IS_TEST || !AU.ctx || !AU.master) return; SONG.init(AU.ctx, AU.master, { muted: AU.muted, vol: .55 }); SONG.set({ progress: 0, boost: false, monster: false, boss: false }); SONG.play(SONGS[D.song]); }
+function musicUpdate() { if (!SONG.playing()) return; const fb = fightBoss(), th = behind(), A = G.appx, end = GUT.gate ? GUT.gate.s : GUT.L;
+  SONG.set({ progress: G.out ? 1 : A && A.prog != null ? A.prog : clamp(SUBS.s/end, 0, 1), boost: IN.fwd > .5 || G.pu.turbo > 0, boss: !!(fb && !fb.mini), monster: !!(fb && fb.mini) || !!(th && SUBS.s - th.s < 18) });
+  SONG.tick(); }
 function update(dt) {
-  if (!G.run || G.paused) return; G.t += dt;
+  if (!G.run || G.paused) return; G.t += dt; musicUpdate();
   for (let i = G.later.length - 1; i >= 0; i--) if (G.later[i].t <= G.t) { const f = G.later[i].fn; G.later.splice(i, 1); f(); }
   if (G.out) { outUpdate(dt); return; }
   driveSub(dt); updateEnts(dt); updateBullets(dt);
@@ -290,7 +296,7 @@ if (Q.has('wszystkie')) LEVELS.forEach((d, i) => PROG[i] = PROG[i] || 1);
 const lvOpen = i => i === 0 || (PROG[i - 1] || 0) > 0;
 function stars() { const kr = G.kills/Math.max(1, G.badTotal), vr = (G.vits + G.lost*.5)/Math.max(1, G.vitTotal), A = G.adult; return 1 + (kr >= (A ? .65 : .45) ? 1 : 0) + (vr >= (A ? .6 : .45) && G.goodHit <= (A ? 1 : 2) && (!A || G.hits <= 8) ? 1 : 0); }
 function finish() {
-  if (G.ended) return; G.ended = true; G.run = false; BZ.stop(); BZ.win(); const st = stars(); PROG[G.lv] = Math.max(PROG[G.lv] || 0, st); try { localStorage.setItem('brzuszek-postep', JSON.stringify(PROG)); } catch (e) {}
+  if (G.ended) return; G.ended = true; G.run = false; BZ.stop(); SONG.stop(1.5); BZ.win(); const st = stars(); PROG[G.lv] = Math.max(PROG[G.lv] || 0, st); try { localStorage.setItem('brzuszek-postep', JSON.stringify(PROG)); } catch (e) {}
   $('hud').hidden = true; $('cockpit').hidden = true; $('end').hidden = false; LASER.visible = false;
   $('endTitle').textContent = G.lv === LEVELS.length - 1 ? 'Hurra! Cała trasa!' : `${LV().name} — zaliczone!`;
   $('endStars').innerHTML = [0, 1, 2].map(k => SVG.star(k < st, k < st ? 'on' : '')).join('');
@@ -308,7 +314,7 @@ const SVG = {
   again: '<svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2-5" fill="none" stroke="#3a1428" stroke-width="2.6" stroke-linecap="round"/><path d="M4 3v5h5" fill="none" stroke="#3a1428" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 function showMenu() {
-  appxAbort(); clearEnts(); outClear(); G.run = false; G.ended = false; BZ.stop(); $('end').hidden = $('pause').hidden = $('hud').hidden = true; $('cockpit').hidden = true; $('menu').hidden = false; $('sub').hidden = true;
+  appxAbort(); clearEnts(); outClear(); G.run = false; G.ended = false; BZ.stop(); SONG.stop(.4); $('end').hidden = $('pause').hidden = $('hud').hidden = true; $('cockpit').hidden = true; $('menu').hidden = false; $('sub').hidden = true;
   if (window.speechSynthesis) speechSynthesis.cancel();
   $('levels').innerHTML = LEVELS.map((d, i) => `<button class="lvl${lvOpen(i) ? '' : ' locked'}" data-i="${i}" style="--c:${MAP_COL[i]}"><b>${i + 1}</b><em>${d.name}</em>` +
     `<span class="st">${[0, 1, 2].map(k => SVG.star(k < (PROG[i] || 0))).join('')}</span>${lvOpen(i) ? '' : `<span class="lk">${SVG.lock}</span>`}</button>`).join('');
@@ -330,8 +336,8 @@ document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click'
 { const f = ['fire', 'fireL'].map($); f.forEach(b => { b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (_) {} PAD.fire = 1; b.classList.add('on'); critAudioInit(); });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, () => { PAD.fire = 0; b.classList.remove('on'); })); }); }
 tap('bCam', nextCam); tap('bCal', () => { tilt.cal = true; say('Środek ustawiony.', false); }); tap('bBomb', useBomb);
-tap('bPause', () => { G.paused = true; $('pause').hidden = false; BZ.stop(); if (window.speechSynthesis) speechSynthesis.cancel(); });
-tap('bResume', () => { G.paused = false; $('pause').hidden = true; BZ.ambient(true); });
+tap('bPause', () => { G.paused = true; $('pause').hidden = false; BZ.stop(); SONG.pause(true); if (window.speechSynthesis) speechSynthesis.cancel(); });
+tap('bResume', () => { G.paused = false; $('pause').hidden = true; BZ.ambient(true); SONG.pause(false); });
 tap('bRestart', () => startLevel(G.lv)); tap('bAgain', () => startLevel(G.lv)); tap('bNext', () => startLevel(G.lv + 1));
 tap('bHome', showMenu); tap('bHome2', showMenu); tap('bGames', () => { location.href = '../'; }); tap('pathTeeth', () => { location.href = '../mikrodoktor/'; });
 const sndIcons = () => { for (const id of ['bSnd', 'bSnd2']) $(id).innerHTML = G.muted ? SVG_IKONY.cisza : SVG_IKONY.glos; };
