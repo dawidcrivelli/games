@@ -61,7 +61,41 @@ const angD = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 // ---------- napisy, lektor, baner ----------
 let subT = 0;
-function say(txt, voice = true) { $('sub').textContent = txt; $('sub').hidden = false; subT = Math.max(3.5, txt.length*.075); if (voice) lektor(txt, { pilne: 1 }); }
+function say(txt, voice = true, pilne = false) { $('sub').textContent = txt; $('sub').hidden = false; subT = Math.max(3.5, txt.length*.075); if (voice) speak(txt, pilne); }
+// lektor: tylko w trybie Dziecko (dorosły czyta napisy); krótsza wersja zdania (napis zostaje pełny); każde zdanie raz na poziom;
+// nie przerywa sam siebie — zwykły komunikat w trakcie mówienia zostaje tylko napisem; pilne (wstęp poziomu, szef, koniec) przerywa
+const VOICE = {
+  'Połknięci! Płyniemy przełykiem w dół. Strzelaj do złych bakterii, zbieraj witaminki!': 'Połknięci! Strzelaj do złych bakterii, zbieraj witaminki!',
+  'Żołądek! Na dole jest kwas — świeci na zielono. Uważaj na krople z sufitu!': 'Żołądek! Na dole jest kwas. Płyń wyżej.',
+  'Jelito cienkie: las kosmków! Tutaj ciało łapie witaminki — zbierz jak najwięcej.': 'Jelito cienkie! Zbieraj witaminki.',
+  'Jelito grube! Tu mieszka mnóstwo dobrych bakterii — tych niebieskich i różowych nie strzelaj. Bańki gazu dają turbo!': 'Jelito grube! Niebieskich i różowych bakterii nie strzelaj.',
+  'Ostatni odcinek! Coś wielkiego toczy się za nami… Szybko, do wyjścia!': 'Ostatni odcinek! Szybko, do wyjścia!',
+  'Gronkowiec! Trafiony rozpada się na małe kulki.': 'Gronkowiec! Strzelaj!', 'Paciorkowiec — długi łańcuszek. Strzelaj po kolei!': 'Paciorkowiec! Strzelaj po kolei.',
+  'Spiralka wierci się w ścianie. Trzy strzały!': 'Spiralka! Trzy strzały.', 'Wirus-jeżyk! Kłuje — omiń go albo zestrzel.': 'Wirus-jeżyk! Omiń albo zestrzel.',
+  'Glut! Spada z sufitu i klei się do szyby.': 'Glut! Klei się do szyby.',
+  'To dobra bakteria — niebieska albo różowa, z aureolką. Nie strzelaj! Dotknij jej, to będzie ci pomagać.': 'Dobra bakteria! Nie strzelaj. Dotknij jej.',
+  'Kawałek jedzenia! Omiń go albo rozstrzel.': 'Jedzenie! Omiń albo rozstrzel.', 'Bańka gazu! Wpłyń w nią — pierd-turbo!': 'Bańka gazu! Wpłyń w nią.',
+  'Kupa się toczy! Omiń ją albo rozstrzel.': 'Kupa! Omiń albo rozstrzel.', 'Żółć tryska ze ściany! Płyń drugą stroną albo poczekaj, aż przestanie.': 'Żółć! Płyń drugą stroną.',
+  'Kapsułka z niespodzianką! Wpłyń w nią.': 'Kapsułka! Wpłyń w nią.', 'Nitki śluzu! Omiń je bokiem — kleją się.': 'Śluz! Omiń bokiem.',
+  'Fałda z dziurą! Płyń do świecącej dziury.': 'Płyń do świecącej dziury!', 'Pancernik ma tarczę! Płyń w bok i strzelaj z boku.': 'Pancernik! Strzelaj z boku.',
+  'Skoczek robi uniki! Strzelaj kilka razy.': 'Skoczek! Strzelaj kilka razy.',
+  'Uwaga, z tyłu płynie złodziejka witaminek! Uciekaj w bok. Zestrzel ją, to odda witaminki.': 'Złodziejka z tyłu! Uciekaj w bok.',
+  'Królowa Gronkowców! Wypuszcza małe gronkowce. Strzelaj w królową!': 'Królowa Gronkowców! Strzelaj w królową!',
+  'Pancernik ma tarczę! Płyń w bok i strzelaj z boku, kiedy tarcza nie patrzy!': 'Pancernik! Strzelaj z boku.',
+  'Wirus-Jeżozwierz strzela kolcami! Wpłyń w dziurę między kolcami!': 'Wpłyń w dziurę między kolcami!',
+  'Mama Owsik chowa się w dziurach! Strzelaj, kiedy wyjdzie!': 'Mama Owsik! Strzelaj, kiedy wyjdzie.',
+  'Bąbel gazów! Przebij go — będzie wielki pierd!': 'Bąbel gazów! Przebij go!',
+  'Fuj, śluz! Klei się i spowalnia. Stuknij szybę, żeby zetrzeć.': 'Fuj, śluz! Stuknij szybę.', 'Bum! Fałda jest zamknięta. Płyń do świecącej dziury!': 'Bum! Płyń do świecącej dziury.',
+  'Au! Kwas na dnie szczypie! Płyń wyżej po ścianie.': 'Au, kwas! Płyń wyżej.', 'Dobra bakteria płynie z nami! Będzie zjadać złe.': 'Dobra bakteria płynie z nami!',
+  'Złodziejka ukradła witaminki! Zestrzel ją, to je odda!': 'Złodziejka! Zestrzel ją.', 'Krople kwasu kapią z sufitu! Omiń je albo zestrzel.': 'Krople kwasu! Omiń je.',
+  'Fala! Ściana się zaciska i pcha nas do przodu.': 'Fala! Pcha nas do przodu.', 'Ojej! To dobra bakteria! Nie strzelaj do niej.': 'Ojej! To dobra bakteria!',
+  'Złote drzwi! Tam jest wyrostek — boczny tunel ze skarbami. Chcesz zajrzeć? Płyń do drzwi!': 'Złote drzwi! Chcesz zajrzeć? Płyń do nich.',
+  'Wpływamy do wyrostka! Zbieraj złote gwiazdki.': 'Wyrostek! Zbieraj gwiazdki.', 'Ślepy zaułek — wracamy do jelita grubego!': 'Ślepy zaułek! Wracamy.',
+  'Antybiotyk zabił złe bakterie… ale dobre też się przestraszyły! Dlatego antybiotyk bierzemy tylko, kiedy trzeba.': 'Antybiotyk! Dobre bakterie też się przestraszyły.',
+};
+function speak(txt, pilne) { if (G.adult || IS_TEST || !window.speechSynthesis) return; const v = VOICE[txt] || txt; if (G.spoken && G.spoken.has(v)) return;
+  if (!pilne && (speechSynthesis.speaking || speechSynthesis.pending)) return;
+  if (G.spoken) G.spoken.add(v); lektor(v, { pilne: 1 }); }
 function banner(txt, cls) { const d = document.createElement('div'); d.className = 'banner ' + (cls || ''); d.textContent = txt; $('fx').append(d); G.later.push({ t: G.t + 2.6, fn: () => d.remove() }); }
 function flash(col) { const f = $('flash'); f.style.background = col; f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
 function hudBump(id) { const el = $(id + 'N'); el.textContent = G[id]; el.parentNode.classList.remove('bump'); void el.offsetWidth; el.parentNode.classList.add('bump'); }
@@ -150,7 +184,7 @@ function driveSub(dt) {
   const prevS = S.s; S.v += clamp(want - S.v, -9*dt, (G.pu.turbo > 0 ? 14 : 5)*dt); S.s += S.v*dt;
   // granice: szef zagradza drogę, zamknięty zwieracz
   const fb = fightBoss(); if (fb && fb.arena) S.s = Math.min(S.s, fb.s - fb.r - SUB_R - 9);       // arena: szef ~10 przed łodzią
-  foldSub(dt, prevS);
+  foldSub(dt, prevS); forkUpdate(dt, prevS);
   if (GUT.gate && GUT.gate.open < .85) S.s = Math.min(S.s, GUT.gate.s - 3.5);
   S.s = Math.max(1, S.s); S.inv = Math.max(0, S.inv - dt); S.fireT -= dt;
   // świat: łódź tuż nad ścianą pod kątem th, dziób wzdłuż jelita, dno łodzi do ściany (jak w rynnie)
@@ -187,17 +221,17 @@ function updateCamera(dt) {
 // ---------- poziom ----------
 function startLevel(lv) {
   critAudioInit(); if (!IS_TEST) goFS(); G.lv = clamp(lv, 0, LEVELS.length - 1); const D = LV();
-  clearEnts(); outClear(); const g = gutBuild(D, G.lv, LITE); scene.add(g.g); for (const k in g) if (k === 'waves') g.waves.fill(-99);
+  appxAbort(); clearEnts(); outClear(); const g = gutBuild(D, G.lv, LITE); scene.add(g.g); for (const k in g) if (k === 'waves') g.waves.fill(-99);
   scene.fog = new T.FogExp2(D.fog, .022); scene.background = new T.Color(D.fog); hemi.color.set(D.sss).lerp(new T.Color(0xffffff), .5); hemi.groundColor.set(D.fog);
   Object.assign(G, { run: true, paused: false, ended: false, ending: false, out: false, t: 0, later: [], said: {}, sayQ: [], pu: {}, bombs: 0, kills: 0, vits: 0, streak: 0, vitT: 0, hits: 0, lost: 0, goodHit: 0, farts: 0, helpKills: 0,
     shots: 0, pen: 0, penMax: 0, shake: 0, chainId: 0, planI: 0, boss: null, mini: null, bossOn: false, waveT: 3, dropT: 2, bossS: GUT.L - 48, endT: 0, outT: 0,
-    heat: 0, hot: 0, firedT: 0, scrapeT: 0, scrapeFx: 0, overheats: 0, slowT: 0, acidT: 0, acidTime: 0, bumps: 0, helpArmy: 0 });
+    heat: 0, hot: 0, firedT: 0, scrapeT: 0, scrapeFx: 0, spoken: new Set(), appx: null, appxStars: 0, overheats: 0, slowT: 0, acidT: 0, acidTime: 0, bumps: 0, helpArmy: 0 });
   $('fire').classList.remove('hot'); $('fireL').classList.remove('hot');
   Object.assign(SUBS, { s: 3, th: 0, thV: 0, v: 5, inv: 0, fireT: 0 });
-  planLevel(G.lv); if (D.boss === 'tapeworm') spawnBoss({ boss: 'tapeworm', s: 0 }); if (D.chase) spawnBoss({ boss: 'chase', s: -30 });
+  planLevel(G.lv); forkInit(D); if (D.boss === 'tapeworm') spawnBoss({ boss: 'tapeworm', s: 0 }); if (D.chase) spawnBoss({ boss: 'chase', s: -30 });
   $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; $('bossBar').hidden = true; $('glass').innerHTML = ''; ctrlUI(); setCamUI(); hudPower(); hudBump('vits'); hudBump('kills');
   camSnap = true; driveSub(0); updateCamera(0); BZ.ambient(true); banner(`${G.lv + 1}. ${D.name}`); BZ.gulp(); if (G.lv === 1) G.later.push({ t: G.t + 1.2, fn: () => SFX.burp() });
-  G.later.push({ t: G.t + 1.6, fn: () => say(D.say) });
+  G.later.push({ t: G.t + 1.6, fn: () => say(D.say, true, true) });
   if (G.ctrl === 'tilt' && !IS_TEST) { tilt.cal = true; enableTilt(TILT_BASE).then(ok => { tilt.on = ok; if (!ok) { G.ctrl = 'buttons'; ctrlUI(); say('Przechylanie nie działa na tym urządzeniu. Włączam przyciski.'); } }); }
 }
 function update(dt) {
@@ -262,7 +296,7 @@ function finish() {
   $('endStars').innerHTML = [0, 1, 2].map(k => SVG.star(k < st, k < st ? 'on' : '')).join('');
   $('endInfo').innerHTML = `🦠 ${G.kills} złych bakterii${G.helpKills ? ` (+${G.helpKills} zjadły pomocniki)` : ''} &nbsp; 💊 ${G.vits} witaminek &nbsp; 💨 ${G.farts} pierdów${G.goodHit ? ` &nbsp; 😢 ${G.goodHit}× dobra bakteria` : ''}`;
   $('bNext').hidden = G.lv >= LEVELS.length - 1; drawEndMap();
-  lektor(st === 3 ? 'Trzy gwiazdki! Super doktor!' : st === 2 ? 'Dwie gwiazdki! Brawo!' : 'Udało się! Spróbuj zebrać więcej witaminek.', { pilne: 1 });
+  speak(st === 3 ? 'Trzy gwiazdki! Super doktor!' : st === 2 ? 'Dwie gwiazdki! Brawo!' : 'Udało się! Spróbuj zebrać więcej witaminek.', true);
 }
 function drawEndMap() { const c = $('endMap'), h = Math.round(Math.min(innerHeight*.62, 260)), w = Math.round(h*100/170); c.width = w*2; c.height = h*2; c.style.width = w + 'px'; c.style.height = h + 'px';
   mapDraw(c.getContext('2d'), w*2, h*2, Math.min(G.lv + 1, LEVELS.length - 1), G.lv + 1 >= LEVELS.length ? 1 : 0, { t: G.t }); }
@@ -274,12 +308,12 @@ const SVG = {
   again: '<svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2-5" fill="none" stroke="#3a1428" stroke-width="2.6" stroke-linecap="round"/><path d="M4 3v5h5" fill="none" stroke="#3a1428" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 function showMenu() {
-  clearEnts(); outClear(); G.run = false; G.ended = false; BZ.stop(); $('end').hidden = $('pause').hidden = $('hud').hidden = true; $('cockpit').hidden = true; $('menu').hidden = false; $('sub').hidden = true;
+  appxAbort(); clearEnts(); outClear(); G.run = false; G.ended = false; BZ.stop(); $('end').hidden = $('pause').hidden = $('hud').hidden = true; $('cockpit').hidden = true; $('menu').hidden = false; $('sub').hidden = true;
   if (window.speechSynthesis) speechSynthesis.cancel();
   $('levels').innerHTML = LEVELS.map((d, i) => `<button class="lvl${lvOpen(i) ? '' : ' locked'}" data-i="${i}" style="--c:${MAP_COL[i]}"><b>${i + 1}</b><em>${d.name}</em>` +
     `<span class="st">${[0, 1, 2].map(k => SVG.star(k < (PROG[i] || 0))).join('')}</span>${lvOpen(i) ? '' : `<span class="lk">${SVG.lock}</span>`}</button>`).join('');
   $('levels').querySelectorAll('.lvl').forEach(b => b.addEventListener('click', e => { e.preventDefault(); const i = +b.dataset.i; critAudioInit(); if (!lvOpen(i)) { BZ.bump(); return; } startLevel(i); }));
-  ctrlUI(); drawMenuMap(); menuBg();
+  ctrlUI(); drawMenuMap(); menuBg(); menuStill = false;
 }
 function drawMenuMap() { const c = $('menuMap'), h = Math.round(innerHeight*.86), w = Math.round(h*100/170); c.width = w*2; c.height = h*2; c.style.width = w + 'px'; c.style.height = h + 'px';
   const last = Math.max(0, LEVELS.findIndex((d, i) => !lvOpen(i + 1))); mapDraw(c.getContext('2d'), w*2, h*2, last < 0 ? LEVELS.length - 1 : last, 0, { big: true, t: performance.now()/1000 }); }
@@ -308,12 +342,13 @@ $('bGames').innerHTML = $('bHome').innerHTML = $('bHome2').innerHTML = SVG_IKONY
 let mapN = 0; const MAPC = $('map'), MAPX = MAPC.getContext('2d');
 function drawMiniMap() { const h = Math.round(Math.min(innerHeight*.42, 170)), w = Math.round(h*100/170), dpr = Math.min(2, devicePixelRatio || 1);
   if (MAPC.width !== w*dpr) { MAPC.width = w*dpr; MAPC.height = h*dpr; MAPC.style.width = w + 'px'; MAPC.style.height = h + 'px'; }
-  mapDraw(MAPX, MAPC.width, MAPC.height, G.lv, clamp(SUBS.s/(GUT.gate ? GUT.gate.s + 2 : GUT.L), 0, 1), { t: G.t }); $('mapName').textContent = LV().name; }
+  const A = G.appx && G.appx.phase === 'in' ? G.appx : null;
+  mapDraw(MAPX, MAPC.width, MAPC.height, G.lv, A ? A.prog : clamp(SUBS.s/(GUT.gate ? GUT.gate.s + 2 : GUT.L), 0, 1), { t: G.t, appx: A ? clamp(SUBS.s/GUT.L, 0, 1) : null }); $('mapName').textContent = A ? APPX.name : LV().name; }
 // prędkościomierz w kabinie
 function cockpitUI() { if (G.cam !== 0) return; $('needle').setAttribute('transform', `rotate(${-120 + clamp(SUBS.v/24, 0, 1)*240} 0 0)`); }
 
 // ---------- ekran, pętla ----------
-function fit() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, QUAL[QT].pr)); renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix(); if (POST) postSize(POST); if (!$('menu').hidden) drawMenuMap(); }
+function fit() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, QUAL[QT].pr)); renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix(); if (POST) postSize(POST); if (!$('menu').hidden) drawMenuMap(); menuStill = false; }
 addEventListener('resize', fit);
 // lusterko wsteczne (pościg tasiemca / wielkiej kupy): druga, mała kamera patrzy do tyłu; obraz w ramce u góry ekranu
 const rearCam = new T.PerspectiveCamera(55, 2.4, .1, 90); scene.add(rearCam);
@@ -334,8 +369,12 @@ function hideNearCam() { _hid.length = 0; if (!G.run || G.out) return; _seg.set(
     const near = _cq.distanceTo(camera.position) < r + (G.cam === 0 ? .4 : 1.2) || G.cam !== 0 && e.s < SUBS.s + 1 && _seg.closestPointToPoint(_cq, true, _cr).distanceTo(_cq) < r + .3;
     if (near) { g.visible = false; _hid.push(g); } } }
 function draw() { hideNearCam(); if (POST) postRender(POST, scene, camera); else renderer.render(scene, camera); for (const g of _hid) g.visible = true; drawMirror(); }
+// menu: tło rysowane raz (bez animacji — płynność przeglądarki w menu); menuStill = false → narysuj ponownie (pokazanie menu, zmiana rozmiaru)
+let menuStill = false;
 function frame(dt) {
-  update(dt); if (!G.run && !$('menu').hidden && GUT) { SUBS.s = (SUBS.s - 20 + dt*1.1) % (GUT.L - 100) + 20; G.t += dt; driveSubIdle(dt); }
+  if (!G.run && !G.out && !$('menu').hidden) { if (menuStill || !GUT) return; menuStill = true; driveSubIdle(0); menuCamera(); gutUpdate(G.t, 0); draw(); return; }
+  menuStill = false;
+  update(dt);
   if (G.run || G.out) updateCamera(dt); else menuCamera(); gutUpdate(G.t, dt); updateSparks(dt); updatePuffs(dt); updateMotes(); cockpitUI();
   if (G.run && ++mapN % 2 === 0) drawMiniMap(); draw();
 }
@@ -353,7 +392,7 @@ if (Q.has('poziom') && !IS_TEST) startLevel(G.lv);
 // ---------- ?test ----------
 // bot: płynie po witaminki i kapsułki, strzela do najbliższej złej bakterii, omija dobre i wirusy; bot=null — nikt nie gra (łódź płynie sama)
 function botInput(skill = 1) {
-  const S = SUBS; let goal = null, gs = 1e9; for (const e of ents) { if (e.dead || e.s < S.s + 2 || e.s > S.s + 30) continue; if (e.kind === 'vit' || e.kind === 'power' || e.kind === 'gas' || e.good && !e.follow) { const sc = e.s - S.s; if (sc < gs) { gs = sc; goal = e; } } }
+  const S = SUBS; let goal = null, gs = 1e9; for (const e of ents) { if (e.dead || e.s < S.s + 2 || e.s > S.s + 30) continue; if (e.kind === 'vit' || e.kind === 'star' || e.kind === 'power' || e.kind === 'gas' || e.good && !e.follow) { const sc = e.s - S.s; if (sc < gs) { gs = sc; goal = e; } } }
   let avoid = null; for (const e of ents) if (!e.dead && (e.bad && e.kind !== 'thief' || e.kind === 'food' || e.kind === 'puddle' || e.kind === 'mucus') && e.s > S.s && e.s < S.s + 9 && Math.abs(angD(e.th, S.th)) < (e.kind === 'mucus' ? 1.1 : .7) && (e.d > gutR(e.s)*.4 || e.d < 1.6)) avoid = e;
   let want = goal ? clamp(angD(goal.th, 0), -1.25, 1.25) : 0; if (avoid) want = clamp(S.th + (angD(S.th, avoid.th) > 0 ? 1 : -1)*.9, -1.25, 1.25);
   const D = LV(); if (D.liquid && D.liquid.acid && Math.abs(want) < .6) want = (S.th >= 0 ? 1 : -1)*.7;        // żołądek: z dala od kwasu na dnie
@@ -362,6 +401,7 @@ function botInput(skill = 1) {
   const ar = fightBoss(); if (ar && ar.boss === 'armor') want = clamp(ar.shieldTh + (angD(S.th, ar.shieldTh) >= 0 ? 1 : -1)*1.1, -1.25, 1.25);       // pancernik: z boku tarczy
   if (ar && ar.boss === 'virusKing') { const sp = ents.find(e => e.kind === 'spike' && e.s > S.s && e.s - S.s < 16); if (sp && ar.gapTh !== undefined) want = ar.gapTh; }
   for (const e of ents) if (e.kind === 'armor' && !e.dead && e.s > S.s && e.s - S.s < 25) want = clamp(e.shieldTh + (angD(S.th, e.shieldTh) >= 0 ? 1 : -1)*1, -1.25, 1.25);
+  const fk = G.fork; if (fk && !fk.done && !G.appx && fk.s > S.s && fk.s - S.s < 22) want = window.TEST && TEST.skipFork ? -Math.sign(fk.th)*.4 : fk.th;       // drzwi do wyrostka (test: TEST.skipFork — omija)
   const f = folds().find(f => f.s > S.s && f.s - S.s < 26); if (f) want = f.th;                                         // fałda: do dziury
   PAD.left = PAD.right = 0; const err = want - S.th; keys.right = err > .1 ? 1 : 0; keys.left = err < -.1 ? 1 : 0;
   keys.fwd = G.boss && G.boss.boss === 'tapeworm' || G.boss && G.boss.boss === 'chase' || skill > .5 ? 1 : 0; if (f && f.s - S.s < 8 && Math.abs(angD(f.th, S.th)) > .3) keys.fwd = 0, keys.back = 1; else keys.back = 0;
@@ -371,7 +411,7 @@ function botInput(skill = 1) {
 if (IS_TEST) { G.later = []; window.TEST = { G, SUBS, ents, plan, LEVELS, folds, fightBoss, start: startLevel, startLevel, showMenu, hitEnt, spawnEnt, useBomb, nextCam, setCam(k) { G.cam = k; setCamUI(); camSnap = true; }, tapAt, autoTarget,
   step(sec, dt = 1/30, bot) { for (let t = 0; t < sec && G.run; t += dt) { if (bot !== undefined && bot !== null) botInput(bot); else if (bot === null) { for (const k in keys) keys[k] = 0; } frame0(dt); } if (G.run) { camSnap = true; updateCamera(0); drawMiniMap(); } return this.stats(); },
   stats() { return { lv: G.lv, s: +SUBS.s.toFixed(1), L: GUT && +GUT.L.toFixed(0), t: +G.t.toFixed(1), run: G.run, ended: G.ended, kills: G.kills, bad: G.badTotal, vits: G.vits, vitTotal: G.vitTotal, hits: G.hits, goodHit: G.goodHit, pen: G.pen, penMax: G.penMax, boss: G.boss && G.boss.boss, bossHp: G.boss && G.boss.hp, mini: G.mini && G.mini.boss, ents: ents.length, stars: G.ended ? stars() : null,
-    bumps: G.bumps, scrape: +(G.scrapeT || 0).toFixed(1), overheats: G.overheats, acid: +G.acidTime.toFixed(1), farts: G.farts }; },
+    bumps: G.bumps, appx: G.appxStars + (G.appx ? '*' : ''), scrape: +(G.scrapeT || 0).toFixed(1), overheats: G.overheats, acid: +G.acidTime.toFixed(1), farts: G.farts }; },
   render() { draw(); }, frame, camera, scene }; draw(); }
 else requestAnimationFrame(loop);
 function frame0(dt) { update(dt); updateCamera(dt); gutUpdate(G.t, dt); updateSparks(dt); updatePuffs(dt); }

@@ -36,7 +36,8 @@ esica, odbytnica ~15 cm, odbyt. W grze jelito cienkie skrócone ok. 5×, reszta 
 | 6 | **Jelito grube** | brązowawe, garby (haustra), ciemniej | **bańki gazu = pierd-turbo**, kupy-głazy toczą się z naprzeciwka, owsiki, tłumy dobrych bakterii (nie strzelać!) | wielki korek-kupa do rozstrzelania |
 | 7 | **Odbytnica — finał** | coraz ciaśniej | **wielka kupa goni od tyłu** („Uciekaj!”), pierd-turbo | zwieracz się otwiera → wystrzał, plusk w sedesie, spuszczanie wody, „Hurra!” |
 
-Pierwsza wersja łączy niektóre odcinki (dwunastnica z jelitem cienkim, kątnica z grubym — wyrostek później).
+Pierwsza wersja łączy niektóre odcinki (dwunastnica z jelitem cienkim, kątnica z grubym). Wyrostek jest: złote drzwi w ścianie jelita grubego tuż za startem
+→ boczny, ślepo zakończony tunel z 5 złotymi gwiazdkami (pokój bonusowy, `appendix.js`), potem powrót za drzwi.
 
 ## Bakterie i stwory (bogato!)
 
@@ -71,7 +72,6 @@ Pan Doktor komentuje z zewnątrz („Ojej, ale mnie łaskocze!”), finał w sed
 ## Później
 
 - Zwierzęta z Kliniki: żyrafa (2-metrowy przełyk = zjeżdżalnia), słoń (wielka okrężnica), krowa (4 komory żołądka!), pingwin (ryby w żołądku).
-- Wyrostek jako rozwidlenie trasy.
 - Ciekawostki dla rodzica na mapie („jedzenie jedzie tędy 1–3 dni”).
 - Wspólne menu z Ząbkami (dziś: przełącznik ścieżek prowadzi do drugiej strony).
 

@@ -184,6 +184,13 @@ function mkVit(i) {
   return { g, r: .6, anim(t, dt) { g.rotation.y += dt*3; g.rotation.x = .5; } };
 }
 let _glowTex = null;
+// złota gwiazdka (skarb w wyrostku): wypukła, świeci, kręci się; też jako znak nad drzwiami do wyrostka
+const STAR_M = gloss(0xffc83a, { emissive: 0x8a5200, roughness: .25, metalness: .3 });
+function starGeo() { if (starGeo.g) return starGeo.g; const sh = new T.Shape(); for (let i = 0; i <= 10; i++) { const a = i/10*TAU + PI/2, r = i % 2 ? .24 : .58; i ? sh.lineTo(Math.cos(a)*r, Math.sin(a)*r) : sh.moveTo(Math.cos(a)*r, Math.sin(a)*r); }
+  const g = new T.ExtrudeGeometry(sh, { depth: .12, bevelEnabled: true, bevelThickness: .1, bevelSize: .06, bevelSegments: 2 }); g.translate(0, 0, -.06); return (starGeo.g = g); }
+function mkStar() { const g = new T.Group(), st = new T.Mesh(starGeo(), STAR_M); st.castShadow = true; g.add(st);
+  const glow = new T.Sprite(new T.SpriteMaterial({ map: GLOW_TEX(), color: 0xffd060, transparent: true, opacity: .55, depthWrite: false, blending: T.AdditiveBlending })); glow.scale.setScalar(2.2); g.add(glow);
+  return { g, r: .65, anim(t) { st.rotation.y = t*2.4; st.position.y = Math.sin(t*3)*.08; glow.material.opacity = .45 + Math.sin(t*5)*.15; } }; }
 function GLOW_TEX() { return _glowTex || (_glowTex = tex(64, 64, (g, w) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.35, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); })); }
 const PU = {
   triple: { ico: '🔱', c: 0x7affc8, name: 'Potrójny strzał!' }, laser: { ico: '⚡', c: 0xfff06a, name: 'Laser!' }, shield: { ico: '🛡️', c: 0x7ac8ff, name: 'Tarcza ze śluzu!' },

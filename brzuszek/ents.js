@@ -52,9 +52,10 @@ function planLevel(lv) {
   if (D.jets) for (let s = 80; s < end; s += rr(70, 95)) add({ s, kind: 'jet', th: rr(.7, 1.3)*(rnd() < .5 ? -1 : 1) });
   for (let s = 140; s < end; s += rr(150, 220)) if (clear(s)) add({ s, kind: 'mucus', th: rr(-.6, .6) });
   // fałdy z dziurą: przed każdą łuk witaminek prowadzi do dziury; wokół fałdy pusto (nic nie utknie w błonie)
-  const foldS = []; if (D.folds) for (let s = 75; s < end - 20; s += rr(D.folds[0], D.folds[1])) { if (!clear(s) || Math.abs(s - midS) < 45) continue; foldS.push(s); const th = D.liquid && D.liquid.acid ? (rnd() < .5 ? -1 : 1)*rr(.6, .95) : rr(-.9, .9); add({ s, kind: 'fold', th, lead: 1 });       // żołądek: dziura na ścianie, nie w kwasie na dnie
+  const foldS = []; if (D.folds) for (let s = 75; s < end - 20; s += rr(D.folds[0], D.folds[1])) { if (!clear(s) || Math.abs(s - midS) < 45 || D.fork && Math.abs(s - D.fork.s) < 24) continue; foldS.push(s); const th = D.liquid && D.liquid.acid ? (rnd() < .5 ? -1 : 1)*rr(.6, .95) : rr(-.9, .9); add({ s, kind: 'fold', th, lead: 1 });       // żołądek: dziura na ścianie, nie w kwasie na dnie
     for (let i = 0; i < 4; i++) { add({ s: s - 11 + i*2.2, kind: 'vit', th: th*(.4 + i*.2), v: i, lead: 1 }); vitN++; } }
-  for (let i = plan.length - 1; i >= 0; i--) { const o = plan[i]; if (o.lead || !foldS.some(f => Math.abs(o.s - f) < 7)) continue; if (BAD[o.kind]) badN -= o.kind === 'staph' ? 7 : o.kind === 'strep' ? 6 : 1; if (o.kind === 'vit') vitN--; plan.splice(i, 1); }
+  if (D.fork) { const f = D.fork; for (let i = 0; i < 5; i++) { add({ s: f.s - 14 + i*2.4, kind: 'vit', th: f.th*(.2 + i*.2), v: i % 4, lead: 1 }); vitN++; } }       // łuk witaminek do złotych drzwi (wyrostek)
+  for (let i = plan.length - 1; i >= 0; i--) { const o = plan[i]; if (o.lead || !(foldS.some(f => Math.abs(o.s - f) < 7) || D.fork && Math.abs(o.s - D.fork.s) < 12)) continue; if (BAD[o.kind]) badN -= o.kind === 'staph' ? 7 : o.kind === 'strep' ? 6 : 1; if (o.kind === 'vit') vitN--; plan.splice(i, 1); }
   // złodziejki: wypływają zza łodzi (kolejka po pozycji łodzi)
   G.thiefQ = []; for (let i = 0; i < (D.thieves || 0); i++) { G.thiefQ.push(Math.round(L*(.15 + (i + .5)*.6/D.thieves) + rr(-15, 15))); badN++; }
   if (D.mini) add({ s: midS, kind: 'boss', boss: D.mini, mini: true, gas: D.miniGas });
@@ -76,6 +77,7 @@ function spawnEnt(p) {
     case 'worm': M = mkWorm(); Object.assign(e, { hp: 1, bad: true, d: .8, ext: 0 }); break;
     case 'good': M = mkGood(p.pink); Object.assign(e, { good: true, d: rr(2.2, 3.4) }); break;
     case 'vit': M = mkVit(p.v || 0); Object.assign(e, { solid: false, d: 1.6, pick: true }); break;
+    case 'star': M = mkStar(); Object.assign(e, { solid: false, d: 1.6, pick: true }); break;
     case 'power': M = mkPower(p.pu); Object.assign(e, { solid: false, d: 1.9, pick: true }); break;
     case 'food': M = mkFood(p.food); Object.assign(e, { hp: 2, d: rr(1.6, 3) }); break;
     case 'gas': { const sz = rr(.9, 1.4); M = mkGas(sz); Object.assign(e, { solid: false, d: sz + rr(.3, 2), pick: true }); break; }
@@ -108,9 +110,10 @@ function removeEnt(e) { e.dead = true; scene.remove(e.m.g); const i = ents.index
 function updateEnts(dt) {
   const sub = SUBS;
   // pojawianie z planu (70 jednostek przed łodzią), znikanie za łodzią
+  if (!G.appx) {      // w wyrostku (osobna rura) plan poziomu czeka
   while (G.planI < plan.length && plan[G.planI].s < sub.s + 75) spawnEnt(plan[G.planI++]);
   while (G.sayQ.length && G.sayQ[0].s < sub.s) { const q = G.sayQ.shift(); say(q.txt); }
-  while (G.thiefQ && G.thiefQ.length && G.thiefQ[0] < sub.s && !fightBoss()) { G.thiefQ.shift(); spawnEnt({ kind: 'thief', s: Math.max(-10, sub.s - 26), th: sub.th + rr(-.3, .3) }); }
+  while (G.thiefQ && G.thiefQ.length && G.thiefQ[0] < sub.s && !fightBoss()) { G.thiefQ.shift(); spawnEnt({ kind: 'thief', s: Math.max(-10, sub.s - 26), th: sub.th + rr(-.3, .3) }); } }
   for (const e of ents.slice()) {
     if (e.dead) continue; e.t += dt; const t = e.t;
     if (e.kind !== 'boss' && e.kind !== 'mucus' && e.kind !== 'uvula' && e.kind !== 'thief' && e.s < sub.s - 22 && !e.follow) { removeEnt(e); continue; }
@@ -231,6 +234,7 @@ function onTouch(e) {
 }
 function collect(e) {
   if (e.kind === 'vit') { G.vits++; G.streak = G.vitT > 0 ? G.streak + 1 : 0; G.vitT = 1.2; BZ.ding(G.streak); sparks(entPos(e, _wp), 3, [1, .9, .4], .5); hudBump('vits'); }
+  else if (e.kind === 'star') appxStar(e);
   else if (e.kind === 'power') givePower(e.pu);
   else if (e.kind === 'gas') { G.pu.turbo = Math.max(G.pu.turbo, 2.2); SFX.fart(rr(.5, .9)); puff(SUBS.pos, 1.2, 0xbfe86a, 1.8, 6); banner('PRRRT! Turbo!', 'mint'); G.farts++; }
   removeEnt(e);

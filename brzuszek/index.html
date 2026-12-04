@@ -22,6 +22,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 #cockpit{position:fixed;inset:0;pointer-events:none;z-index:1}
 #cockpit svg{position:absolute;inset:0;width:100%;height:100%}
 #glass{position:fixed;inset:0;pointer-events:none;z-index:1}
+#fade{position:fixed;inset:0;pointer-events:none;z-index:1;background:#1a0b06;opacity:0;transition:opacity .35s}#fade.on{opacity:1}      /* przejście do wyrostka i z powrotem */
 .splat{position:absolute;width:calc(26vh*var(--s));height:calc(22vh*var(--s));border-radius:48% 52% 45% 55%/55% 45% 55% 45%;pointer-events:auto;
   background:radial-gradient(circle at 40% 35%,rgba(230,255,170,.85),rgba(140,230,40,.75) 45%,rgba(90,170,10,.55) 70%,rgba(90,170,10,0) 72%);filter:blur(1px);animation:splatIn .25s;transform-origin:top}
 .splat::after{content:"";position:absolute;left:30%;top:80%;width:12%;height:40%;border-radius:0 0 50% 50%;background:rgba(140,230,40,.6)}
@@ -153,6 +154,7 @@ body.pov #sub{bottom:calc(min(18vh,90px)*.72 + 10px + var(--sb))}
   </svg>
 </div>
 <div id="glass"></div>
+<div id="fade"></div>
 <div id="hud" hidden>
   <div id="stats"><div class="stat panel"><i>💊</i><b id="vitsN">0</b></div><div class="stat panel"><i>🦠</i><b id="killsN">0</b></div></div>
   <div id="pu"></div>
@@ -229,6 +231,7 @@ body.pov #sub{bottom:calc(min(18vh,90px)*.72 + 10px + var(--sb))}
 <script src="ents.js"></script>
 <script src="bosses.js"></script>
 <script src="obstacles.js"></script>
+<script src="appendix.js"></script>
 <script src="game.js"></script>
 <script src="../lib/common/screen.js"></script>
 <script>obrotInit()</script>

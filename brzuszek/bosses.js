@@ -89,7 +89,7 @@ function spikeRing(e) { const n = 7, gap = 1 + (rnd()*(n - 3) | 0); BZ.crack();
   for (let k = 0; k < n; k++) { if (k === gap || k === gap + 1) continue; const th = clamp(SUBS.th, -.9, .9) + (k - (n - 1)/2)*.42, sp = spawnEnt({ kind: 'spike', s: e.s - e.r - 1, th }); sp.d = SUB_R + .1; sp.vs = G.adult ? -15 : -11; }
   e.gapTh = clamp(SUBS.th, -.9, .9) + (gap + .5 - (n - 1)/2)*.42; }
 function placeWallUp(g, s, th) { const F = gutFrame(s), inw = _y.copy(F.u).multiplyScalar(Math.cos(th)).addScaledVector(F.r, -Math.sin(th)); g.position.copy(gutAt(s, th, 0)); g.quaternion.setFromUnitVectors(_x.set(0, 1, 0), inw); }
-function bossStart(e, txt) { e.s0 = e.s; G.bossOn = true; G.bossT = 0; G.helpArmy = 0; if (txt) say(txt); BZ.roar(); banner(e.name + '!', 'red'); $('bossBar').hidden = false; hudBoss(e); }
+function bossStart(e, txt) { e.s0 = e.s; G.bossOn = true; G.bossT = 0; G.helpArmy = 0; if (txt) say(txt, true, true); BZ.roar(); banner(e.name + '!', 'red'); $('bossBar').hidden = false; hudBoss(e); }
 function bossDown(e) {
   G.bossOn = false; G.kills++; $('bossBar').hidden = true; banner('Pokonany!', 'mint'); BZ.win(); if (e.boss !== 'bubble') SFX.fart(.9);
   const p = entPos(e, _wp.clone()); for (let i = 0; i < 40; i++) sparks(p, 7, e.boss === 'plug' ? [.55, .32, .15] : [1, .6, .3], 1.2);
