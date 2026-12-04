@@ -1,7 +1,7 @@
 'use strict';
 // Mikro-Doktor: Brzuszek — mikro-łódź podwodna płynie przez cały przewód pokarmowy (przełyk → żołądek → jelito cienkie → grube → odbytnica → sedes).
 // Łódź płynie sama wzdłuż jelita; sterowanie jak w Taxi: żyroskop (przechył lewo/prawo = w poprzek jelita, od siebie = gaz, do siebie = hamulec)
-// albo 4 przyciski ▲▼◀▶ / strzałki. Strzał: FIRE (samonaprowadzany na najbliższą złą bakterię) albo stuknięcie w bakterię. 3 widoki (📷 / C):
+// albo przyciski ◀ ▶ + BOOST (szybciej) / strzałki. Strzał: FIRE (samonaprowadzany na najbliższą złą bakterię) albo stuknięcie w bakterię. 3 widoki (📷 / C):
 // z kabiny (krawędzie przedniej szyby), zza łodzi, z daleka. Mapa ciała z kropką łodzi cały czas w rogu. Bez przegranej: uderzenie = wstrząs,
 // spowolnienie, zgubione witaminki; na końcu 1–3 gwiazdki. Lektor + napisy. Działko przegrzewa się przy długiej serii (krótkie serie!).
 // Tryb Dziecko / Dorosły (menu): dorosły — szybciej, gęściej, słabsze samonaprowadzanie, szybsze przegrzanie, mocniejsi szefowie, trudniejsze gwiazdki.
@@ -321,8 +321,8 @@ function menuBg() { if (!GUT) { const g = gutBuild(LEVELS[2], 2, LITE); scene.ad
 function ctrlUI() {
   document.querySelectorAll('[data-ctrl]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ctrl === G.ctrl)); document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.mode === 'adult') === G.adult));
   document.body.classList.toggle('adult', G.adult);       // pierścień przegrzania tylko u dorosłego
-  $('pad').hidden = G.ctrl !== 'buttons'; $('fireL').hidden = G.ctrl !== 'tilt'; $('bCal').hidden = G.ctrl !== 'tilt';
-  $('mFoot').textContent = G.ctrl === 'tilt' ? 'Przechylaj telefon: w lewo i w prawo — w poprzek jelita, od siebie — szybciej, do siebie — wolniej. Strzał: FIRE albo stuknij bakterię.' : 'Przyciski ▲ ▼ ◀ ▶ (albo strzałki). Strzał: FIRE (spacja) albo stuknij bakterię.';
+  $('pad').hidden = $('boost').hidden = G.ctrl !== 'buttons'; $('fireL').hidden = G.ctrl !== 'tilt'; $('bCal').hidden = G.ctrl !== 'tilt';
+  $('mFoot').textContent = G.ctrl === 'tilt' ? 'Przechylaj telefon: w lewo i w prawo — w poprzek jelita, od siebie — szybciej, do siebie — wolniej. Strzał: FIRE albo stuknij bakterię.' : 'Przyciski ◀ ▶ — w poprzek jelita, BOOST — szybciej (klawiatura: strzałki). Strzał: FIRE (spacja) albo stuknij bakterię.';
 }
 document.querySelectorAll('[data-ctrl]').forEach(b => b.addEventListener('click', () => { G.ctrl = b.dataset.ctrl; saveSet(); ctrlUI(); critAudioInit(); }));
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { G.adult = b.dataset.mode === 'adult'; saveSet(); ctrlUI(); critAudioInit(); BZ.ding(G.adult ? 4 : 0); }));
