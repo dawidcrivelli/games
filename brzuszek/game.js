@@ -3,7 +3,8 @@
 // Łódź płynie sama wzdłuż jelita; sterowanie jak w Taxi: żyroskop (przechył lewo/prawo = w poprzek jelita, od siebie = gaz, do siebie = hamulec)
 // albo 4 przyciski ▲▼◀▶ / strzałki. Strzał: FIRE (samonaprowadzany na najbliższą złą bakterię) albo stuknięcie w bakterię. 3 widoki (📷 / C):
 // z kabiny (krawędzie przedniej szyby), zza łodzi, z daleka. Mapa ciała z kropką łodzi cały czas w rogu. Bez przegranej: uderzenie = wstrząs,
-// spowolnienie, zgubione witaminki; na końcu 1–3 gwiazdki. Lektor + napisy.
+// spowolnienie, zgubione witaminki; na końcu 1–3 gwiazdki. Lektor + napisy. Działko przegrzewa się przy długiej serii (krótkie serie!).
+// Tryb Dziecko / Dorosły (menu): dorosły — szybciej, gęściej, słabsze samonaprowadzanie, szybsze przegrzanie, mocniejsi szefowie, trudniejsze gwiazdki.
 // ?test — bez pętli rAF (TEST.start(lv), TEST.step(s, dt, bot), TEST.render()); ?lite / ?hq; ?q=1..3; ?poziom=N; ?wszystkie; ?ctrl=buttons; ?cam=0..2.
 if (!window.THREE) { $('err').style.display = 'grid'; $('menu').hidden = true; throw new Error('brak three.js'); }
 const Q = new URLSearchParams(window.GAME_Q || location.search), IS_TEST = Q.has('test');
@@ -47,10 +48,10 @@ for (let i = 0; i < MOTN*3; i++) motPos[i] = (Math.random() - .5)*24;
 function updateMotes() { const c = camera.position; for (let i = 0; i < MOTN; i++) for (let k = 0; k < 3; k++) { const o = i*3 + k, cc = k === 0 ? c.x : k === 1 ? c.y : c.z; let v = motPos[o]; if (v - cc > 12) v -= 24; else if (cc - v > 12) v += 24; motPos[o] = v; } motGeo.attributes.position.needsUpdate = true; }
 
 // ---------- stan ----------
-const G = { lv: clamp((+Q.get('poziom') || 1) - 1, 0, LEVELS.length - 1), run: false, paused: false, ended: false, t: 0, cam: clamp(+Q.get('cam') || 0, 0, 2), muted: false, adult: false,
+const G = { lv: clamp((+Q.get('poziom') || 1) - 1, 0, LEVELS.length - 1), run: false, paused: false, ended: false, t: 0, cam: clamp(+Q.get('cam') || 0, 0, 2), muted: false, adult: Q.has('dorosly'),
   ctrl: Q.get('ctrl') === 'buttons' ? 'buttons' : 'tilt', said: {}, sayQ: [], pu: {}, shake: 0 };
-try { const sv = JSON.parse(localStorage.getItem('brzuszek') || 'null'); if (sv) { if (!Q.has('ctrl') && sv.ctrl) G.ctrl = sv.ctrl; G.muted = !!sv.muted; if (!Q.has('cam') && sv.cam >= 0) G.cam = sv.cam; } } catch (e) {}
-const saveSet = () => { try { localStorage.setItem('brzuszek', JSON.stringify({ ctrl: G.ctrl, muted: G.muted, cam: G.cam })); } catch (e) {} };
+try { const sv = JSON.parse(localStorage.getItem('brzuszek') || 'null'); if (sv) { if (!Q.has('ctrl') && sv.ctrl) G.ctrl = sv.ctrl; G.muted = !!sv.muted; if (!Q.has('cam') && sv.cam >= 0) G.cam = sv.cam; if (!Q.has('dorosly') && !IS_TEST) G.adult = !!sv.adult; } } catch (e) {}
+const saveSet = () => { try { localStorage.setItem('brzuszek', JSON.stringify({ ctrl: G.ctrl, muted: G.muted, cam: G.cam, adult: G.adult })); } catch (e) {} };
 AU.muted = () => G.muted;
 const SUB = mkSub(); scene.add(SUB.g);
 const SUBS = { s: 3, th: 0, thV: 0, v: 5, inv: 0, pos: SUB.g.position, fireT: 0 };
@@ -67,7 +68,7 @@ function hudBump(id) { const el = $(id + 'N'); el.textContent = G[id]; el.parent
 function hudPower() { const a = Object.keys(G.pu).filter(k => G.pu[k] > 0); $('pu').innerHTML = a.map(k => `<span>${PU[k].ico}<i style="width:${Math.min(100, G.pu[k]*10)}%"></i></span>`).join('');
   $('bBomb').hidden = !G.bombs; $('bBomb').dataset.n = G.bombs; }
 function hudBoss(e) { $('bossName').textContent = e.name; $('bossFill').style.width = Math.max(0, e.hp/e.hp0*100) + '%'; }
-function splatGlass() { const d = document.createElement('div'); d.className = 'splat'; d.style.left = rr(15, 70) + '%'; d.style.top = rr(15, 55) + '%'; d.style.setProperty('--s', rr(.8, 1.4));
+function splatGlass(kind) { if ($('glass').children.length > 6) return; const d = document.createElement('div'); d.className = 'splat' + (kind ? ' ' + kind : ''); d.style.left = rr(15, 70) + '%'; d.style.top = rr(15, 55) + '%'; d.style.setProperty('--s', rr(.8, 1.4));
   d.addEventListener('pointerdown', e => { e.stopPropagation(); d.classList.add('wipe'); BZ.slurp(); }); $('glass').append(d); BZ.splat(); G.later.push({ t: G.t + 4, fn: () => d.classList.add('wipe') }, { t: G.t + 4.6, fn: () => d.remove() }); }
 
 // ---------- sterowanie ----------
@@ -85,18 +86,27 @@ const PAD = {};
 document.querySelectorAll('[data-pad]').forEach(b => { const k = b.dataset.pad, on = e => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (_) {} PAD[k] = 1; b.classList.add('on'); critAudioInit(); },
   off = () => { PAD[k] = 0; b.classList.remove('on'); }; b.addEventListener('pointerdown', on); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, off)); });
 function nextCam() { G.cam = (G.cam + 1) % 3; saveSet(); camSnap = true; setCamUI(); BZ.ding(0); }
-function setCamUI() { $('cockpit').hidden = !(G.cam === 0 && G.run); camera.fov = [72, 62, 58][G.cam]; camera.updateProjectionMatrix(); SUB.g.visible = G.cam !== 0 || G.out; }
+function setCamUI() { $('cockpit').hidden = !(G.cam === 0 && G.run); document.body.classList.toggle('pov', G.cam === 0 && G.run); camera.fov = [72, 62, 58][G.cam]; camera.updateProjectionMatrix(); SUB.g.visible = G.cam !== 0 || G.out; }
 
 // ---------- strzały gracza ----------
+const HEAT = () => G.adult ? { add: .1, cool: .45, lock: 2 } : { add: .075, cool: .55, lock: 1.3 };
 function fireOnce(target, aim) {
-  if (SUBS.fireT > 0) return; SUBS.fireT = G.pu.triple > 0 ? .26 : .2; const from = { s: SUBS.s, th: SUBS.th };
+  if (SUBS.fireT > 0) return; if (G.hot > 0) { if ((G.clickT = (G.clickT || 0) - 1) <= 0) { G.clickT = 6; BZ.click(); } SUBS.fireT = .2; return; }
+  SUBS.fireT = G.pu.triple > 0 ? .26 : .2; const from = { s: SUBS.s, th: SUBS.th };
   if (G.pu.laser > 0) return; const tg = target || (aim ? null : autoTarget()); const b = shoot(from, tg || aim || null);
+  G.heat += HEAT().add; G.firedT = .25; if (G.heat >= 1) overheat();
   if (!tg && !aim) b.th = SUBS.th;
   if (G.pu.triple > 0) { shoot(from, null, false, -.4); shoot(from, null, false, .4); }
   SUB.muzzle.material.opacity = 1; BZ.shot(); G.shots++;
 }
 const LASER = new T.Mesh(new T.CylinderGeometry(.05, .05, 1, 8, 1, true), new T.MeshBasicMaterial({ color: new T.Color(1.7, 1.5, .4), transparent: true, opacity: .7, depthWrite: false, blending: T.AdditiveBlending }));
 LASER.geometry.translate(0, .5, 0); LASER.geometry.rotateX(PI/2); LASER.visible = false; scene.add(LASER); let laserT = 0;
+function overheat() { const H = HEAT(); G.heat = 1; G.hot = H.lock; G.overheats++; BZ.steam(); puff(SUB.muzzle.getWorldPosition(new T.Vector3()), .7, 0xffffff, 1.2, 5); $('fire').classList.add('hot'); $('fireL').classList.add('hot');
+  if (!G.said.hot) { G.said.hot = 1; say('Działko się przegrzało! Strzelaj krótkimi seriami.'); } }
+function heatUpdate(dt) { const H = HEAT(); G.firedT -= dt;
+  if (G.hot > 0) { G.hot -= dt; G.heat = Math.max(0, G.hot/H.lock); if (rnd() < dt*8) puff(SUB.muzzle.getWorldPosition(_a), .35, 0xffffff, .8, 1); if (G.hot <= 0) { G.heat = 0; $('fire').classList.remove('hot'); $('fireL').classList.remove('hot'); } }
+  else if (G.firedT <= 0) G.heat = Math.max(0, G.heat - H.cool*dt);
+  const v = (G.heat*100).toFixed(0) + '%'; if (v !== G.heatCss) { G.heatCss = v; $('fire').style.setProperty('--heat', v); $('fireL').style.setProperty('--heat', v); } }
 function updateLaser(dt, on) {
   LASER.visible = on; if (!on) return; const tg = autoTarget(40), a = SUB.muzzle.getWorldPosition(new T.Vector3()), b = tg ? entPos(tg, new T.Vector3()) : gutAt(SUBS.s + 30, SUBS.th, gutR(SUBS.s) - SUB_R);
   LASER.position.copy(a); LASER.lookAt(b); LASER.scale.set(1 + Math.sin(G.t*40)*.3, 1 + Math.sin(G.t*40)*.3, a.distanceTo(b)); LASER.updateMatrix();
@@ -121,12 +131,13 @@ function driveSub(dt) {
   // w poprzek: jak w rynnie — przechył pcha w bok, bez sterowania łódź zsuwa się na dno
   S.thV += (IN.st*6 - Math.sin(S.th)*2.2 - S.thV*3.2)*dt; S.th += S.thV*dt; if (Math.abs(S.th) > 1.3) { S.th = Math.sign(S.th)*1.3; S.thV *= -.2; }
   // wzdłuż: płynie sama (perystaltyka), gaz / hamulec, turbo, fala z tyłu pcha
-  let want = IN.back ? 1.6 : 5 + IN.fwd*8; if (G.pu.turbo > 0) want = 23;
+  let want = IN.back ? 1.6 : (G.adult ? 6.5 : 5) + IN.fwd*(G.adult ? 8.5 : 8); if (G.slowT > 0) want = Math.min(want, 2.8); if (G.pu.turbo > 0) want = 23;
   for (const w of GUT.waves) if (w < S.s && S.s - w < 8) want = Math.max(want, 14);
   if (G.ending) want = 9;
-  S.v += clamp(want - S.v, -9*dt, (G.pu.turbo > 0 ? 14 : 5)*dt); S.s += S.v*dt;
+  const prevS = S.s; S.v += clamp(want - S.v, -9*dt, (G.pu.turbo > 0 ? 14 : 5)*dt); S.s += S.v*dt;
   // granice: szef zagradza drogę, zamknięty zwieracz
-  if (G.boss && G.boss.phase === 'fight' && G.boss.boss !== 'chase') S.s = Math.min(S.s, G.boss.s - G.boss.r - SUB_R - 9);       // arena: szef ~10 przed łodzią
+  const fb = fightBoss(); if (fb && fb.arena) S.s = Math.min(S.s, fb.s - fb.r - SUB_R - 9);       // arena: szef ~10 przed łodzią
+  foldSub(dt, prevS);
   if (GUT.gate && GUT.gate.open < .85) S.s = Math.min(S.s, GUT.gate.s - 3.5);
   S.s = Math.max(1, S.s); S.inv = Math.max(0, S.inv - dt); S.fireT -= dt;
   // świat: łódź tuż nad ścianą pod kątem th, dziób wzdłuż jelita, dno łodzi do ściany (jak w rynnie)
@@ -142,8 +153,7 @@ function driveSub(dt) {
     for (let i = 0; i < 4; i++) if (GUT.waves[i] > -50) GUT.waves[i] += 7.5*dt; }
   // kwas kapie z sufitu (żołądek)
   if (D.acidDrops && !G.ending && (G.dropT -= dt) <= 0) { G.dropT = rr(1.3, 2.6)/(G.adult ? 1.5 : 1); spawnEnt({ kind: 'drop', s: S.s + rr(14, 26), th: PI + rr(-.5, .5) }); if (!G.said.drop) { G.said.drop = 1; say('Krople kwasu kapią z sufitu! Omiń je albo zestrzel.'); } }
-  // strumienie żółci
-  for (const e of ents) if (e.kind === 'jet' && e.on && Math.abs(e.s - S.s) < 1.4 && Math.abs(angD(e.th, S.th)) < 1.3) hurtSub(.5, true);
+  fluidsUpdate(dt);      // żółć, śluz, kwas (obstacles.js)
 }
 // ---------- kamera ----------
 let camSnap = true; const _cu = new T.Vector3(0, 1, 0), _cl = new T.Vector3(), _cp = new T.Vector3();
@@ -164,7 +174,9 @@ function startLevel(lv) {
   clearEnts(); outClear(); const g = gutBuild(D, G.lv, LITE); scene.add(g.g); for (const k in g) if (k === 'waves') g.waves.fill(-99);
   scene.fog = new T.FogExp2(D.fog, .022); scene.background = new T.Color(D.fog); hemi.color.set(D.sss).lerp(new T.Color(0xffffff), .5); hemi.groundColor.set(D.fog);
   Object.assign(G, { run: true, paused: false, ended: false, ending: false, out: false, t: 0, later: [], said: {}, sayQ: [], pu: {}, bombs: 0, kills: 0, vits: 0, streak: 0, vitT: 0, hits: 0, lost: 0, goodHit: 0, farts: 0, helpKills: 0,
-    shots: 0, pen: 0, penMax: 0, shake: 0, chainId: 0, planI: 0, boss: null, bossOn: false, waveT: 3, dropT: 2, bossS: GUT.L - 48, endT: 0, outT: 0 });
+    shots: 0, pen: 0, penMax: 0, shake: 0, chainId: 0, planI: 0, boss: null, mini: null, bossOn: false, waveT: 3, dropT: 2, bossS: GUT.L - 48, endT: 0, outT: 0,
+    heat: 0, hot: 0, firedT: 0, overheats: 0, slowT: 0, acidT: 0, acidTime: 0, bumps: 0, helpArmy: 0 });
+  $('fire').classList.remove('hot'); $('fireL').classList.remove('hot');
   Object.assign(SUBS, { s: 3, th: 0, thV: 0, v: 5, inv: 0, fireT: 0 });
   planLevel(G.lv); if (D.boss === 'tapeworm') spawnBoss({ boss: 'tapeworm', s: 0 }); if (D.chase) spawnBoss({ boss: 'chase', s: -30 });
   $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; $('bossBar').hidden = true; $('glass').innerHTML = ''; ctrlUI(); setCamUI(); hudPower(); hudBump('vits'); hudBump('kills');
@@ -177,10 +189,10 @@ function update(dt) {
   for (let i = G.later.length - 1; i >= 0; i--) if (G.later[i].t <= G.t) { const f = G.later[i].fn; G.later.splice(i, 1); f(); }
   if (G.out) { outUpdate(dt); return; }
   driveSub(dt); updateEnts(dt); updateBullets(dt);
-  if (IN.fire && !G.ending) fireOnce(); updateLaser(dt, IN.fire && G.pu.laser > 0 && !G.ending);
+  if (IN.fire && !G.ending) fireOnce(); updateLaser(dt, IN.fire && G.pu.laser > 0 && !G.ending); heatUpdate(dt);
   for (const k in G.pu) if (G.pu[k] > 0) { G.pu[k] -= dt; if (G.pu[k] <= 0) { G.pu[k] = 0; hudPower(); } } if ((G.hudT = (G.hudT || 0) - dt) <= 0) { G.hudT = .5; hudPower(); }
   G.vitT -= dt; G.shake = Math.max(0, G.shake - dt*2.5);
-  if (G.boss && G.boss.phase === 'fight' && G.boss.boss !== 'chase') { G.bossT += dt; if (G.bossT > 75 && !G.helpArmy) { G.helpArmy = 1; say('Dobre bakterie przypłynęły na pomoc!'); for (let i = 0; i < 6; i++) G.later.push({ t: G.t + i*.6, fn: () => G.boss && hitEnt(G.boss, 4, true) }); } }
+  const fb = fightBoss(); if (fb && fb.arena) { G.bossT += dt; const lim = fb.mini ? (G.adult ? 60 : 40) : 75; if (G.bossT > lim && !G.helpArmy) { G.helpArmy = 1; say('Dobre bakterie przypłynęły na pomoc!'); for (let i = 0; i < 8; i++) G.later.push({ t: G.t + i*.6, fn: () => { const b = fightBoss(); if (b) hitEnt(b, Math.ceil(b.hp0/5), true); } }); } }
   // koniec: zwieracz otwiera się, gdy łódź blisko i nie ma szefa
   const gate = GUT.gate; if (gate) { const near = SUBS.s > gate.s - 26 && !(G.boss && G.boss.boss !== 'chase'); if (near && gate.open === 0) { BZ.squish(); say(LV().end === 'out' ? 'Wyjście! Trzymaj się!' : 'Zwieracz się otwiera — płyniemy dalej!'); }
     gate.open = clamp(gate.open + (near ? dt*.8 : -dt*.5), 0, 1); if (SUBS.s > gate.s + 2 && !G.ending) { G.ending = true; G.endT = 0; } }
@@ -226,7 +238,7 @@ function outClear() { SUB.g.scale.setScalar(1); if (OUT) scene.remove(OUT.g); G.
 const PROG = (() => { try { return JSON.parse(localStorage.getItem('brzuszek-postep')) || []; } catch (e) { return []; } })();
 if (Q.has('wszystkie')) LEVELS.forEach((d, i) => PROG[i] = PROG[i] || 1);
 const lvOpen = i => i === 0 || (PROG[i - 1] || 0) > 0;
-function stars() { const kr = G.kills/Math.max(1, G.badTotal), vr = (G.vits + G.lost*.5)/Math.max(1, G.vitTotal); return 1 + (kr >= .45 ? 1 : 0) + (vr >= .45 && G.goodHit <= 2 ? 1 : 0); }
+function stars() { const kr = G.kills/Math.max(1, G.badTotal), vr = (G.vits + G.lost*.5)/Math.max(1, G.vitTotal), A = G.adult; return 1 + (kr >= (A ? .65 : .45) ? 1 : 0) + (vr >= (A ? .6 : .45) && G.goodHit <= (A ? 1 : 2) && (!A || G.hits <= 8) ? 1 : 0); }
 function finish() {
   if (G.ended) return; G.ended = true; G.run = false; BZ.stop(); BZ.win(); const st = stars(); PROG[G.lv] = Math.max(PROG[G.lv] || 0, st); try { localStorage.setItem('brzuszek-postep', JSON.stringify(PROG)); } catch (e) {}
   $('hud').hidden = true; $('cockpit').hidden = true; $('end').hidden = false; LASER.visible = false;
@@ -257,11 +269,12 @@ function drawMenuMap() { const c = $('menuMap'), h = Math.round(innerHeight*.86)
   const last = Math.max(0, LEVELS.findIndex((d, i) => !lvOpen(i + 1))); mapDraw(c.getContext('2d'), w*2, h*2, last < 0 ? LEVELS.length - 1 : last, 0, { big: true, t: performance.now()/1000 }); }
 function menuBg() { if (!GUT) { const g = gutBuild(LEVELS[2], 2, LITE); scene.add(g.g); scene.fog = new T.FogExp2(LEVELS[2].fog, .03); scene.background = new T.Color(LEVELS[2].fog); } SUBS.s = 30; SUBS.th = 0; }
 function ctrlUI() {
-  document.querySelectorAll('[data-ctrl]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ctrl === G.ctrl));
+  document.querySelectorAll('[data-ctrl]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ctrl === G.ctrl)); document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.mode === 'adult') === G.adult));
   $('pad').hidden = G.ctrl !== 'buttons'; $('fireL').hidden = G.ctrl !== 'tilt'; $('bCal').hidden = G.ctrl !== 'tilt';
   $('mFoot').textContent = G.ctrl === 'tilt' ? 'Przechylaj telefon: w lewo i w prawo — w poprzek jelita, od siebie — szybciej, do siebie — wolniej. Strzał: FIRE albo stuknij bakterię.' : 'Przyciski ▲ ▼ ◀ ▶ (albo strzałki). Strzał: FIRE (spacja) albo stuknij bakterię.';
 }
 document.querySelectorAll('[data-ctrl]').forEach(b => b.addEventListener('click', () => { G.ctrl = b.dataset.ctrl; saveSet(); ctrlUI(); critAudioInit(); }));
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { G.adult = b.dataset.mode === 'adult'; saveSet(); ctrlUI(); critAudioInit(); BZ.ding(G.adult ? 4 : 0); }));
 // ---------- przyciski ----------
 { const f = ['fire', 'fireL'].map($); f.forEach(b => { b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (_) {} PAD.fire = 1; b.classList.add('on'); critAudioInit(); });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, () => { PAD.fire = 0; b.classList.remove('on'); })); }); }
@@ -287,18 +300,19 @@ function fit() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(M
 addEventListener('resize', fit);
 // lusterko wsteczne (pościg tasiemca / wielkiej kupy): druga, mała kamera patrzy do tyłu; obraz w ramce u góry ekranu
 const rearCam = new T.PerspectiveCamera(55, 2.4, .1, 90); scene.add(rearCam);
-function mirrorOn() { return G.run && !G.out && G.boss && G.boss.phase === 'chase' && G.boss.s > SUBS.s - 45; }
+function behind() { let best = null; for (const e of ents) if (!e.dead && (e.kind === 'thief' && e.phase === 'sneak' || e.kind === 'boss' && e.phase === 'chase') && e.s < SUBS.s && e.s > SUBS.s - 45 && (!best || e.s > best.s)) best = e; return best; }
+function mirrorOn() { return G.run && !G.out && !!behind(); }
 function drawMirror() {
   const on = mirrorOn(); $('mirror').hidden = !on; if (!on) return;
   const r = $('mirror').getBoundingClientRect(), F = gutFrame(SUBS.s, _F0); rearCam.position.copy(SUBS.pos).addScaledVector(F.u, 1.1).addScaledVector(F.t, .3); rearCam.up.copy(F.u);
   rearCam.lookAt(gutAt(SUBS.s - 14, SUBS.th*.5, gutR(SUBS.s)*.6)); rearCam.aspect = r.width/r.height; rearCam.updateProjectionMatrix();
   const H = innerHeight; SUB.g.visible = false; renderer.setScissorTest(true); renderer.setScissor(r.left, H - r.bottom, r.width, r.height); renderer.setViewport(r.left, H - r.bottom, r.width, r.height);
   renderer.render(scene, rearCam); renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, H); SUB.g.visible = G.cam !== 0;
-  const d = SUBS.s - G.boss.s - G.boss.r; $('mirror').classList.toggle('near', d < 6);
+  const bh = behind(), d = SUBS.s - bh.s - bh.r; $('mirror').classList.toggle('near', d < 6);
 }
 function draw() { if (POST) postRender(POST, scene, camera); else renderer.render(scene, camera); drawMirror(); }
 function frame(dt) {
-  update(dt); if (!G.run && !$('menu').hidden && GUT) { SUBS.s = (SUBS.s + dt*4) % (GUT.L - 80) + 20; G.t += dt; driveSubIdle(dt); }
+  update(dt); if (!G.run && !$('menu').hidden && GUT) { SUBS.s = (SUBS.s - 20 + dt*1.1) % (GUT.L - 100) + 20; G.t += dt; driveSubIdle(dt); }
   if (G.run || G.out) updateCamera(dt); else menuCamera(); gutUpdate(G.t, dt); updateSparks(dt); updatePuffs(dt); updateMotes(); cockpitUI();
   if (G.run && ++mapN % 2 === 0) drawMiniMap(); draw();
 }
@@ -316,16 +330,25 @@ if (Q.has('poziom') && !IS_TEST) startLevel(G.lv);
 // ---------- ?test ----------
 // bot: płynie po witaminki i kapsułki, strzela do najbliższej złej bakterii, omija dobre i wirusy; bot=null — nikt nie gra (łódź płynie sama)
 function botInput(skill = 1) {
-  let goal = null, gs = 1e9; for (const e of ents) { if (e.dead || e.s < SUBS.s + 2 || e.s > SUBS.s + 30) continue; if (e.kind === 'vit' || e.kind === 'power' || e.kind === 'gas' || e.good && !e.follow) { const sc = e.s - SUBS.s; if (sc < gs) { gs = sc; goal = e; } } }
-  let avoid = null; for (const e of ents) if (!e.dead && (e.bad || e.kind === 'food' || e.kind === 'jet' && e.on) && e.s > SUBS.s && e.s < SUBS.s + 9 && Math.abs(angD(e.th, SUBS.th)) < .7 && e.d > gutR(e.s)*.4) avoid = e;
-  let want = goal ? clamp(angD(goal.th, 0), -1.25, 1.25) : 0; if (avoid) want = clamp(SUBS.th + (angD(SUBS.th, avoid.th) > 0 ? 1 : -1)*.9, -1.25, 1.25);
-  PAD.left = PAD.right = 0; const err = want - SUBS.th; keys.right = err > .12 ? 1 : 0; keys.left = err < -.12 ? 1 : 0;
-  keys.fwd = G.boss && G.boss.boss === 'tapeworm' || G.boss && G.boss.boss === 'chase' || skill > .5 ? 1 : 0; keys.fire = autoTarget() && Math.random() < skill ? 1 : 0;
+  const S = SUBS; let goal = null, gs = 1e9; for (const e of ents) { if (e.dead || e.s < S.s + 2 || e.s > S.s + 30) continue; if (e.kind === 'vit' || e.kind === 'power' || e.kind === 'gas' || e.good && !e.follow) { const sc = e.s - S.s; if (sc < gs) { gs = sc; goal = e; } } }
+  let avoid = null; for (const e of ents) if (!e.dead && (e.bad && e.kind !== 'thief' || e.kind === 'food' || e.kind === 'puddle' || e.kind === 'mucus') && e.s > S.s && e.s < S.s + 9 && Math.abs(angD(e.th, S.th)) < (e.kind === 'mucus' ? 1.1 : .7) && (e.d > gutR(e.s)*.4 || e.d < 1.6)) avoid = e;
+  let want = goal ? clamp(angD(goal.th, 0), -1.25, 1.25) : 0; if (avoid) want = clamp(S.th + (angD(S.th, avoid.th) > 0 ? 1 : -1)*.9, -1.25, 1.25);
+  const D = LV(); if (D.liquid && D.liquid.acid && Math.abs(want) < .6) want = (S.th >= 0 ? 1 : -1)*.7;        // żołądek: z dala od kwasu na dnie
+  for (const e of ents) if (e.kind === 'jet' && !e.dead && e.s > S.s - 1 && e.s < S.s + 10) want = -Math.sign(e.th)*.9;       // żółć: drugą stroną
+  const th = behind(); if (th && th.kind === 'thief' && S.s - th.s < 10) want = clamp(th.th + (angD(S.th, th.th) >= 0 ? 1.1 : -1.1), -1.25, 1.25);     // złodziejka: w bok
+  const ar = fightBoss(); if (ar && ar.boss === 'armor') want = clamp(ar.shieldTh + (angD(S.th, ar.shieldTh) >= 0 ? 1 : -1)*1.1, -1.25, 1.25);       // pancernik: z boku tarczy
+  if (ar && ar.boss === 'virusKing') { const sp = ents.find(e => e.kind === 'spike' && e.s > S.s && e.s - S.s < 16); if (sp && ar.gapTh !== undefined) want = ar.gapTh; }
+  for (const e of ents) if (e.kind === 'armor' && !e.dead && e.s > S.s && e.s - S.s < 25) want = clamp(e.shieldTh + (angD(S.th, e.shieldTh) >= 0 ? 1 : -1)*1, -1.25, 1.25);
+  const f = folds().find(f => f.s > S.s && f.s - S.s < 26); if (f) want = f.th;                                         // fałda: do dziury
+  PAD.left = PAD.right = 0; const err = want - S.th; keys.right = err > .1 ? 1 : 0; keys.left = err < -.1 ? 1 : 0;
+  keys.fwd = G.boss && G.boss.boss === 'tapeworm' || G.boss && G.boss.boss === 'chase' || skill > .5 ? 1 : 0; if (f && f.s - S.s < 8 && Math.abs(angD(f.th, S.th)) > .3) keys.fwd = 0, keys.back = 1; else keys.back = 0;
+  const tg = autoTarget(); keys.fire = tg && Math.random() < skill && !(skill > .5 && G.heat > .8 && !G.hot) ? 1 : 0;
   if (G.bombs && ents.filter(e => e.bad && e.s > SUBS.s && e.s < SUBS.s + 40).length > 5) useBomb();
 }
-if (IS_TEST) { G.later = []; window.TEST = { G, SUBS, ents, plan, LEVELS, start: startLevel, startLevel, showMenu, hitEnt, spawnEnt, useBomb, nextCam, setCam(k) { G.cam = k; setCamUI(); camSnap = true; }, tapAt, autoTarget,
+if (IS_TEST) { G.later = []; window.TEST = { G, SUBS, ents, plan, LEVELS, folds, fightBoss, start: startLevel, startLevel, showMenu, hitEnt, spawnEnt, useBomb, nextCam, setCam(k) { G.cam = k; setCamUI(); camSnap = true; }, tapAt, autoTarget,
   step(sec, dt = 1/30, bot) { for (let t = 0; t < sec && G.run; t += dt) { if (bot !== undefined && bot !== null) botInput(bot); else if (bot === null) { for (const k in keys) keys[k] = 0; } frame0(dt); } if (G.run) { camSnap = true; updateCamera(0); drawMiniMap(); } return this.stats(); },
-  stats() { return { lv: G.lv, s: +SUBS.s.toFixed(1), L: GUT && +GUT.L.toFixed(0), t: +G.t.toFixed(1), run: G.run, ended: G.ended, kills: G.kills, bad: G.badTotal, vits: G.vits, vitTotal: G.vitTotal, hits: G.hits, goodHit: G.goodHit, pen: G.pen, penMax: G.penMax, boss: G.boss && G.boss.boss, bossHp: G.boss && G.boss.hp, ents: ents.length, stars: G.ended ? stars() : null }; },
+  stats() { return { lv: G.lv, s: +SUBS.s.toFixed(1), L: GUT && +GUT.L.toFixed(0), t: +G.t.toFixed(1), run: G.run, ended: G.ended, kills: G.kills, bad: G.badTotal, vits: G.vits, vitTotal: G.vitTotal, hits: G.hits, goodHit: G.goodHit, pen: G.pen, penMax: G.penMax, boss: G.boss && G.boss.boss, bossHp: G.boss && G.boss.hp, mini: G.mini && G.mini.boss, ents: ents.length, stars: G.ended ? stars() : null,
+    bumps: G.bumps, overheats: G.overheats, acid: +G.acidTime.toFixed(1), farts: G.farts }; },
   render() { draw(); }, frame, camera, scene }; draw(); }
 else requestAnimationFrame(loop);
 function frame0(dt) { update(dt); updateCamera(dt); gutUpdate(G.t, dt); updateSparks(dt); updatePuffs(dt); }

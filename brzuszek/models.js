@@ -1,6 +1,7 @@
 'use strict';
 // Mikro-Doktor: Brzuszek — modele: łódź podwodna z Mikro-Doktorem, bakterie (złe i dobre), szefowie (Helikobakter, tasiemiec, korek z kupy,
-// wielka kupa w pościgu), jedzenie, witaminki, kapsułki z power-upami, bańki gazu, krople kwasu, nitki śluzu.
+// wielka kupa w pościgu, mini-szefowie: królowa gronkowców, pancernik, wirus-jeżozwierz, mama owsik, bąbel), bakterie ze sztuczkami (pancernik z tarczą,
+// skoczek, złodziejka witaminek), jedzenie, witaminki, kapsułki z power-upami, bańki gazu, krople i kałuże kwasu, nitki śluzu, strumień żółci (kropelki).
 // Każdy stwór: mk*() → { g: Group, anim(t, dt, o) } — anim porusza wiciami, oczami, falowaniem; oczy patrzą na łódź (lookEyes).
 // wymaga: lib/3d/three.js, mesh / ell / cone / tex (lib/3d/shapes.js), rnd / rr (lib/common/random.js)
 
@@ -205,10 +206,92 @@ function mkGas(sz) { const g = new T.Group(), b = sph(sz, GAS_M, 0, 0, 0, g); b.
   return { g, r: sz, anim(t) { b.scale.set(sz*(1 + Math.sin(t*3)*.06), sz*(1 - Math.sin(t*3)*.05), sz); } }; }
 const ACID_M = new T.MeshBasicMaterial({ color: new T.Color(.9, 2.4, .3) });
 function mkDrop() { const g = new T.Group(), d = sph(.32, ACID_M, 0, 0, 0, g, true); d.scale.y = 1.6; const t = cone(.2, 0, .5, ACID_M, 0, .55, 0, g, 8); return { g, r: .45, anim() {} }; }
-// nitka śluzu między dwoma punktami ściany (zwisa)
-const MUCUS_M = new T.MeshPhysicalMaterial({ color: 0xf6ffd0, emissive: 0x2a3a10, transparent: true, opacity: .55, roughness: .1, clearcoat: 1 });
-function mkMucus(a, b, sag) { const m = a.clone().lerp(b, .5); m.y -= sag; const c = new T.QuadraticBezierCurve3(a, m, b); const g = new T.Group(); g.add(new T.Mesh(new T.TubeGeometry(c, 24, .16, 8), MUCUS_M)); for (let i = 1; i < 6; i++) { const p = c.getPoint(i/6), d = sph(rr(.18, .3), MUCUS_M, p.x, p.y - .15, p.z, g, true); d.scale.y = 1.6; } return g; }
-// strumień żółci: ujście na ścianie + świecący stożek (pulsuje, gdy tryska)
-const BILE_M = new T.MeshBasicMaterial({ color: new T.Color(1.2, 1.9, .2), transparent: true, opacity: .0, depthWrite: false, blending: T.AdditiveBlending });
-function mkJet(len) { const g = new T.Group(), lip = mesh(new T.TorusGeometry(.55, .25, 8, 18), gloss(0xc89a3a), 0, 0, 0, g); lip.rotation.x = PI/2;
-  const c = cone(.5, 1.4, len, BILE_M.clone(), 0, len/2, 0, g, 16); return { g, cone: c, anim(t) {} }; }
+// śluz: lepka pajęczyna — grudka śluzu na wysokości łodzi i 4 ciągnące się nitki do ściany (matowe, półprzezroczyste), z grudki kapią krople
+const MUCUS_M = new T.MeshStandardMaterial({ color: 0x8e8a64, roughness: .7, metalness: 0, transparent: true, opacity: .78 });
+function mkMucus(c, anchors, down) {
+  const g = new T.Group(), drips = [], blob = sph(.55, MUCUS_M, c.x, c.y, c.z, g); blob.scale.set(1.2, .8, 1);
+  for (const a of anchors) { const m = a.clone().lerp(c, .5).addScaledVector(down, a.distanceTo(c)*.18), cv = new T.QuadraticBezierCurve3(c, m, a);
+    const tg = new T.TubeGeometry(cv, 20, .1, 6), pa = tg.attributes.position;                  // nitka grubsza przy grudce
+    for (let i = 0; i < pa.count; i++) { const k = Math.floor(i/7)/20, p = cv.getPoint(k), w = 1.6 - k*1.1; pa.setXYZ(i, p.x + (pa.getX(i) - p.x)*w, p.y + (pa.getY(i) - p.y)*w, p.z + (pa.getZ(i) - p.z)*w); }
+    tg.computeVertexNormals(); g.add(new T.Mesh(tg, MUCUS_M)); }
+  for (let i = 0; i < 3; i++) { const d = sph(.13, MUCUS_M, c.x + rr(-.3, .3), c.y, c.z + rr(-.3, .3), g, true); drips.push({ d, p0: d.position.clone(), ph: i/3 }); }
+  return { g, anim(t) { blob.scale.set(1.2 + Math.sin(t*2)*.05, .8 + Math.sin(t*2.6)*.05, 1); for (const q of drips) { const k = (t*.45 + q.ph) % 1; q.d.position.copy(q.p0).addScaledVector(down, .3 + k*.6); q.d.scale.set(.1 + k*.04, .16 + k*.2, .1 + k*.04); } } };
+}
+// strumień żółci: ujście na ścianie + chmura żółto-zielonych kropel lecących łukiem w poprzek jelita (oś +y = od ściany)
+const BILE_D = gloss(0xc8d028, { emissive: 0x2a3400, roughness: .15, transparent: true, opacity: .85 });
+function mkJet() {
+  const g = new T.Group(), lip = mesh(new T.TorusGeometry(.6, .26, 10, 20), gloss(0xb8883a, { roughness: .4 }), 0, 0, 0, g); lip.rotation.x = PI/2;
+  sph(.45, gloss(0x5a3a10, { roughness: .7 }), 0, -.1, 0, g, true).scale.y = .4;
+  const N = 140, im = new T.InstancedMesh(new T.SphereGeometry(1, 8, 6), BILE_D, N); im.frustumCulled = false; g.add(im);
+  const P = []; for (let i = 0; i < N; i++) P.push({ a: rnd()*TAU, sp: rr(.8, 1.1), ph: rnd(), sz: rr(.07, .17), w: rr(-.35, .35) });
+  const m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), v = new T.Vector3(), vel = new T.Vector3(), Y = new T.Vector3(0, 1, 0);
+  return { g, im, anim(t, dt, o) {     // o: { on 0..1, len } — kropla leci z ujścia (y) i opada w stronę dna (-x w układzie ujścia ustawia ents)
+    const on = o ? o.on : 0, L = o ? o.len : 8; for (let i = 0; i < N; i++) { const p = P[i], k = (t*.9*p.sp + p.ph) % 1, alive = on > 0 && (p.ph + t*.13) % 1 < on;
+      v.set(Math.cos(p.a)*k*.55 + p.w*k, k*L, Math.sin(p.a)*k*.55 - k*k*L*.35); vel.set(Math.cos(p.a)*.55 + p.w, L, Math.sin(p.a)*.55 - 2*k*L*.35).normalize(); q.setFromUnitVectors(Y, vel);
+      const z = alive ? p.sz*(1.2 - k*.5) : 0; sc.set(z, z*3.2, z); m4.compose(v, q, sc); im.setMatrixAt(i, m4); }
+    im.instanceMatrix.needsUpdate = true; } };
+}
+// kałuża kwasu po kropli (płaski, bulgoczący dysk na dnie; oś +y = od ściany)
+const ACID_P = gloss(0xa8ff30, { emissive: 0x2a6a00, transparent: true, opacity: .8, roughness: .1 });
+function mkPuddle() { const g = new T.Group(), d = mesh(new T.CylinderGeometry(1, 1, .06, 24), ACID_P, 0, .05, 0, g), B = [];
+  for (let i = 0; i < 5; i++) B.push(sph(.12, ACID_P, rr(-.6, .6), .1, rr(-.6, .6), g, true));
+  return { g, r: .9, anim(t) { B.forEach((b, i) => { const k = (t*1.3 + i*.37) % 1; b.position.y = .08 + k*.25; b.scale.setScalar(.06 + k*.12); }); d.scale.set(1 + Math.sin(t*3)*.04, 1, 1 + Math.cos(t*3)*.04); } };
+}
+
+// ---------- bakterie ze sztuczkami ----------
+// pancernik: fioletowa kapsułka z okrągłą tarczą (tarcza obraca się w stronę łodzi z opóźnieniem — strzelaj z boku)
+const ARM_M = { body: gloss(0x7a5aff), plate: gloss(0x4a2ac8), shield: gloss(0xbfe8ff, { metalness: .5, roughness: .18 }), rim: gloss(0xffc83a, { metalness: .4, roughness: .25 }) };
+function mkArmor(sc = 1, crown) {
+  const g = new T.Group(), body = new T.Mesh(capsuleGeo(.62, .9), ARM_M.body); g.add(body); body.castShadow = true;
+  for (let i = 0; i < 3; i++) { const b = mesh(new T.TorusGeometry(.64, .09, 8, 24), ARM_M.plate, 0, 0, -.3 + i*.4, g); }
+  const E = addEyes(g, 0, .22, -.98, .2, .21, true); addMouth(g, 0, -.18, -1.08, .16, false, true);
+  const shield = new T.Group(), sh = new T.Group(); g.add(shield); sh.rotation.y = PI; shield.add(sh);       // lookAt kieruje +z tarczy na łódź; wypukła płyta po stronie -z w sh → odwrócona do łodzi
+  const plate = new T.Mesh(new T.SphereGeometry(1.25, 28, 12, 0, TAU, 0, .62), ARM_M.shield); plate.rotation.x = -PI/2; plate.position.z = -.3; sh.add(plate);       // wierzchołek tarczy 1,55 przed środkiem — przed buzią
+  mesh(new T.TorusGeometry(1.25*Math.sin(.62), .07, 8, 32), ARM_M.rim, 0, 0, -.3 - 1.25*Math.cos(.62), sh);
+  mesh(new T.SphereGeometry(.16, 12, 8), ARM_M.rim, 0, 0, -.3 - 1.25, sh);
+  sh.children.forEach(c => c.castShadow = true);
+  if (crown) for (let i = 0; i < 6; i++) { const a = i/6*TAU; cone(.1, 0, .35, ARM_M.rim, Math.cos(a)*.35, .78, Math.sin(a)*.35, g, 6); }
+  g.scale.setScalar(sc);
+  return { g, E, shield, r: 1.15*sc, anim(t) { body.scale.set(1 + Math.sin(t*5)*.03, 1 - Math.sin(t*5)*.03, 1); } };
+}
+// skoczek: mała turkusowa bakteria na sprężystych nóżkach — robi unik przed strzałem
+function mkDodger() {
+  const g = new T.Group(), body = sph(.55, gloss(0x2ad8c8), 0, 0, 0, g); body.scale.set(.55, .47, .6); body.castShadow = true;
+  const E = addEyes(g, 0, .2, -.6, .21, .2, false); addMouth(g, 0, -.16, -.62, .13, true, false);
+  const legs = []; for (let i = 0; i < 4; i++) { const a = (i + .5)/4*TAU, l = new T.Group(); l.position.set(Math.cos(a)*.35, -.35, Math.sin(a)*.35); g.add(l);
+    mesh(new T.CylinderGeometry(.04, .04, .45, 6), MAT.steel, 0, -.2, 0, l); sph(.11, gloss(0xff5a8a), 0, -.45, 0, l, true).scale.z = 1.5; legs.push(l); }
+  return { g, E, r: .75, legs, anim(t, dt, o) { const j = o && o.jump || 0; legs.forEach((l, i) => { l.scale.y = 1 + Math.sin(t*12 + i)*.15 + j*.6; }); body.position.y = Math.abs(Math.sin(t*6))*.12 + j*.3; } };
+}
+// złodziejka witaminek: szara kulka w czarnej masce, z workiem na plecach (worek rośnie z łupem)
+function mkThief() {
+  const g = new T.Group(), body = sph(.62, gloss(0x6a6888, { roughness: .45 }), 0, 0, 0, g); body.castShadow = true;
+  const mask = mesh(new T.TorusGeometry(.62, .12, 8, 28), gloss(0x16121a, { roughness: .5 }), 0, .18, 0, g); mask.rotation.x = PI/2; mask.scale.set(1, 1, 1);
+  const E = addEyes(g, 0, .2, -.66, .17, .2, true); addMouth(g, 0, -.22, -.62, .14, true, false);
+  for (const sx of [-1, 1]) { const tail = cone(.07, 0, .35, gloss(0x16121a), sx*.4, .18, .5, g, 6); tail.rotation.x = 1.2; }
+  const sack = sph(.38, gloss(0xc8a46a, { roughness: .7 }), 0, .45, .55, g); sack.visible = false;
+  return { g, E, r: .8, sack, anim(t) { body.scale.set(.62, .62*(1 + Math.sin(t*8)*.04), .62); sack.rotation.z = Math.sin(t*6)*.2; } };
+}
+// kolec wirusa-jeżozwierza (pocisk lecący w stronę łodzi)
+const SPIKE_M = gloss(0x8ff0ff, { emissive: 0x2ab0c8 });
+function mkSpike() { const g = new T.Group(), c = cone(.22, 0, 1.1, SPIKE_M, 0, 0, 0, g, 8); c.rotation.x = -PI/2; sph(.2, BUGM.virus, 0, 0, .1, g, true);
+  const glow = new T.Sprite(new T.SpriteMaterial({ map: GLOW_TEX(), color: 0x8ff0ff, transparent: true, opacity: .45, depthWrite: false, blending: T.AdditiveBlending })); glow.scale.setScalar(1.3); g.add(glow);
+  return { g, r: .45, anim(t) { c.rotation.z = t*8; } }; }
+// królowa gronkowców: duża kiść z koroną; traci kulki, gdy słabnie
+function mkQueen() {
+  const M = mkStaph(false), qm = gloss(0xe8941c, { roughness: .45, clearcoat: .5 }); M.g.traverse(o => { if (o.isMesh && o.material === BUGM.staph) o.material = qm; }); const crown = new T.Group(); crown.position.set(0, 1.05, .1); M.g.add(crown);
+  mesh(new T.CylinderGeometry(.42, .38, .22, 18, 1, true), ARM_M.rim, 0, 0, 0, crown).material.side = T.DoubleSide;
+  for (let i = 0; i < 6; i++) { const a = i/6*TAU; cone(.09, 0, .3, ARM_M.rim, Math.cos(a)*.4, .25, Math.sin(a)*.4, crown, 6); sph(.06, MAT.red, Math.cos(a)*.4, .42, Math.sin(a)*.4, crown, true); }
+  M.balls = M.g.children.filter(c => c.isMesh && c.material === qm); return M;
+}
+// bąbel-szef: wielka bańka z twarzą (air — połknięte powietrze, gas — gazy w jelicie)
+function mkBubbleBoss(gas) {
+  const col = gas ? 0xb8f040 : 0x9ad8ff, g = new T.Group(), mat = new T.MeshPhysicalMaterial({ color: col, emissive: new T.Color(col).multiplyScalar(.35), transparent: true, opacity: .62, roughness: .04, clearcoat: 1, depthWrite: false });
+  const b = sph(1, mat, 0, 0, 0, g); b.renderOrder = 3; const rimM = new T.MeshBasicMaterial({ color: new T.Color(col).multiplyScalar(1.3), transparent: true, opacity: .35, side: T.BackSide, depthWrite: false }); sph(1.06, rimM, 0, 0, 0, g).renderOrder = 2; const hl = sph(.2, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .8 }), -.4, .45, -.7, g, true);
+  const E = addEyes(g, 0, .2, -.86, .17, .22, true); addMouth(g, 0, -.22, -.9, .2, false, false);
+  return { g, E, r: 1, body: b, anim(t) { b.scale.set(1 + Math.sin(t*2.6)*.06, 1 - Math.sin(t*2.6)*.05, 1 + Math.cos(t*2.6)*.04); } };
+}
+// mama owsik: duży owsik z kokardą (wychyla się z dziur w ścianie)
+function mkWormMom() { const M = mkWorm(), head = M.segs[9], bow = new T.Group(); bow.position.set(0, .9, .2); head.add(bow);
+  for (const sx of [-1, 1]) { const w = cone(.45, .05, .7, gloss(0xff4a8a), sx*.35, 0, 0, bow, 10); w.rotation.z = sx*PI/2; } sph(.16, gloss(0xff4a8a), 0, 0, 0, bow, true); return M; }
+const HOLE_M = new T.MeshStandardMaterial({ color: 0x1a0606, roughness: .9 }), HOLE_RIM = gloss(0x8a3a3a, { roughness: .5 });
+function mkHole() { const g = new T.Group(), d = mesh(new T.CircleGeometry(1.1, 24), HOLE_M, 0, .04, 0, g); d.rotation.x = -PI/2; const r = mesh(new T.TorusGeometry(1.1, .22, 8, 24), HOLE_RIM, 0, .02, 0, g); r.rotation.x = PI/2; return g; }

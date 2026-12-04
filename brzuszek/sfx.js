@@ -1,7 +1,8 @@
 'use strict';
 // Mikro-Doktor: Brzuszek — dźwięki (syntezowane na AU z lib/audio/synth.js; kontekst zakłada critAudioInit z lib/audio/critters.js).
 // BZ.engine(v) — szum śruby łodzi (0..1, co klatkę) · BZ.ambient(on) — bicie serca i burczenie w brzuchu w tle.
-// Jednorazowe: shot, laser, hit, pop(wysokość), splat, ding(seria), power, bump, gulp, squish, roar, splash, flush, win, ojej, slurp, sizzle, crack.
+// Jednorazowe: shot, laser, hit, pop(wysokość), splat, ding(seria), power, bump, gulp, squish, roar, splash, flush, win, ojej, slurp, sizzle, crack,
+// click (puste działko), steam (przegrzanie), clank (strzał w tarczę), boing (unik skoczka).
 // Pierdy i beknięcia: SFX.fart / SFX.burp (lib/audio/critters.js).
 const BZ = (() => {
   const ok = () => AU.ctx && AU.noiseBuf && !AU.muted(), now = d => AU.ctx.currentTime + (d || 0), R = (a, b) => a + Math.random()*(b - a);
@@ -42,5 +43,9 @@ const BZ = (() => {
     slurp() { if (!ok()) return; tone(500, .3, 'sine', .1, 1500); noise(.25, 'bandpass', 1200, 4, .12, 3000); },
     sizzle() { noise(.4, 'highpass', 3000, 1, .1); },
     crack() { noise(.15, 'bandpass', 1800, 1.5, .35); if (ok()) tone(200, .12, 'square', .06, 90); },
+    click() { noise(.04, 'highpass', 2500, 1, .2); },
+    steam() { noise(1.1, 'highpass', 2000, .7, .25, 5000); if (ok()) tone(900, .3, 'square', .04, 300); },
+    clank() { if (!ok()) return; tone(1500, .18, 'triangle', .14, 1100); tone(2300, .12, 'sine', .08, 1800); noise(.06, 'bandpass', 4000, 3, .15); },
+    boing() { if (!ok()) return; tone(220, .3, 'sine', .18, 700); },
   };
 })();

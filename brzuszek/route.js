@@ -8,26 +8,32 @@
 // fold: 'long' (podłużne fałdy przełyku), 'rugae' (pomarszczony żołądek), 'plicae' (okrągłe fałdy jelita cienkiego), 'haustra' (garby jelita grubego)
 // liquid: kolor i świecenie strumienia na dnie; fog: kolor mgły / tła; wall: kolory tkanki (jasny, ciemny, naczynia)
 // mix: wagi rodzajów bakterii; every: co ile jednostek trasy następna grupa; good: udział dobrych bakterii
+// folds: [min, max] odstęp fałd z dziurą; thieves: ile złodziejek witaminek; mini: mini-szef w połowie (miniGas: bąbel gazów); boss: szef na końcu
 const LEVELS = [
   { id: 'przelyk', name: 'Przełyk', len: 560, R: 5.4, fold: 'long', slope: -.3, wind: .25,
     wall: ['#f4a3a8', '#c8566a', '#9a2a52'], sss: 0xff6a80, fog: 0x3a0c1c, liquid: { c: 0xd8f0ff, a: .35, glow: .2 }, rough: .32,
-    mix: { rod: 3, virus: 2, slime: 1, staph: 1 }, every: 46, good: .12, food: ['pizza', 'broccoli', 'pea'], waves: true, start: 'throat', end: 'gate',
+    mix: { rod: 3, virus: 2, slime: 1, staph: 1, dodger: 1 }, every: 46, good: .12, food: ['pizza', 'broccoli', 'pea'], waves: true, start: 'throat', end: 'gate',
+    folds: [95, 125], thieves: 1, mini: 'bubble', boss: 'queen',
     say: 'Połknięci! Płyniemy przełykiem w dół. Strzelaj do złych bakterii, zbieraj witaminki!' },
   { id: 'zoladek', name: 'Żołądek', len: 520, R: 6, fold: 'rugae', slope: -.05, wind: .55, bulge: [.12, .82, 15],
     wall: ['#f08a8e', '#b2405a', '#7a1c44'], sss: 0xff5a70, fog: 0x2c0a18, liquid: { c: 0xb8ff3a, a: .8, glow: .9, acid: true }, rough: .26,
-    mix: { rod: 2, staph: 2, spiral: 3, virus: 1 }, every: 40, good: .1, food: ['pizza', 'broccoli', 'banana', 'pea'], acidDrops: true, boss: 'helico', end: 'gate',
+    mix: { rod: 2, staph: 2, spiral: 3, virus: 1, armor: 2, dodger: 1 }, every: 40, good: .1, food: ['pizza', 'broccoli', 'banana', 'pea'], acidDrops: true, boss: 'helico', end: 'gate',
+    folds: [115, 150], thieves: 2, mini: 'armor',
     say: 'Żołądek! Na dole jest kwas — świeci na zielono. Uważaj na krople z sufitu!' },
   { id: 'cienkie', name: 'Jelito cienkie', len: 1050, R: 6.2, fold: 'plicae', slope: 0, wind: .9, villi: true,
     wall: ['#f6b39a', '#d0706a', '#a83a4e'], sss: 0xff8a70, fog: 0x34120e, liquid: { c: 0xffd24a, a: .7, glow: .3 }, rough: .38,
-    mix: { rod: 2, staph: 2, strep: 3, virus: 1, slime: 1 }, every: 38, good: .18, food: ['pea', 'corn'], jets: true, vitaminsX: 1.6, boss: 'tapeworm', end: 'gate',
+    mix: { rod: 2, staph: 2, strep: 3, virus: 1, slime: 1, dodger: 2, armor: 1 }, every: 38, good: .18, food: ['pea', 'corn'], jets: true, vitaminsX: 1.6, boss: 'tapeworm', end: 'gate',
+    folds: [85, 115], thieves: 3, mini: 'virusKing',
     say: 'Jelito cienkie: las kosmków! Tutaj ciało łapie witaminki — zbierz jak najwięcej.' },
   { id: 'grube', name: 'Jelito grube', len: 880, R: 6.6, fold: 'haustra', slope: 0, wind: .5, corners: [.12, .55],
     wall: ['#d9a07a', '#a8604a', '#6e3a2a'], sss: 0xd07a50, fog: 0x22120a, liquid: { c: 0x8a5a26, a: .9, glow: 0 }, rough: .42,
-    mix: { rod: 2, staph: 1, strep: 1, worm: 3, slime: 2 }, every: 40, good: .4, food: [], gas: true, poop: true, boss: 'plug', end: 'gate',
+    mix: { rod: 2, staph: 1, strep: 1, worm: 3, slime: 2, armor: 1, dodger: 1 }, every: 40, good: .4, food: [], gas: true, poop: true, boss: 'plug', end: 'gate',
+    folds: [90, 120], thieves: 2, mini: 'bubble', miniGas: true,
     say: 'Jelito grube! Tu mieszka mnóstwo dobrych bakterii — tych niebieskich i różowych nie strzelaj. Bańki gazu dają turbo!' },
   { id: 'odbytnica', name: 'Odbytnica', len: 420, R: 6, fold: 'haustra', slope: -.08, wind: .3,
     wall: ['#d49a80', '#9c5848', '#64302a'], sss: 0xd07060, fog: 0x1c0c08, liquid: { c: 0x7a4a1e, a: .9, glow: 0 }, rough: .4,
-    mix: { rod: 1, worm: 2, slime: 2, virus: 1 }, every: 44, good: .2, food: [], gas: true, chase: 'poop', end: 'out',
+    mix: { rod: 1, worm: 2, slime: 2, virus: 1, dodger: 1 }, every: 44, good: .2, food: [], gas: true, chase: 'poop', end: 'out',
+    folds: [80, 110], mini: 'wormMom',
     say: 'Ostatni odcinek! Coś wielkiego toczy się za nami… Szybko, do wyjścia!' },
 ];
 

@@ -116,14 +116,17 @@ function gutBuild(D, lv, lite) {
     const m = new T.Mesh(geo, wallMat); m.receiveShadow = !lite; G.g.add(m); }
   G.wallMat = wallMat;
   // --- strumień cieczy na dnie
-  if (D.liquid) { const LC = 10, lv2 = (N + 1)*(LC + 1), lp = new Float32Array(lv2*3), lu = new Float32Array(lv2*2), li = [];
+  if (D.liquid) { const LC = 10, lv2 = (N + 1)*(LC + 1), lp = new Float32Array(lv2*3), lu = new Float32Array(lv2*2), le = new Float32Array(lv2), li = [];
     for (let i = 0; i <= N; i++) { const R = RB[i]*.93, Rl = Math.max(.5, RB[i]*(FOLD_MIN[D.fold] || .9) - (D.villi ? 1.15 : 0) - SUB_R - .1 + (D.liquid.acid ? .1 : .45)), h = R - Rl, w = Math.sqrt(Math.max(0, R*R - Rl*Rl)), c = P[i], u = U[i], r = Rt[i];
-      for (let j = 0; j <= LC; j++) { const x = (j/LC*2 - 1)*w, o = i*(LC + 1) + j; lp[o*3] = c.x - u.x*(R - h) + r.x*x; lp[o*3 + 1] = c.y - u.y*(R - h) + r.y*x; lp[o*3 + 2] = c.z - u.z*(R - h) + r.z*x; lu[o*2] = x/4; lu[o*2 + 1] = i*GUT_DS/4; } }
+      for (let j = 0; j <= LC; j++) { const x = (j/LC*2 - 1)*w, o = i*(LC + 1) + j; lp[o*3] = c.x - u.x*(R - h) + r.x*x; lp[o*3 + 1] = c.y - u.y*(R - h) + r.y*x; lp[o*3 + 2] = c.z - u.z*(R - h) + r.z*x; lu[o*2] = x/4; lu[o*2 + 1] = i*GUT_DS/4; le[o] = 1 - Math.abs(j/LC*2 - 1); } }
     for (let i = 0; i < N; i++) for (let j = 0; j < LC; j++) { const a = i*(LC + 1) + j, b = a + LC + 1; li.push(a, b, a + 1, b, b + 1, a + 1); }
-    const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.BufferAttribute(lp, 3)); lg.setAttribute('uv', new T.BufferAttribute(lu, 2)); lg.setIndex(li); lg.computeVertexNormals();
+    const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.BufferAttribute(lp, 3)); lg.setAttribute('uv', new T.BufferAttribute(lu, 2)); lg.setAttribute('aEdge', new T.BufferAttribute(le, 1)); lg.setIndex(li); lg.computeVertexNormals();
     { const n0 = lg.attributes.normal; if (n0.getX(LC*3)*U[3].x + n0.getY(LC*3)*U[3].y + n0.getZ(LC*3)*U[3].z < 0) { for (let i = 0; i < n0.array.length; i++) n0.array[i] = -n0.array[i]; } }
     const lc = new T.Color(D.liquid.c), rip = lite ? null : ripplesTex(128);
     const lm = new T.MeshPhysicalMaterial({ color: lc, emissive: lc.clone().multiplyScalar(Math.max(.22, D.liquid.glow)), roughness: .25, metalness: 0, clearcoat: 1, clearcoatRoughness: .05, transparent: true, opacity: D.liquid.a, normalMap: rip, normalScale: new T.Vector2(.6, .6), depthWrite: false, side: T.DoubleSide });
+    // brzegi cieczy przezroczyste — miękkie przejście w fałdy ściany zamiast ostrej, płaskiej krawędzi
+    lm.onBeforeCompile = sh => { sh.vertexShader = 'attribute float aEdge;\nvarying float vEdge;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvEdge = aEdge;');
+      sh.fragmentShader = 'varying float vEdge;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', 'gl_FragColor.a *= smoothstep(0.0, 0.55, vEdge);\n#include <dithering_fragment>'); };
     const liq = new T.Mesh(lg, lm); liq.renderOrder = 2; liq.frustumCulled = false; G.g.add(liq); G.liq = lm; G.rip = rip; }
   // --- kosmki (jelito cienkie): po jednej InstancedMesh na kawałek trasy
   if (D.villi) { const vg = villusGeo(lite), vm = new T.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .3, metalness: 0, emissive: 0x2a0606 }); villusShader(vm);

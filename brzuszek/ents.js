@@ -1,31 +1,35 @@
 'use strict';
 // Mikro-Doktor: Brzuszek — wszystko, co pływa w jelicie: plan poziomu (planLevel), zachowania bakterii i szefów, zbieranie,
-// strzały, power-upy i JEDNA reguła kolizji dla wszystkich (collideAll): obiekt ma obrys (r), nie wchodzi w ścianę (gutR),
-// nie przenika innych (rozsuwanie w układzie rury), a dotknięcie łodzi wywołuje onTouch. TEST liczy przenikania (penetrations).
+// strzały (przegrzewanie działka w game.js), power-upy i JEDNA reguła kolizji dla wszystkich (collideAll): obiekt ma obrys (r), nie wchodzi w ścianę (gutR),
+// nie przenika innych (rozsuwanie w układzie rury) ani fałd poza dziurą (foldPush), a dotknięcie łodzi wywołuje onTouch. TEST liczy przenikania (penetrations).
+// Bakterie ze sztuczkami: pancernik (tarcza — strzał z boku), skoczek (uniki), złodziejka (podpływa od tyłu, kradnie witaminki, oddaje po zestrzeleniu).
 // Współrzędne obiektu: s (wzdłuż), th (kąt: 0 dno), d (odległość środka od ściany); świat: gutAt(s, th, d).
-// wymaga: brzuszek/gut.js, brzuszek/models.js, brzuszek/route.js, brzuszek/sfx.js; stan gry (G, SUBS, say, banner, puff, sparks) z game.js
+// wymaga: brzuszek/gut.js, brzuszek/models.js, brzuszek/route.js, brzuszek/sfx.js, brzuszek/bosses.js, brzuszek/obstacles.js; stan gry (G, SUBS, say, banner, puff, sparks) z game.js
 
 const ents = [], bullets = [], plan = [];
 const SUB_R = .95;
-const BUG_SC = { rod: 1.35, staph: 1.3, staphMini: 1.3, strep: 1.3, spiral: 1.3, virus: 1.3, slime: 1.35, good: 1.3, worm: 1.4, food: 1.2, poop: 1.2 };     // powiększenie stworów (czytelne na telefonie)
-const BAD = { rod: 1, staph: 2, staphMini: 1, strep: 1, spiral: 3, virus: 2, slime: 2, worm: 1 };           // życie złych bakterii
+const BUG_SC = { rod: 1.35, staph: 1.3, staphMini: 1.3, strep: 1.3, spiral: 1.3, virus: 1.3, slime: 1.35, good: 1.3, worm: 1.4, food: 1.2, poop: 1.2, armor: 1.15, dodger: 1.3, thief: 1.3 };     // powiększenie stworów (czytelne na telefonie)
+const BAD = { rod: 1, staph: 2, staphMini: 1, strep: 1, spiral: 3, virus: 2, slime: 2, worm: 1, armor: 3, dodger: 1, thief: 2 };
+const NOT_KILL = { drop: 1, spike: 1, bub: 1 };            // pociski szefów — nie liczą się jako bakterie           // życie złych bakterii
 const KIND_SAY = {
   rod: 'Pałeczka! Pływa wężykiem. Strzelaj!', staph: 'Gronkowiec! Trafiony rozpada się na małe kulki.', strep: 'Paciorkowiec — długi łańcuszek. Strzelaj po kolei!',
   spiral: 'Spiralka wierci się w ścianie. Trzy strzały!', virus: 'Wirus-jeżyk! Kłuje — omiń go albo zestrzel.', slime: 'Glut! Spada z sufitu i klei się do szyby.',
   worm: 'Owsiki wychylają się ze ściany!', good: 'To dobra bakteria — niebieska albo różowa, z aureolką. Nie strzelaj! Dotknij jej, to będzie ci pomagać.',
-  food: 'Kawałek jedzenia! Omiń go albo rozstrzel.', gas: 'Bańka gazu! Wpłyń w nią — pierd-turbo!', poop: 'Kupa się toczy! Omiń ją albo rozstrzel.', jet: 'Uwaga, żółć tryska ze ściany! Przepłyń, kiedy przestanie.',
-  power: 'Kapsułka z niespodzianką! Wpłyń w nią.', mucus: 'Nitki śluzu — przepłyń, same się zerwą.',
+  food: 'Kawałek jedzenia! Omiń go albo rozstrzel.', gas: 'Bańka gazu! Wpłyń w nią — pierd-turbo!', poop: 'Kupa się toczy! Omiń ją albo rozstrzel.', jet: 'Żółć tryska ze ściany! Płyń drugą stroną albo poczekaj, aż przestanie.',
+  power: 'Kapsułka z niespodzianką! Wpłyń w nią.', mucus: 'Nitki śluzu! Omiń je bokiem — kleją się.', fold: 'Fałda z dziurą! Płyń do świecącej dziury.',
+  armor: 'Pancernik ma tarczę! Płyń w bok i strzelaj z boku.', dodger: 'Skoczek robi uniki! Strzelaj kilka razy.', thief: 'Uwaga, z tyłu płynie złodziejka witaminek! Uciekaj w bok. Zestrzel ją, to odda witaminki.',
 };
 const _wp = new T.Vector3(), _wq = new T.Vector3();
 function entPos(e, out) { return gutAt(e.s, e.th, e.d, out || e.m.g.position); }
 
 // ---------- plan poziomu (deterministyczny) ----------
 function planLevel(lv) {
-  plan.length = 0; const D = LEVELS[lv], L = GUT.L, end = L - (D.boss ? 75 : 45); seed = 9100 + lv*131; let badN = 0, vitN = 0;
+  plan.length = 0; const D = LEVELS[lv], L = GUT.L, end = L - (D.boss ? 75 : 45); seed = 9100 + lv*131 + (G.adult ? 7 : 0); let badN = 0, vitN = 0;
+  const midS = D.mini ? Math.round(L*.5) : -999, every = D.every*(G.adult ? .78 : 1), clear = s => Math.abs(s - midS) > 30 && s < end;     // pusto wokół areny mini-szefa
   const kinds = Object.keys(D.mix), wsum = kinds.reduce((a, k) => a + D.mix[k], 0), pickKind = () => { let x = rnd()*wsum; for (const k of kinds) { x -= D.mix[k]; if (x <= 0) return k; } return kinds[0]; };
   const add = o => { plan.push(o); return o; };
-  for (let s = 55; s < end; s += D.every*rr(.7, 1.25)) {
-    const k = pickKind(), th0 = rr(-1, 1);
+  for (let s = 55; s < end; s += every*rr(.7, 1.25)) {
+    if (!clear(s)) continue; const k = pickKind(), th0 = rr(-1, 1);
     if (k === 'rod') for (let i = 0, n = 1 + (rnd()*2.5 | 0); i < n; i++) { add({ s: s + i*4, kind: 'rod', th: th0 + rr(-.6, .6) }); badN++; }
     else if (k === 'staph') for (let i = 0, n = 1 + (rnd() < .4); i < n; i++) { add({ s: s + i*6, kind: 'staph', th: rr(-1.2, 1.2) }); badN += 7; }
     else if (k === 'strep') { add({ s, kind: 'strep', th: th0, n: 5 + (rnd()*3 | 0) }); badN += 6; }
@@ -33,22 +37,31 @@ function planLevel(lv) {
     else if (k === 'virus') for (let i = 0, n = 2 + (rnd()*2 | 0); i < n; i++) { add({ s: s + i*5 + rr(-2, 2), kind: 'virus', th: rr(-1.1, 1.1) }); badN++; }
     else if (k === 'slime') { add({ s, kind: 'slime', th: PI + rr(-.4, .4) }); badN++; }
     else if (k === 'worm') for (let i = 0, n = 2 + (rnd()*2 | 0); i < n; i++) { add({ s: s + i*3.5, kind: 'worm', th: rr(.4, 1.3)*(i % 2 ? 1 : -1) }); badN++; }
+    else if (k === 'armor') { add({ s, kind: 'armor', th: th0*.8 }); badN++; }
+    else if (k === 'dodger') for (let i = 0, n = 1 + (rnd() < .5); i < n; i++) { add({ s: s + i*5, kind: 'dodger', th: rr(-1, 1) }); badN++; }
     if (rnd() < D.good) add({ s: s + rr(8, 16), kind: 'good', th: rr(-1, 1), pink: rnd() < .5 });
   }
   // witaminki: łuki po 6 (prowadzą sterowanie); jelito cienkie — więcej
   for (let s = 40; s < end; s += 34/(D.vitaminsX || 1)*rr(.8, 1.2)) { const a = rr(-1.15, 1.15), b = clamp(a + rr(-1, 1), -1.2, 1.2), n = 6;
-    for (let i = 0; i < n; i++) { add({ s: s + i*2.2, kind: 'vit', th: a + (b - a)*i/(n - 1), v: (s/9 | 0) + i }); vitN++; } }
+    for (let i = 0; i < n; i++) { let th = a + (b - a)*i/(n - 1); if (D.liquid && D.liquid.acid) th = (th >= 0 ? 1 : -1)*(.6 + Math.abs(th)*.5); add({ s: s + i*2.2, kind: 'vit', th, v: (s/9 | 0) + i }); vitN++; } }      // żołądek: na ścianach, z dala od kwasu
   const pus = lv === 0 ? ['triple', 'shield', 'turbo', 'magnet'] : ['triple', 'laser', 'shield', 'magnet', 'turbo', 'helpers', 'bomb'];
   for (let s = 95, i = 0; s < end; s += rr(110, 150), i++) add({ s, kind: 'power', th: rr(-.8, .8), pu: i < pus.length ? pus[i] : pus[rnd()*pus.length | 0] });
   if (D.food.length) for (let s = 70; s < end; s += rr(45, 75)) add({ s, kind: 'food', th: rr(-1, 1), food: D.food[rnd()*D.food.length | 0] });
   if (D.gas) for (let s = 60; s < L - 30; s += rr(38, 60)) add({ s, kind: 'gas', th: rr(-.9, .9) });
   if (D.poop) for (let s = 120; s < end; s += rr(70, 100)) { add({ s, kind: 'poop', th: rr(-.5, .5) }); badN++; }
   if (D.jets) for (let s = 80; s < end; s += rr(70, 95)) add({ s, kind: 'jet', th: rr(.7, 1.3)*(rnd() < .5 ? -1 : 1) });
-  for (let s = 85; s < end; s += rr(80, 120)) add({ s, kind: 'mucus', th: rr(-.5, .5) });
+  for (let s = 140; s < end; s += rr(150, 220)) if (clear(s)) add({ s, kind: 'mucus', th: rr(-.6, .6) });
+  // fałdy z dziurą: przed każdą łuk witaminek prowadzi do dziury; wokół fałdy pusto (nic nie utknie w błonie)
+  const foldS = []; if (D.folds) for (let s = 75; s < end - 20; s += rr(D.folds[0], D.folds[1])) { if (!clear(s) || Math.abs(s - midS) < 45) continue; foldS.push(s); const th = rr(-.9, .9); add({ s, kind: 'fold', th, lead: 1 });
+    for (let i = 0; i < 4; i++) { add({ s: s - 11 + i*2.2, kind: 'vit', th: th*(.4 + i*.2), v: i, lead: 1 }); vitN++; } }
+  for (let i = plan.length - 1; i >= 0; i--) { const o = plan[i]; if (o.lead || !foldS.some(f => Math.abs(o.s - f) < 7)) continue; if (BAD[o.kind]) badN -= o.kind === 'staph' ? 7 : o.kind === 'strep' ? 6 : 1; if (o.kind === 'vit') vitN--; plan.splice(i, 1); }
+  // złodziejki: wypływają zza łodzi (kolejka po pozycji łodzi)
+  G.thiefQ = []; for (let i = 0; i < (D.thieves || 0); i++) { G.thiefQ.push(Math.round(L*(.15 + (i + .5)*.6/D.thieves) + rr(-15, 15))); badN++; }
+  if (D.mini) add({ s: midS, kind: 'boss', boss: D.mini, mini: true, gas: D.miniGas });
   if (lv === 0) add({ s: 7, kind: 'uvula', th: PI });
   if (D.boss && D.boss !== 'tapeworm') add({ s: L - 48, kind: 'boss', boss: D.boss });     // tasiemiec startuje z łodzią (pościg)
   plan.sort((a, b) => a.s - b.s);
-  G.badTotal = badN + (D.boss ? 1 : 0); G.vitTotal = vitN;
+  G.badTotal = badN + (D.boss ? 1 : 0) + (D.mini ? 1 : 0); G.vitTotal = vitN;
 }
 // ---------- tworzenie ----------
 function spawnEnt(p) {
@@ -68,63 +81,28 @@ function spawnEnt(p) {
     case 'gas': { const sz = rr(.9, 1.4); M = mkGas(sz); Object.assign(e, { solid: false, d: sz + rr(.3, 2), pick: true }); break; }
     case 'poop': M = mkPoop(.75, rnd() < .5 ? 'happy' : 'angry'); Object.assign(e, { hp: 3, bad: true, d: 1.1, vs: -3 }); break;
     case 'drop': M = mkDrop(); Object.assign(e, { hp: 1, bad: true, d: .5, solid: true, drop: true }); break;
-    case 'jet': { M = mkJet(1); Object.assign(e, { solid: false, d: 0, on: 0, jt: rnd()*4 }); break; }
-    case 'mucus': { const a = gutAt(p.s, p.th + 1.6, -.4), b = gutAt(p.s + 1.5, p.th - 1.6, -.4); M = { g: mkMucus(a, b, gutR(p.s)*.45), anim() {} }; Object.assign(e, { solid: false, d: 0, fixed: true, a, b }); break; }
+    case 'jet': { M = mkJet(); Object.assign(e, { solid: false, d: 0, on: 0, len: 8, jt: rnd()*4 }); break; }
+    case 'mucus': { const c = gutAt(p.s, p.th, SUB_R + .5), an = [gutAt(p.s - .8, p.th + 1.3, -.3), gutAt(p.s + .8, p.th - 1.3, -.3), gutAt(p.s + 1.5, p.th + .35, -.3), gutAt(p.s - 1.2, p.th - .45, -.3)];
+      M = mkMucus(c, an, gutFrame(p.s).u.clone().negate()); Object.assign(e, { solid: false, d: 0, fixed: true }); break; }
+    case 'armor': M = mkArmor(1); Object.assign(e, { hp: BAD.armor + (G.adult ? 1 : 0), bad: true, d: rr(1.8, 3), shieldTh: p.th }); break;
+    case 'dodger': M = mkDodger(); Object.assign(e, { hp: BAD.dodger + (G.adult ? 1 : 0), bad: true, d: rr(1.2, 2.6), dodges: G.adult ? 3 : 2, jump: 0 }); break;
+    case 'thief': M = mkThief(); Object.assign(e, { hp: BAD.thief, bad: true, d: SUB_R + .3, loot: 0, phase: 'sneak' }); break;
+    case 'spike': M = mkSpike(); Object.assign(e, { hp: 1, bad: true, d: SUB_R + .1, solid: false }); break;
+    case 'bub': { const sz = rr(.55, .8); M = mkGas(sz); Object.assign(e, { hp: 1, bad: true, d: 2 }); break; }
+    case 'puddle': M = mkPuddle(); Object.assign(e, { solid: false, d: 0, wallUp: true, life: 3.5 }); break;
+    case 'fold': M = mkFold(p); Object.assign(e, { solid: false, d: 0, fixed: true, th0: p.th, q0: M.g.quaternion.clone() }); break;
     case 'uvula': { const g = new T.Group(), b = ell(1.2, 2.4, 1.2, gloss(0xf07a8a), 0, -1.6, 0, g); M = { g, anim(t) { g.rotation.z = Math.sin(t*2)*.15; } }; Object.assign(e, { solid: false, d: 0, wallUp: true }); break; }
     case 'boss': return spawnBoss(p);
   }
   if (BUG_SC[p.kind]) { M.g.scale.multiplyScalar(BUG_SC[p.kind]); M.r *= BUG_SC[p.kind]; }
   e.m = M; e.r = p.r || M.r; e.sc0 = M.g.scale.x; scene.add(M.g); if (!e.fixed) entPos(e); ents.push(e);
-  if (e.wallUp) { const F = gutFrame(e.s); M.g.position.copy(gutAt(e.s, e.th, 0)); M.g.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(F.r, F.u, F.t.clone().negate())); }
+  if (e.wallUp) { if (e.kind === 'puddle') placeWallUp(M.g, e.s, e.th); else { const F = gutFrame(e.s); M.g.position.copy(gutAt(e.s, e.th, 0)); M.g.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(F.r, F.u, F.t.clone().negate())); } }
+  if (e.kind === 'fold') e.m.g.rotateZ(e.th);
   if (p.kind === 'strep' && !p.chainI) { e.chain = ++G.chainId; let prev = e; for (let i = 1; i < (p.n || 5); i++) { const f = spawnEnt({ kind: 'strep', s: p.s + i*1.05, th: p.th, chainI: i }); f.chain = e.chain; f.lead = prev; prev = f; } }
   if (KIND_SAY[e.kind] && e.kind !== 'vit' && !G.said[e.kind]) { G.said[e.kind] = 1; G.sayQ.push({ s: e.s - 30, txt: KIND_SAY[e.kind] }); }
   return e;
 }
-function removeEnt(e) { e.dead = true; scene.remove(e.m.g); const i = ents.indexOf(e); if (i >= 0) ents.splice(i, 1); if (e.parts) e.parts.forEach(p => scene.remove(p)); }
-
-// ---------- szefowie ----------
-function spawnBoss(p) {
-  const kind = p.boss, e = { kind: 'boss', boss: kind, s: p.s, th: 0, d: 2, t: 0, solid: true, bad: true, heavy: kind !== 'tapeworm', hp: 0, phase: 'wait' };
-  if (kind === 'helico') { e.m = mkSpiral(3); e.hp = e.hp0 = 18; e.d = 6; e.name = 'Helikobakter'; }
-  else if (kind === 'tapeworm') { e.m = mkTapeHead(); e.m.g.scale.setScalar(1.7); e.m.r *= 1.7; e.hp = e.hp0 = 16; e.name = 'Tasiemiec'; e.s = -14; e.phase = 'chase'; e.d = gutR(0)*.6; e.parts = []; e.trail = [];
-    for (let i = 0; i < 26; i++) { const sg = mkTapeSeg(i); scene.add(sg); e.parts.push(sg); } }
-  else if (kind === 'plug') { e.m = mkPoop(2.7, 'angry'); e.hp = e.hp0 = 20; e.name = 'Korek z kupy'; e.d = 99; }
-  else if (kind === 'chase') { e.m = mkPoop(2.6, 'grin'); e.hp = 1e9; e.name = 'Wielka kupa'; e.s = -30; e.d = 99; e.phase = 'chase'; e.bad = false; }
-  e.r = e.m.r; e.sc0 = e.m.g.scale.x; scene.add(e.m.g); ents.push(e); G.boss = e; entPos(e); return e;
-}
-function bossUpdate(e, dt) {
-  const sub = SUBS, t = (e.t += dt);
-  if (e.boss === 'helico') {
-    if (e.phase === 'wait' && sub.s > e.s - 40) { e.phase = 'fight'; bossStart(e, 'Helikobakter! Wierci wrzód w żołądku. Strzelaj w niego!'); }
-    if (e.phase === 'fight') { e.th = Math.sin(t*.7)*1.3; e.d = gutR(e.s)*.55 + Math.sin(t*1.3)*1.5; e.s = e.s0 + Math.sin(t*.5)*3;
-      if ((e.spit = (e.spit || 2) - dt) <= 0) { e.spit = rr(1.6, 2.6)/(G.adult ? 1.4 : 1); const d = spawnEnt({ kind: 'drop', s: e.s - 3, th: e.th }); d.d = e.d; d.vs = -9; d.dv = 0; d.homing = true; } }
-  } else if (e.boss === 'tapeworm') {
-    if (e.phase === 'chase') {      // goni łódź od tyłu; dogania, gdy łódź zwalnia
-      const want = sub.s - (sub.v > 9 ? 16 : 7), vv = clamp((want - e.s)*1.2, -2, 15); e.s += vv*dt; e.th += angD(sub.th, e.th)*dt*1.2; e.d = gutR(e.s)*.6;
-      if (sub.s > GUT.L*.25 && !e.toldChase) { e.toldChase = 1; say('Tasiemiec nas goni! Płyń szybko do przodu!'); BZ.roar(); }
-      if (sub.s > G.bossS - 30) { e.phase = 'over'; e.ot = 0; e.m.g.scale.setScalar(e.sc0 = .9); e.r = 1.6*.9;     /* przepływa górą — chudnie, żeby zmieścić się nad łodzią */ say('Tasiemiec przepływa górą… i zagradza drogę!'); }
-    } else if (e.phase === 'over') { e.ot += dt; const k = Math.min(1, e.ot/2.2); e.s = lerp(e.s, G.bossS, k*.12 + .02); e.th += angD(PI, e.th)*.08; e.d = e.r + .1; if (k >= 1) { e.phase = 'fight'; e.heavy = true; e.m.g.scale.setScalar(e.sc0 = 1.7); e.r = 1.6*1.7; e.s = G.bossS; e.s0 = e.s; bossStart(e, 'Strzelaj tasiemcowi w głowę!'); } }
-    else if (e.phase === 'fight') { e.th = Math.sin(t*.9)*.9; e.d = gutR(e.s) - .3 - Math.abs(Math.sin(t*1.7))*.8; e.s = e.s0 + Math.sin(t*.8)*2; }      // głowa na środku rury, nad łodzią
-    // segmenty: ślad głowy w układzie rury
-    e.trail.unshift({ s: e.s, th: e.th, d: e.d }); if (e.trail.length > 400) e.trail.pop();
-    let acc = 0, j = 0; for (let i = 0; i < e.parts.length; i++) { const need = (i + 1)*1.25; while (j < e.trail.length - 1 && acc < need) { const a = e.trail[j], b = e.trail[j + 1]; acc += Math.abs(a.s - b.s) + Math.abs(a.th - b.th)*2 + .001; j++; }
-      const q = e.trail[j], pp = gutAt(q.s + (e.phase === 'chase' ? -need*.2 : 0), q.th + Math.sin(t*3 - i*.5)*.12, q.d, e.parts[i].position), F = gutFrame(q.s);
-      e.parts[i].quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(F.r, F.u, F.t.clone().negate())); e.parts[i].rotateZ(q.th); e.parts[i].scale.setScalar(1 - i/e.parts.length*.55); }
-  } else if (e.boss === 'plug') {
-    if (e.phase === 'wait' && sub.s > e.s - 40) { e.phase = 'fight'; bossStart(e, 'Wielki korek z kupy zatkał jelito! Rozstrzel go!'); }
-    e.d = 99; e.th = 0;
-  } else if (e.boss === 'chase') {      // wielka kupa toczy się za łodzią (odbytnica)
-    const want = sub.s - (sub.v > 10 ? 20 : 11), vv = clamp((want - e.s)*1.1, 0, 14); e.s = Math.max(e.s + vv*dt, -40); e.th = sub.th*.5; e.m.g.rotation.x -= vv*dt*.25;
-    if (!e.told && sub.s > 25) { e.told = 1; say('Wielka kupa toczy się za nami! Uciekaj do wyjścia!'); BZ.roar(); }
-  }
-}
-function bossStart(e, txt) { e.s0 = e.s; G.bossOn = true; G.bossT = 0; say(txt); BZ.roar(); banner(e.name + '!', 'red'); $('bossBar').hidden = false; }
-function bossDown(e) {
-  G.bossOn = false; G.kills++; $('bossBar').hidden = true; banner('Pokonany!', 'mint'); BZ.win(); SFX.fart(.9);
-  const p = entPos(e, _wp.clone()); for (let i = 0; i < 40; i++) sparks(p, 7, e.boss === 'plug' ? [.55, .32, .15] : [1, .6, .3], 1.2);
-  if (e.boss === 'plug') for (let i = 0; i < 4; i++) { const q = spawnEnt({ kind: 'poop', s: e.s + 2 + i*3.2, th: (i - 1.5)*.6 }); q.vs = 4 + i*.5; q.bad = false; q.hp = 99; q.fleeing = true; }     // kupki uciekają przez zwieracz
-  puff(p, 3, 0x9adf3a, 2.5, 8); removeEnt(e); G.boss = null; say(e.boss === 'tapeworm' ? 'Tasiemiec ucieka! Brawo!' : 'Brawo! Droga wolna!');
-}
+function removeEnt(e) { e.dead = true; scene.remove(e.m.g); const i = ents.indexOf(e); if (i >= 0) ents.splice(i, 1); if (e.parts) e.parts.forEach(p => scene.remove(p)); if (e.holes) e.holes.forEach(h => scene.remove(h.g)); }
 
 // ---------- zachowania ----------
 function updateEnts(dt) {
@@ -132,13 +110,21 @@ function updateEnts(dt) {
   // pojawianie z planu (70 jednostek przed łodzią), znikanie za łodzią
   while (G.planI < plan.length && plan[G.planI].s < sub.s + 75) spawnEnt(plan[G.planI++]);
   while (G.sayQ.length && G.sayQ[0].s < sub.s) { const q = G.sayQ.shift(); say(q.txt); }
+  while (G.thiefQ && G.thiefQ.length && G.thiefQ[0] < sub.s && !fightBoss()) { G.thiefQ.shift(); spawnEnt({ kind: 'thief', s: Math.max(-10, sub.s - 26), th: sub.th + rr(-.3, .3) }); }
   for (const e of ents.slice()) {
     if (e.dead) continue; e.t += dt; const t = e.t;
-    if (e.kind !== 'boss' && e.kind !== 'mucus' && e.kind !== 'uvula' && e.s < sub.s - 22 && !e.follow) { removeEnt(e); continue; }
+    if (e.kind !== 'boss' && e.kind !== 'mucus' && e.kind !== 'uvula' && e.kind !== 'thief' && e.s < sub.s - 22 && !e.follow) { removeEnt(e); continue; }
     if (e.stun > 0) { e.stun -= dt; e.th += Math.sin(t*20)*dt; }
     else switch (e.kind) {
       case 'rod': e.s += e.vs*dt; e.th += Math.sin(t*1.7)*dt*.7; e.d += Math.cos(t*1.3)*dt*.8; if (e.s - sub.s < 25 && e.s > sub.s) e.th += clamp(angD(sub.th, e.th), -1, 1)*dt*.5; break;
-      case 'staph': case 'staphMini': e.th += Math.sin(t*.9)*dt*.3; e.d += Math.sin(t*1.1)*dt*.4; if (e.kind === 'staphMini') { e.s += (e.vs || 0)*dt; e.vs *= .97; } break;
+      case 'staph': case 'staphMini': e.th += Math.sin(t*.9)*dt*.3; e.d += Math.sin(t*1.1)*dt*.4; if (e.kind === 'staphMini') { e.s += (e.vs || 0)*dt; if (e.homing) { e.th += clamp(angD(sub.th, e.th), -1, 1)*dt*.8; e.d += (SUB_R + .4 - e.d)*dt*.8; } else e.vs *= .97; } break;
+      case 'armor': e.th += Math.sin(t*.6)*dt*.25; e.d += Math.cos(t*.8)*dt*.3; shieldFollow(e, dt); break;
+      case 'dodger': e.jump = Math.max(0, e.jump - dt*3); e.th += Math.sin(t*1.9)*dt*.5; e.dodgeCd = (e.dodgeCd || 0) - dt; break;
+      case 'thief': thiefUpdate(e, dt); if (e.dead) continue; break;
+      case 'spike': e.s += e.vs*dt; if (e.s < sub.s - 6) { removeEnt(e); continue; } break;
+      case 'bub': e.s += e.vs*dt; e.d += Math.sin(t*2)*dt*.4; if (e.s < sub.s - 6) { removeEnt(e); continue; } break;
+      case 'puddle': if ((e.life -= dt) <= 0) { removeEnt(e); continue; } e.m.g.scale.setScalar(Math.min(1, e.life*1.5)); break;
+      case 'fold': foldUpdate(e, dt); break;
       case 'strep': if (!e.lead || e.lead.dead) { e.lead = null; e.s -= dt*1.2; e.th += Math.sin(t*1.4)*dt*.9; e.d = clamp(e.d + Math.cos(t*1.1)*dt*1.2, 1.5, 4); }
         else { const L = e.lead; e.th += angD(L.th, e.th)*dt*3; e.d += (L.d - e.d)*dt*3; e.s += (L.s + 1.05 - e.s)*dt*4; } break;
       case 'spiral': if (!e.lunge && e.s - sub.s < 14 && e.s > sub.s && rnd() < dt*.5) e.lunge = 1; if (e.lunge) { e.d += dt*2.4; e.th += clamp(angD(sub.th, e.th), -1, 1)*dt; if (e.d > 3.5) e.lunge = 0; } else e.d = Math.max(e.r + .1, e.d - dt); break;
@@ -152,15 +138,15 @@ function updateEnts(dt) {
       case 'food': e.th += Math.sin(t*.4)*dt*.2; break;
       case 'poop': e.s += e.vs*dt; e.m.g.rotation.x -= e.vs*dt*.6; if (e.fleeing) { e.th += Math.sin(t)*dt; if (GUT.gate && e.s > GUT.gate.s - 8) { removeEnt(e); continue; } } break;
       case 'drop': if (e.homing) { e.s += e.vs*dt; e.th += clamp(angD(sub.th, e.th), -1, 1)*dt*1.5; e.d += (SUB_R + .1 - e.d)*dt*1.2; if (e.t > 4) { removeEnt(e); continue; } }
-        else { const down = Math.abs(e.th) < PI/2; e.dv = (e.dv || 0) + 18*dt; e.d += (down ? -1 : 1)*e.dv*dt; if (down && e.d < e.r + .3) { puff(entPos(e, _wq), .8, 0xb8ff3a, .6, 2); BZ.sizzle(); removeEnt(e); continue; } } break;
+        else { const down = Math.abs(e.th) < PI/2; e.dv = (e.dv || 0) + 18*dt; e.d += (down ? -1 : 1)*e.dv*dt; if (down && e.d < e.r + .3) { puff(entPos(e, _wq), .8, 0xb8ff3a, .6, 2); BZ.sizzle(); if (!folds().some(f => Math.abs(f.s - e.s) < 2.5)) spawnEnt({ kind: 'puddle', s: e.s, th: e.th }); removeEnt(e); continue; } } break;
       case 'gas': e.d += Math.sin(t)*dt*.3; break;
-      case 'jet': { e.jt += dt; const ph = e.jt % 4.5; e.on = ph > 2.5 && ph < 4.3 ? 1 : 0; const c = e.m.cone; c.material.opacity = e.on ? .55 + Math.sin(t*30)*.1 : (ph > 2 && ph < 2.5 ? .12 : 0);
-        const R = gutR(e.s)*1.9; c.scale.set(1, R, 1); c.position.y = R/2; if (e.on && rnd() < .5) sparks(gutAt(e.s, e.th, rr(.5, R)), 1.5, [1, .9, .2], .5); break; }
+      case 'jet': { e.jt += dt; const ph = e.jt % 4.5; e.on = ph > 2.5 && ph < 4.3 ? Math.min(1, (ph - 2.5)*3, (4.3 - ph)*3) : 0; if (!e.on) e.hitSub = 0; e.len = gutR(e.s)*1.5;
+        if (ph > 1.9 && ph < 2.5 && rnd() < .3) sparks(gutAt(e.s, e.th, .3), 1, [.9, .9, .2], .3); break; }      // przed wytryskiem bulgocze
       case 'boss': bossUpdate(e, dt); break;
     }
     if (e.kind === 'vit' && G.pu.magnet > 0 && Math.abs(e.s - sub.s) < 14) { e.s += (sub.s - e.s)*dt*4; e.th += angD(sub.th, e.th)*dt*4; e.d += (SUB_R + .1 - e.d)*dt*4; }
     if (e.popT > 0 && (e.popT -= dt) <= 0) e.m.g.scale.setScalar(e.sc0);
-    if (e.m.anim) e.m.anim(t, dt);
+    if (e.m.anim) e.m.anim(t, dt, e);
   }
   collideAll(dt);
   for (const e of ents) if (!e.fixed && !e.wallUp && !e.dead) placeEnt(e);
@@ -169,9 +155,9 @@ function updateEnts(dt) {
 const _m4 = new T.Matrix4(), _x = new T.Vector3(), _y = new T.Vector3(), _z = new T.Vector3();
 function placeEnt(e) {
   const g = e.m.g; entPos(e);
-  if (e.kind === 'worm' || e.kind === 'spiral' && !e.lunge) { const F = gutFrame(e.s), inw = _y.copy(F.u).multiplyScalar(Math.cos(e.th)).addScaledVector(F.r, -Math.sin(e.th));
-    if (e.kind === 'worm') { g.quaternion.setFromUnitVectors(_x.set(0, 1, 0), inw); g.position.copy(gutAt(e.s, e.th, 0)); return; } }
-  if (e.kind === 'jet') { const F = gutFrame(e.s), inw = _y.copy(F.u).multiplyScalar(Math.cos(e.th)).addScaledVector(F.r, -Math.sin(e.th)); g.position.copy(gutAt(e.s, e.th, 0)); g.quaternion.setFromUnitVectors(_x.set(0, 1, 0), inw); return; }
+  if (e.kind === 'worm' || e.boss === 'wormMom') { const F = gutFrame(e.s), inw = _y.copy(F.u).multiplyScalar(Math.cos(e.th)).addScaledVector(F.r, -Math.sin(e.th)); g.quaternion.setFromUnitVectors(_x.set(0, 1, 0), inw); g.position.copy(gutAt(e.s, e.th, 0)); if (e.m.E) lookEyes(e.m.E, SUBS.pos); return; }
+  if (e.kind === 'jet') { const F = gutFrame(e.s), inw = _y.copy(F.u).multiplyScalar(Math.cos(e.th)).addScaledVector(F.r, -Math.sin(e.th)), up = _z.copy(F.u).addScaledVector(inw, -F.u.dot(inw)).normalize();      // +y od ściany, +z w stronę sufitu (krople opadają w -z)
+    g.position.copy(gutAt(e.s, e.th, 0)); _m4.makeBasis(_x.crossVectors(inw, up), inw, up); g.quaternion.setFromRotationMatrix(_m4); return; }
   const F = gutFrame(e.s); _z.copy(SUBS.pos).sub(g.position); if (e.kind === 'boss' && e.boss === 'chase') _z.copy(F.t);
   if (_z.lengthSq() < .01) _z.copy(F.t).negate(); _z.normalize().negate(); _x.crossVectors(F.u, _z).normalize(); _y.crossVectors(_z, _x);
   _m4.makeBasis(_x, _y, _z); g.quaternion.setFromRotationMatrix(_m4);
@@ -189,46 +175,56 @@ function nudge(e, sep, k) {      // przesunięcie w świecie → (s, th, d)
   _lat.copy(F.u).multiplyScalar(Math.sin(e.th)).addScaledVector(F.r, Math.cos(e.th)); _rad.copy(F.u).multiplyScalar(Math.cos(e.th)).addScaledVector(F.r, -Math.sin(e.th));
   e.s += sep.dot(F.t)*k; e.th += sep.dot(_lat)*k/rad; e.d += sep.dot(_rad)*k;
 }
+function bubPop(e) { BZ.pop(.7); puff(entPos(e, _wq), .8, e.gas ? 0xc8ff5a : 0xd8f4ff, .8, 3); removeEnt(e); }
 function collideAll(dt) {
   const L = ents.filter(e => e.solid && !e.dead && !(e.kind === 'worm' && e.ext < .3)); let pen = 0;
+  // bańka wypluta przez bąbla pęka przy pierwszym dotknięciu czegokolwiek (jak pocisk — nie wciska się w stos jedzenia)
+  for (const b of L) if (b.kind === 'bub' && !b.dead) { entPos(b, _pa); for (const o of L) if (o !== b && !o.dead && Math.abs(o.s - b.s) < o.r + b.r + 1 && entPos(o, _pb).distanceTo(_pa) < o.r + b.r) { bubPop(b); break; } }
   for (let it = 0; it < 3; it++) {
     for (const e of L) wallClamp(e);
     for (let i = 0; i < L.length; i++) { const a = L[i]; if (a.dead) continue; entPos(a, _pa);
       for (let j = i + 1; j < L.length; j++) { const b = L[j]; if (b.dead || a.dead) continue; if (a.chain && a.chain === b.chain) continue; if (Math.abs(a.s - b.s) > a.r + b.r + 1) continue;
-        if (a.boss === 'chase' || b.boss === 'chase') { const v = a.boss === 'chase' ? b : a; if (entPos(v, _pb).distanceTo(entPos(a.boss === 'chase' ? a : b, _pa)) < a.r + b.r) { if (v.bad || v.kind === 'food') hitEnt(v, 99, true); else v.s += 1; } entPos(a, _pa); continue; }
+        if (foldFree(a) || foldFree(b)) { const c = foldFree(a) ? a : b, v = c === a ? b : a; if (entPos(v, _pb).distanceTo(entPos(c, _pa)) < a.r + b.r) { if (v.bad || v.kind === 'food') hitEnt(v, 99, true); else v.s = Math.max(v.s, c.s + c.r + v.r + .2); } entPos(a, _pa); continue; }      // pościg zgniata wszystko po drodze
         entPos(b, _pb); _sep.subVectors(_pa, _pb); const dd = _sep.length(), need = a.r + b.r; if (dd >= need) continue;
         if (dd < 1e-4) _sep.set(rnd() - .5, rnd() - .5, rnd() - .5); _sep.normalize().multiplyScalar(need - dd + .02);
         const wa = b.heavy ? 1 : a.heavy ? 0 : .5; nudge(a, _sep, wa); nudge(b, _sep, -(1 - wa)); entPos(a, _pa); } }
   }
-  for (const e of L) wallClamp(e);
+  for (const e of L) { wallClamp(e); foldPush(e); }
   // łódź: dotknięcie (zbieranie / uderzenie), potem obiekt odsunięty od łodzi
   const sp = SUBS.pos;
-  for (const e of ents.slice()) { if (e.dead || e.kind === 'jet' || e.kind === 'uvula') continue;
-    if (e.kind === 'mucus') { if (!e.snap && Math.abs(e.s - SUBS.s) < 1.2) { e.snap = 1; BZ.slurp(); puff(SUBS.pos, .6, 0xf6ffd0, .8, 3); e.m.g.visible = false; } continue; }
+  for (const e of ents.slice()) { if (e.dead || e.kind === 'jet' || e.kind === 'uvula' || e.kind === 'mucus' || e.kind === 'fold' || e.kind === 'puddle') continue;
     if (e.kind === 'worm' && e.ext < .3) continue;
     entPos(e, _pa); _sep.subVectors(_pa, sp); const dd = _sep.length(), need = e.r + SUB_R; if (dd >= need) continue;
     if (e.pick) { collect(e); continue; }
     onTouch(e);
     if (e.dead) continue; if (dd < 1e-4) _sep.copy(gutFrame(e.s).t); _sep.normalize().multiplyScalar(need - dd + .05);
     if (e.heavy) { const dir = e.s > SUBS.s ? -1 : 1; if (dir < 0) SUBS.v = Math.min(SUBS.v, 0);       // ciężki (szef): odsuwa łódź wzdłuż jelita, aż się nie stykają
-      for (let k = 0; k < 40 && entPos(e, _pa).distanceTo(gutAt(SUBS.s, SUBS.th, SUB_R + .1, SUBS.pos)) < need + .02; k++) SUBS.s += dir*.15; } else { nudge(e, _sep, 1); wallClamp(e); const sg = e.s >= SUBS.s ? 1 : -1; for (let k = 0; k < 60 && entPos(e, _pa).distanceTo(SUBS.pos) < need; k++) e.s += sg*.12; }
+      for (let k = 0; k < 40 && entPos(e, _pa).distanceTo(gutAt(SUBS.s, SUBS.th, SUB_R + .1, SUBS.pos)) < need + .02; k++) SUBS.s += dir*.15; } else { nudge(e, _sep, 1); wallClamp(e); const sg = e.s >= SUBS.s ? 1 : -1; for (let k = 0; k < 60 && entPos(e, _pa).distanceTo(SUBS.pos) < need; k++) e.s += sg*.12;
+      const f = foldPen(e); if (f) { if (e.good || e.kind === 'vit') { e.th = f.th; e.d = SUB_R + .1; } else { hitEnt(e, 99, true); if (!e.dead) removeEnt(e); continue; } } }       // przyciśnięty łodzią do fałdy: dobre przechodzą dziurą, reszta pęka
     wallClamp(e);
   }
   // ostatni krok: para, która dalej na siebie nachodzi (ściśnięta przy ścianie / w zwężeniu), rozsuwa się wzdłuż jelita (lżejszy obiekt)
   for (let i = 0; i < L.length; i++) { const a = L[i]; if (a.dead) continue; entPos(a, _pa);
     for (let j = i + 1; j < L.length; j++) { const b = L[j]; if (b.dead || a.chain && a.chain === b.chain || Math.abs(a.s - b.s) > a.r + b.r + 1) continue; const dd = _pa.distanceTo(entPos(b, _pb)), need = a.r + b.r; if (dd >= need - .1) continue;
+      if (a.kind === 'food' || b.kind === 'food') { hitEnt(b.kind === 'food' ? b : a, 99, true); if (a.dead) break; continue; }       // zaklinowane jedzenie (np. pizza w zwężeniu) — rozgniecione zamiast przepychania przez inne
       const m = b.heavy || b.kind === 'boss' ? a : b, o = m === a ? b : a, sg = m.s >= o.s ? 1 : -1; for (let k = 0; k < 90 && entPos(m, _pb).distanceTo(entPos(o, _pa)) < need; k++) m.s += sg*.12; entPos(a, _pa); } }
+  for (const e of L) if (!e.dead && foldPush(e)) { entPos(e, _pa); for (const o of L) if (o !== e && !o.dead && (o.kind === 'food' || e.kind === 'food') && Math.abs(o.s - e.s) < o.r + e.r + 1 && entPos(o, _pb).distanceTo(_pa) < o.r + e.r - .1) { hitEnt(e.kind === 'food' ? e : o, 99, true); if (e.dead) break; } }       // fałda odsunęła obiekt na jedzenie → jedzenie rozgniecione
+  for (const e of L) if (!e.dead && foldPush(e) && entPos(e, _pa).distanceTo(sp) < e.r + SUB_R) { if (e.good) { const f = foldPen(e) || folds().find(f => Math.abs(f.s - e.s) < 3); if (f) { e.th = f.th; e.d = SUB_R + .1; } } else hitEnt(e, 99, true); }
   // przenikania po rozsunięciu (TEST: ma być 0)
   for (let i = 0; i < L.length; i++) { const a = L[i]; if (a.dead) continue; entPos(a, _pa); if (_pa.distanceTo(sp) < a.r + SUB_R - .15) { pen++; if (G.penLog && G.penLog.length < 30) G.penLog.push('sub~' + a.kind + (a.boss || '') + (a.phase || '') + ' ' + (_pa.distanceTo(sp) - a.r - SUB_R).toFixed(2)); }
     for (let j = i + 1; j < L.length; j++) { const b = L[j]; if (b.dead || (a.chain && a.chain === b.chain) || Math.abs(a.s - b.s) > a.r + b.r + 1) continue; if (_pa.distanceTo(entPos(b, _pb)) < a.r + b.r - .15) { pen++; if (G.penLog && G.penLog.length < 30) G.penLog.push(a.kind + (a.phase || '') + '~' + b.kind + ' ' + (_pa.distanceTo(_pb) - a.r - b.r).toFixed(2) + ' d' + a.d.toFixed(1) + '/' + b.d.toFixed(1)); } } }
+  for (const e of L) if (!e.dead && foldPen(e)) { pen++; if (G.penLog && G.penLog.length < 30) G.penLog.push(e.kind + '~fold'); }
   G.pen += pen; G.penMax = Math.max(G.penMax, pen);
 }
 function onTouch(e) {
   if (e.good) { if (!e.follow) { const n = ents.filter(o => o.follow).length; if (n < 3) { e.follow = true; e.slot = n; e.solid = false; BZ.ding(5); say('Dobra bakteria płynie z nami! Będzie zjadać złe.', true); } } return; }
   if (e.kind === 'food') { hurtSub(.35, false); return; }
   if (e.kind === 'boss' && e.boss === 'chase') { hurtSub(1, true); SUBS.v = Math.max(SUBS.v, 14); return; }
+  if (e.kind === 'thief') { if (G.pu.turbo > 0) { hitEnt(e, 99); return; } thiefSteal(e); return; }
   if (e.kind === 'slime' && G.cam === 0) splatGlass();
-  if (e.bad) { if (G.pu.turbo > 0) { hitEnt(e, 99); return; } hurtSub(1, true); if (e.kind === 'drop' || e.kind === 'slime') removeEnt(e); }
+  if (e.kind === 'drop') acidHit(true);
+  if (e.kind === 'bub') { bubPop(e); hurtSub(.3, false); return; }
+  if (e.bad) { if (G.pu.turbo > 0) { hitEnt(e, 99); return; } hurtSub(1, true); if (e.kind === 'drop' || e.kind === 'slime' || e.kind === 'spike') removeEnt(e); }
 }
 function collect(e) {
   if (e.kind === 'vit') { G.vits++; G.streak = G.vitT > 0 ? G.streak + 1 : 0; G.vitT = 1.2; BZ.ding(G.streak); sparks(entPos(e, _wp), 3, [1, .9, .4], .5); hudBump('vits'); }
@@ -255,13 +251,14 @@ function hurtSub(k, loseVits) {
 function hitEnt(e, dmg, byOther) {
   if (e.dead) return;
   if (e.good) { if (!e.follow) { e.stun = 1.5; G.goodHit++; BZ.ojej(); say('Ojej! To dobra bakteria! Nie strzelaj do niej.'); } return; }
-  if (e.kind === 'boss') { if (e.phase !== 'fight' || e.boss === 'chase') { BZ.bump(); return; } e.hp -= dmg; e.m.g.scale.setScalar(e.sc0*1.07); e.popT = .12; BZ.splat(); hudBoss(e); if (e.hp <= 0) bossDown(e); return; }
+  if (e.kind === 'boss') { if (e.phase !== 'fight' || e.boss === 'chase' || e.boss === 'wormMom' && e.ext < .5) { BZ.bump(); return; } e.hp -= dmg; e.m.g.scale.setScalar(e.sc0*1.07); e.popT = .12; BZ.splat(); hudBoss(e); if (e.hp <= 0) bossDown(e); return; }
   if (e.kind === 'vit' || e.kind === 'power' || e.kind === 'gas' || e.kind === 'jet' || e.kind === 'mucus' || e.kind === 'uvula') return;
   e.hp -= dmg; const p = entPos(e, _wp.clone());
   if (e.hp > 0) { BZ.splat(); sparks(p, 3, [1, 1, .6], .4); e.m.g.scale.setScalar(e.sc0*1.15); e.popT = .12; return; }
   const col = { rod: [.4, 1, .3], staph: [1, .75, .2], staphMini: [1, .75, .2], strep: [.75, .4, 1], spiral: [1, .4, .2], virus: [1, .35, .7], slime: [.6, 1, .2], worm: [1, 1, .9], poop: [.5, .3, .15], drop: [.7, 1, .2], food: [1, .8, .4] }[e.kind] || [1, 1, 1];
   for (let i = 0; i < 14; i++) sparks(p, 5, col, .7); puff(p, .7, new T.Color(col[0], col[1], col[2]).getHex(), 1.4, 3);
-  BZ.pop(e.kind === 'staphMini' ? 1.5 : e.kind === 'poop' ? .6 : 1); if (e.bad && e.kind !== 'drop') { if (byOther) G.helpKills++; else { G.kills++; hudBump('kills'); } }
+  BZ.pop(e.kind === 'staphMini' ? 1.5 : e.kind === 'poop' ? .6 : 1); if (e.bad && !NOT_KILL[e.kind]) { if (byOther) G.helpKills++; else { G.kills++; hudBump('kills'); } }
+  if (e.kind === 'thief' && e.loot) { for (let i = 0; i < e.loot; i++) spawnEnt({ kind: 'vit', s: e.s - 1 - i*1.2, th: SUBS.th + rr(-.3, .3), v: i }); say('Złodziejka oddaje witaminki!', false); }
   if (e.kind === 'staph') for (let i = 0; i < 3; i++) { const m = spawnEnt({ kind: 'staphMini', s: e.s + rr(-.5, .5), th: e.th + (i - 1)*.5, d: e.d }); m.vs = rr(-2, 2); }
   if (e.kind === 'poop') for (let i = 0; i < 2; i++) { const q = spawnEnt({ kind: 'food', food: 'pea', s: e.s + rr(-1, 1), th: e.th + (i - .5) }); q.m.g.traverse(o => { if (o.isMesh) o.material = BUGM.poopD; }); q.hp = 1; }
   if (e.kind === 'food') { BZ.crack(); for (let i = 0; i < 6; i++) sparks(p, 4, [1, .85, .5], .8); }
@@ -271,26 +268,41 @@ function hitEnt(e, dmg, byOther) {
 const BUL_G = new T.SphereGeometry(.16, 10, 8), BUL_M = new T.MeshBasicMaterial({ color: new T.Color(.7, 2, 1.6) }), BUL_GOOD = new T.MeshBasicMaterial({ color: new T.Color(.9, 1.4, 2.2) });
 function shoot(from, target, helper, thOff) {
   const m = new T.Mesh(BUL_G, helper ? BUL_GOOD : BUL_M); m.scale.set(1, 1, 2.6); scene.add(m);
-  const b = { m, s: from.s + (helper ? 0 : 2.6), th: from.th + (thOff || 0), d: helper ? from.d : gutR(from.s) - SUB_R - .15, life: 1.5, target, v: (helper ? 4 : SUBS.v) + 38, helper };
+  const b = { m, s: from.s + (helper ? 0 : 2.6), th: from.th + (thOff || 0), th0: from.th, d: helper ? from.d : gutR(from.s) - SUB_R - .15, life: 1.5, target, v: (helper ? 4 : SUBS.v) + 38, helper };
   if (target && target.s !== undefined && !target.kind) { b.target = null; b.aim = target; }
   bullets.push(b); return b;
 }
 function updateBullets(dt) {
   for (const b of bullets.slice()) {
     b.life -= dt; const tg = b.target && !b.target.dead ? b.target : null, aim = tg || b.aim;
-    b.s += b.v*dt; if (aim) { const k = Math.min(1, dt*(tg ? 9 : 4)); b.th += angD(aim.th, b.th)*k; b.d += ((tg ? tg.d : aim.d) - b.d)*k; if (tg && b.s > tg.s + 1) b.s = tg.s + .5; }
+    const ps = b.s; b.s += b.v*dt; if (aim) { const k = Math.min(1, dt*(tg ? (G.adult && !b.helper ? 4.5 : 9) : 4)); b.th += angD(aim.th, b.th)*k; b.d += ((tg ? tg.d : aim.d) - b.d)*k; if (tg && b.s > tg.s + 1) b.s = tg.s + .5; }
     const R = gutR(b.s); b.d = clamp(b.d, .2, R); gutAt(b.s, b.th, b.d, b.m.position); const F = gutFrame(b.s); b.m.lookAt(_wq.copy(b.m.position).add(F.t));
+    if (foldStopsBullet(b, ps)) { sparks(b.m.position, 2, [1, .7, .6], .3); scene.remove(b.m); bullets.splice(bullets.indexOf(b), 1); continue; }
+    if (!b.helper) for (const e of ents) if (e.kind === 'dodger' && !e.dead && e.dodges > 0 && e.dodgeCd <= 0 && e.s > b.s && e.s - b.s < 6 && Math.abs(angD(e.th, b.th)) < .45) dodge(e);
     let hit = null; for (const e of ents) { if (e.dead || !(e.bad || e.good || e.kind === 'food' || e.kind === 'boss') || (e.good && b.target !== e) || (b.helper && e.kind === 'boss')) continue; if (Math.abs(e.s - b.s) > e.r + 2) continue;
       if (entPos(e, _pa).distanceTo(b.m.position) < e.r + .35) { hit = e; break; } }
-    if (hit) { hitEnt(hit, 1, b.helper); sparks(b.m.position, 2, [.6, 1, .9], .3); }
+    if (hit && shieldBlocks(hit, b)) { BZ.clank(); sparks(b.m.position, 4, [.6, .85, 1], .35); if (!G.said.shieldHit) { G.said.shieldHit = 1; say('Brzdęk! Tarcza! Płyń w bok i strzelaj z boku.'); } }
+    else if (hit) { hitEnt(hit, 1, b.helper); sparks(b.m.position, 2, [.6, 1, .9], .3); }
     if (hit || b.life <= 0) { scene.remove(b.m); bullets.splice(bullets.indexOf(b), 1); }
   }
 }
 // cel dla FIRE: najbliższa zła bakteria przed łodzią, w kadrze
 function autoTarget(maxS) {
-  let best = null, bs = 1e9; for (const e of ents) { if (e.dead || !(e.bad || e.kind === 'food') || e.kind === 'drop' && !e.homing) continue; if (e.kind === 'worm' && e.ext < .3) continue;
+  let best = null, bs = 1e9; for (const e of ents) { if (e.dead || !(e.bad || e.kind === 'food') || e.kind === 'drop' && !e.homing || e.kind === 'spike' || e.kind === 'thief' && e.s < SUBS.s) continue; if ((e.kind === 'worm' || e.boss === 'wormMom') && e.ext < .3) continue;
+    if (G.adult && Math.abs(angD(e.th, SUBS.th)) > .6 && e.kind !== 'boss') continue;           // dorosły: celuje tylko przed dziobem
     const ds = e.s - SUBS.s; if (ds < 1 || ds > (maxS || 42)) continue; if (e.kind === 'boss' && e.phase !== 'fight') continue;
     const sc = ds + Math.abs(angD(e.th, SUBS.th))*gutR(e.s)*1.5 + (e.kind === 'food' ? 20 : 0); if (sc < bs) { bs = sc; best = e; } }
   return best;
 }
-function clearEnts() { for (const e of ents.slice()) removeEnt(e); for (const b of bullets) scene.remove(b.m); bullets.length = 0; G.boss = null; }
+function clearEnts() { for (const e of ents.slice()) removeEnt(e); for (const b of bullets) scene.remove(b.m); bullets.length = 0; G.boss = G.mini = null; }
+// skoczek: odskok w bok przed pociskiem (pociski celujące w niego tracą cel)
+function dodge(e) { const old = e.th; e.th = clamp(e.th + (e.th > 0 ? -1 : 1)*rr(.7, 1), -1.3, 1.3); e.dodges--; e.dodgeCd = .45; e.jump = 1; BZ.boing();
+  for (const b of bullets) if (b.target === e) { b.target = null; b.aim = { s: e.s, th: old, d: e.d }; } }
+// złodziejka: podpływa od tyłu do łodzi; dotyk = kradzież 3 witaminek i ucieczka do przodu (wtedy da się ją zestrzelić); łódź w bok — mija ją
+function thiefUpdate(e, dt) { const sub = SUBS;
+  if (e.phase === 'sneak') { e.s += Math.max(9, sub.v + 5)*dt; e.th += clamp(angD(sub.th, e.th), -1, 1)*dt*(G.adult ? 1.5 : 1.1); e.d = SUB_R + .3;
+    if (e.s > sub.s + 1.5) { e.phase = 'ahead'; e.t0 = e.t; } }
+  else if (e.phase === 'run') { e.s += (sub.v + (e.t - e.t0 < 2.5 ? 7 : -1.5))*dt; e.d += (2.6 - e.d)*dt; e.th += Math.sin(e.t*2)*dt*.6; if (e.t - e.t0 > 2.5) e.phase = 'ahead'; }
+  else { e.s += (sub.v - 2.2)*dt; e.d += (2.4 - e.d)*dt; e.th += Math.sin(e.t*1.5)*dt*.5; if (e.s < sub.s - 8) removeEnt(e); } }
+function thiefSteal(e) { if (e.phase !== 'sneak') return; const n = Math.min(3, G.vits); G.vits -= n; e.loot += n; hudBump('vits'); e.phase = 'run'; e.t0 = e.t; e.m.sack.visible = true; e.m.sack.scale.setScalar(.6 + e.loot*.15);
+  BZ.slurp(); SUBS.inv = Math.max(SUBS.inv, .5); say(n ? 'Złodziejka ukradła witaminki! Zestrzel ją, to je odda!' : 'Złodziejka nic nie ukradła — nie masz witaminek!'); }
