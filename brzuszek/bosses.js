@@ -81,7 +81,8 @@ function bossUpdate(e, dt) {
   }
 }
 // tarcza pancernika: obraca się w stronę łodzi z opóźnieniem; blokuje strzały wystrzelone z kąta bliskiego jej kierunkowi
-function shieldFollow(e, dt) { const rate = G.adult ? .9 : .45; e.shieldTh += clamp(angD(SUBS.th, e.shieldTh), -rate*dt, rate*dt);
+// tarcza obraca się za łodzią, ale u dorosłego tylko do ±0,45 rad od dna — wysoko na ścianie (z boku) zawsze jest odsłonięte miejsce
+function shieldFollow(e, dt) { const rate = G.adult ? .9 : .45; e.shieldTh += clamp(angD(SUBS.th, e.shieldTh), -rate*dt, rate*dt); if (G.adult && e.boss) e.shieldTh = clamp(e.shieldTh, -.45, .45);
   if (e.m.shield) { e.m.shield.lookAt(gutAt(e.s - 6, e.shieldTh, SUB_R + .1, _wq)); } }
 function shieldBlocks(e, b) { return e.shieldTh !== undefined && !b.helper && Math.abs(angD(b.th0, e.shieldTh)) < .55; }
 // pierścień kolców z jedną dziurą (2 sąsiednie miejsca wolne)

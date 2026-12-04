@@ -1,7 +1,7 @@
 'use strict';
 // Mikro-Doktor: Brzuszek — mikro-łódź podwodna płynie przez cały przewód pokarmowy (przełyk → żołądek → jelito cienkie → grube → odbytnica → sedes).
 // Łódź płynie sama wzdłuż jelita; sterowanie jak w Taxi: żyroskop (przechył lewo/prawo = w poprzek jelita, od siebie = gaz, do siebie = hamulec)
-// albo przyciski ◀ ▶ + BOOST (szybciej) / strzałki. Strzał: FIRE (samonaprowadzany na najbliższą złą bakterię) albo stuknięcie w bakterię. 3 widoki (📷 / C):
+// albo przyciski ◀ ▶ + BOOST (szybciej) / strzałki. Strzał: FIRE (samonaprowadzany na najbliższą złą bakterię) albo stuknięcie w bakterię. 3 widoki (📹 / C):
 // z kabiny (krawędzie przedniej szyby), zza łodzi, z daleka. Mapa ciała z kropką łodzi cały czas w rogu. Bez przegranej: uderzenie = wstrząs,
 // spowolnienie, zgubione witaminki; na końcu 1–3 gwiazdki. Lektor + napisy. Działko przegrzewa się przy długiej serii (krótkie serie!).
 // Tryb Dziecko / Dorosły (menu): dorosły — szybciej, gęściej, słabsze samonaprowadzanie, szybsze przegrzanie, mocniejsi szefowie, trudniejsze gwiazdki.
@@ -55,7 +55,7 @@ const saveSet = () => { try { localStorage.setItem('brzuszek', JSON.stringify({ 
 AU.muted = () => G.muted;
 const SUB = mkSub(); scene.add(SUB.g);
 const SUBS = { s: 3, th: 0, thV: 0, v: 5, inv: 0, pos: SUB.g.position, fireT: 0 };
-const IN = { st: 0, fwd: 0, back: false, fire: false }, keys = {};
+const IN = { st: 0, fwd: 0, back: false, fire: false, tilt: false }, keys = {};
 const LV = () => LEVELS[G.lv];
 const angD = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
@@ -109,7 +109,8 @@ function splatGlass(kind) { if ($('glass').children.length > 6) return; const d 
 const TILT_BASE = 30;
 function readInput() {
   let st = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + (PAD.right ? 1 : 0) - (PAD.left ? 1 : 0), fwd = keys.fwd || PAD.fwd ? 1 : 0, back = !!(keys.back || PAD.back);
-  if (tilt.on && G.ctrl === 'tilt') { const tx = tiltCurve(tilt.x*TILT_BASE/14, .12, .95), ty = tiltCurve(tilt.y*TILT_BASE/14, .2, .95); st += tx; if (!fwd && !back) { if (ty > 0) fwd = ty; else if (ty < -.45) back = true; } }
+  IN.tilt = tilt.on && G.ctrl === 'tilt';
+  if (IN.tilt) { const tx = tiltCurve(tilt.x*TILT_BASE/14, .12, .95), ty = tiltCurve(tilt.y*TILT_BASE/14, .2, .95); st += tx; if (!fwd && !back) { if (ty > 0) fwd = ty; else if (ty < -.45) back = true; } }
   IN.st = clamp(st, -1, 1); IN.fwd = fwd; IN.back = back; IN.fire = !!(keys.fire || PAD.fire);
 }
 const KEYMAP = { ArrowUp: 'fwd', w: 'fwd', ArrowDown: 'back', s: 'back', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ' ': 'fire' };
@@ -129,7 +130,6 @@ function fireOnce(target, aim) {
   SUBS.fireT = G.pu.triple > 0 ? .26 : .2; const from = { s: SUBS.s, th: SUBS.th };
   if (G.pu.laser > 0) return; const tg = target || (aim ? null : autoTarget()); const b = shoot(from, tg || aim || null);
   G.heat += HEAT().add; G.firedT = .25; if (G.heat >= 1) overheat();
-  if (!tg && !aim) b.th = SUBS.th;
   if (G.pu.triple > 0) { shoot(from, null, false, -.4); shoot(from, null, false, .4); }
   SUB.muzzle.material.opacity = 1; if (!SONG.shot()) BZ.shot(); G.shots++;       // przy muzyce strzał gra nutę w rytmie
 }
@@ -142,7 +142,7 @@ function heatUpdate(dt) { const H = HEAT(); G.firedT -= dt;
   else if (G.firedT <= 0) G.heat = Math.max(0, G.heat - H.cool*dt);
   const v = (G.heat*100).toFixed(0) + '%'; if (v !== G.heatCss) { G.heatCss = v; $('fire').style.setProperty('--heat', v); $('fireL').style.setProperty('--heat', v); } }
 function updateLaser(dt, on) {
-  LASER.visible = on; if (!on) return; const tg = autoTarget(40), a = SUB.muzzle.getWorldPosition(new T.Vector3()), b = tg ? entPos(tg, new T.Vector3()) : gutAt(SUBS.s + 30, SUBS.th, gutR(SUBS.s) - SUB_R);
+  LASER.visible = on; if (!on) return; const tg = autoTarget(40), a = SUB.muzzle.getWorldPosition(new T.Vector3()), b = tg ? entPos(tg, new T.Vector3()) : gutAt(SUBS.s + 30, SUBS.th, SUB_R + .1);
   LASER.position.copy(a); LASER.lookAt(b); LASER.scale.set(1 + Math.sin(G.t*40)*.3, 1 + Math.sin(G.t*40)*.3, a.distanceTo(b)); LASER.updateMatrix();
   if ((laserT -= dt) <= 0) { laserT = .16; BZ.laser(); if (tg) { hitEnt(tg, 1); for (let i = 0; i < 4; i++) sparks(b, 4, [1, .9, .3], .3); } }
 }
@@ -153,7 +153,13 @@ function tapAt(x, y) {
   if (!G.run || G.paused || G.ending) return; critAudioInit();
   let best = null, bd = Math.max(46, innerHeight*.13); for (const e of ents) { if (e.dead || !(e.bad || e.good || e.kind === 'food' || e.kind === 'boss')) continue; if (e.s < SUBS.s + 1 || e.s > SUBS.s + 60) continue;
     const p = toScreen(entPos(e, new T.Vector3())); if (!p.ok) continue; const d = Math.hypot(p.X - x, p.Y - y) - (e.kind === 'boss' ? 40 : 0); if (d < bd) { bd = d; best = e; } }
-  SUBS.fireT = 0; if (best) fireOnce(best); else fireOnce(null, { s: SUBS.s + 28, th: SUBS.th + (x/innerWidth - .5)*1.6, d: gutR(SUBS.s)*(.4 + (1 - y/innerHeight)*1.1) });
+  SUBS.fireT = 0; if (best) fireOnce(best); else fireOnce(null, tapAim(x, y));
+}
+// puste miejsce: promień z kamery przez palec, do ściany albo 30 przed łodzią — strzał leci tam, gdzie stuknięto (w każdym widoku)
+const _ray = new T.Raycaster(), _rv = new T.Vector2(), _rp = new T.Vector3();
+function tapAim(x, y) { _ray.setFromCamera(_rv.set(x/innerWidth*2 - 1, 1 - y/innerHeight*2), camera); let q = null, s = SUBS.s;
+  for (let t = 2; t < 80; t += 1) { q = gutLocal(_ray.ray.at(t, _rp), s); s = q.s; if (q.d < .4 || q.s > SUBS.s + 30) break; }
+  q.s = Math.max(q.s, SUBS.s + 4); q.d = Math.max(q.d, .4); return q;
 }
 $('c').addEventListener('pointerdown', e => { e.preventDefault(); tapAt(e.clientX, e.clientY); });
 
@@ -174,8 +180,9 @@ function curveScrape(dt) { const S = SUBS; if (!S.drift || Math.abs(S.th) < 1.29
   if (!G.said.curve) { G.said.curve = 1; say('Zakręt! Prąd znosi nas na ścianę — skręcaj w drugą stronę.'); } }
 function driveSub(dt) {
   const S = SUBS, D = LV(); readInput();
-  // w poprzek: jak w rynnie — przechył pcha w bok, bez sterowania łódź zsuwa się na dno
-  S.thV += (IN.st*6 - Math.sin(S.th)*2.2 - S.thV*3.2 + curveDrift())*dt; S.th += S.thV*dt; if (Math.abs(S.th) > 1.3) { S.th = Math.sign(S.th)*1.3; S.thV *= -.2; }
+  // w poprzek: przechył — jak w rynnie (pcha w bok, bez sterowania łódź zsuwa się na dno); przyciski / strzałki — łódź zostaje tam,
+  // gdzie ją puścisz (inaczej nie dałoby się zatrzymać w połowie ściany: przycisk to tylko „pełny skręt” albo „nic”)
+  const hold = !IN.tilt; S.thV += (IN.st*6 - (hold ? (IN.st ? 0 : S.thV*9) : Math.sin(S.th)*2.2) - S.thV*3.2 + curveDrift())*dt; S.th += S.thV*dt; if (Math.abs(S.th) > 1.3) { S.th = Math.sign(S.th)*1.3; S.thV *= -.2; }
   curveScrape(dt);
   // wzdłuż: płynie sama (perystaltyka), gaz / hamulec, turbo, fala z tyłu pcha
   let want = IN.back ? 1.6 : (G.adult ? 6.5 : 5) + IN.fwd*(G.adult ? 8.5 : 8); if (G.slowT > 0) want = Math.min(want, 2.8); if (G.pu.turbo > 0) want = 23;
@@ -204,7 +211,7 @@ function driveSub(dt) {
 }
 // ---------- kamera ----------
 const _F1 = { p: new T.Vector3(), t: new T.Vector3(), u: new T.Vector3(), r: new T.Vector3(), R: 1, s: 0 };
-const CAMK = { pov: .5, third: .45 };       // ile kamera idzie za łodzią po obwodzie rury (1 = cała droga): mniej = obraz poziomy, łódź przesuwa się po ekranie
+const CAMK = { pov: 1, third: .45 };       // ile kamera idzie za łodzią po obwodzie rury (1 = cała droga); z kabiny cała droga — kamera jest w łodzi (widać to, co łódź zbierze), obraz i tak się nie przekrzywia (góra kamery = góra jelita)
 let camSnap = true; const _cu = new T.Vector3(0, 1, 0), _cl = new T.Vector3(), _cp = new T.Vector3();
 function updateCamera(dt) {
   if (G.out) return outCamera(dt);

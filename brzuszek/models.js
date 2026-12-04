@@ -176,12 +176,16 @@ function mkFood(kind) {
   return { g, r: kind === 'pizza' ? 1.4 : kind === 'broccoli' ? 1 : .6, anim(t) { g.rotation.y += .01; g.rotation.x = Math.sin(t*.8)*.3; } };
 }
 const VIT = [{ k: 'A', c: 0xff6a2a }, { k: 'B', c: 0xffd23a }, { k: 'C', c: 0xff9a1a }, { k: 'D', c: 0x4aa8ff }];
-const VIT_G = capsuleGeo(.22, .38, 12), VIT_HALF = new T.CylinderGeometry(.225, .225, .2, 12);
+// witaminka: kapsułka pół kolorowa, pół biała, w poprzek widoku; obraca się jak wskazówka wokół osi patrzenia — z każdej strony widać kształt kapsułki
+// (cała grupa g jest co klatkę obracana przodem do łodzi, więc ruch kapsułki idzie w wewnętrznej grupie p)
+function vitHalf(top) { const r = .25, h = .26, c = new T.CylinderGeometry(r, r, h, 14, 1, true), e = new T.SphereGeometry(r, 14, 7, 0, TAU, top ? 0 : PI/2, PI/2);
+  c.translate(0, top ? h/2 : -h/2, 0); e.translate(0, top ? h : -h, 0); return mergeGeos([c.toNonIndexed(), e.toNonIndexed()]); }
+const VIT_TOP = vitHalf(true), VIT_BOT = vitHalf(false), VIT_WHITE = gloss(0xeadfd4, { roughness: .6 });
 function mkVit(i) {
-  const v = VIT[i % 4], g = new T.Group(), c = new T.Color(v.c), m1 = gloss(v.c, { emissive: c.clone().multiplyScalar(.45) });
-  const b = new T.Mesh(VIT_G, MAT.white); g.add(b); const h = new T.Mesh(VIT_HALF, m1); h.rotation.x = PI/2; h.position.z = -.12; h.scale.set(1.02, 1.6, 1.02); g.add(h);
-  const glow = new T.Sprite(new T.SpriteMaterial({ map: GLOW_TEX(), color: c, transparent: true, opacity: .3, depthWrite: false, blending: T.AdditiveBlending })); glow.scale.setScalar(1.3); g.add(glow);
-  return { g, r: .6, anim(t, dt) { g.rotation.y += dt*3; g.rotation.x = .5; } };
+  const v = VIT[i % 4], g = new T.Group(), p = new T.Group(), c = new T.Color(v.c), m1 = gloss(v.c, { emissive: c.clone().multiplyScalar(.25), roughness: .5 }), ph = i*1.7;
+  p.add(new T.Mesh(VIT_TOP, m1), new T.Mesh(VIT_BOT, VIT_WHITE)); g.add(p);
+  const glow = new T.Sprite(new T.SpriteMaterial({ map: GLOW_TEX(), color: c, transparent: true, opacity: .28, depthWrite: false, blending: T.AdditiveBlending })); glow.scale.setScalar(1.6); glow.position.z = .35; g.add(glow);      // poświata za kapsułką
+  return { g, r: .6, anim(t) { p.rotation.set(Math.sin(t*2 + ph)*.35, 0, ph + t*1.3); } };
 }
 let _glowTex = null;
 // złota gwiazdka (skarb w wyrostku): wypukła, świeci, kręci się; też jako znak nad drzwiami do wyrostka

@@ -216,6 +216,16 @@ function collideAll(dt) {
   // łódź ma pierwszeństwo: co po rozsuwaniu par znów na nią nachodzi, odsuwa się wzdłuż jelita (ta sama reguła co wyżej)
   for (const e of L) { if (e.dead || e.heavy || e.fixed || e.wallUp) continue; if (entPos(e, _pa).distanceTo(sp) >= e.r + SUB_R) continue; const sg = e.s >= SUBS.s ? 1 : -1;
     for (let k = 0; k < 60 && entPos(e, _pa).distanceTo(sp) < e.r + SUB_R; k++) e.s += sg*.12; }
+  // odepchnięty przez łódź mógł wjechać na sąsiada: para jeszcze raz — rusza się lżejszy, wzdłuż jelita z dala od łodzi;
+  // gdy tam stoi ciężki (szef) albo łódź, ściśnięty obiekt przesuwa się w bok rury (ta sama reguła dla wszystkich)
+  for (let i = 0; i < L.length; i++) { const a = L[i]; if (a.dead) continue;
+    for (let j = i + 1; j < L.length; j++) { const b = L[j]; if (b.dead || a.chain && a.chain === b.chain || Math.abs(a.s - b.s) > a.r + b.r + 1) continue; const need = a.r + b.r; if (entPos(a, _pa).distanceTo(entPos(b, _pb)) >= need - .1) continue;
+      const hv = e => e.heavy || e.kind === 'boss' || e.fixed || e.wallUp; if (hv(a) && hv(b)) continue;
+      const m = hv(b) ? a : hv(a) ? b : Math.abs(a.s - SUBS.s) > Math.abs(b.s - SUBS.s) ? a : b, o = m === a ? b : a, s0 = m.s, th0 = m.th, sg = m.s >= o.s ? 1 : -1;
+      const clear = () => { entPos(m, _pa); if (_pa.distanceTo(sp) < m.r + SUB_R) return false; for (const q of L) if (q !== m && !q.dead && !(m.chain && m.chain === q.chain) && Math.abs(q.s - m.s) < q.r + m.r + 1 && entPos(q, _pb).distanceTo(_pa) < q.r + m.r) return false; return true; };       // wolne od łodzi i od wszystkich sąsiadów
+      for (let k = 0; k < 90 && !clear(); k++) m.s += sg*.12;
+      if (!clear()) { m.s = s0; for (let k = 1; k <= 24 && !clear(); k++) { m.th = th0 + (k % 2 ? 1 : -1)*Math.ceil(k/2)*.09; } if (!clear()) m.th = th0; }
+      if (!clear()) { const d = m.s >= SUBS.s ? -1 : 1; m.s = SUBS.s + d*(SUB_R + m.r + .3); for (let k = 0; k < 90 && !clear(); k++) m.s += d*.12; } } }       // ostatecznie: przeciśnięty na drugą stronę łodzi
   // przenikania po rozsunięciu (TEST: ma być 0)
   for (let i = 0; i < L.length; i++) { const a = L[i]; if (a.dead) continue; entPos(a, _pa); if (_pa.distanceTo(sp) < a.r + SUB_R - .15) { pen++; if (G.penLog && G.penLog.length < 30) G.penLog.push('sub~' + a.kind + (a.boss || '') + (a.phase || '') + ' ' + (_pa.distanceTo(sp) - a.r - SUB_R).toFixed(2)); }
     for (let j = i + 1; j < L.length; j++) { const b = L[j]; if (b.dead || (a.chain && a.chain === b.chain) || Math.abs(a.s - b.s) > a.r + b.r + 1) continue; if (_pa.distanceTo(entPos(b, _pb)) < a.r + b.r - .15) { pen++; if (G.penLog && G.penLog.length < 30) G.penLog.push(a.kind + (a.phase || '') + '~' + b.kind + ' ' + (_pa.distanceTo(_pb) - a.r - b.r).toFixed(2) + ' d' + a.d.toFixed(1) + '/' + b.d.toFixed(1)); } } }
@@ -273,16 +283,24 @@ function hitEnt(e, dmg, byOther) {
 }
 // ---------- strzały ----------
 const BUL_G = new T.SphereGeometry(.16, 10, 8), BUL_M = new T.MeshBasicMaterial({ color: new T.Color(.7, 2, 1.6) }), BUL_GOOD = new T.MeshBasicMaterial({ color: new T.Color(.9, 1.4, 2.2) });
+// strzał wylatuje z działka łodzi (pomocnika — z niego samego) i leci prosto do celu: kąt i odległość od ściany zmieniają się proporcjonalnie do przebytej drogi,
+// więc tor łączy wylot z celem w każdym widoku. Cel: bakteria, punkt { s, th, d } (stuknięcie w puste miejsce) albo nic — prosto przed dziób (potrójny: wachlarz ±thOff)
+const _mz = new T.Vector3();
 function shoot(from, target, helper, thOff) {
   const m = new T.Mesh(BUL_G, helper ? BUL_GOOD : BUL_M); m.scale.set(1, 1, 2.6); scene.add(m);
-  const b = { m, s: from.s + (helper ? 0 : 2.6), th: from.th + (thOff || 0), th0: from.th, d: helper ? from.d : gutR(from.s) - SUB_R - .15, life: 1.5, target, v: (helper ? 4 : SUBS.v) + 38, helper };
-  if (target && target.s !== undefined && !target.kind) { b.target = null; b.aim = target; }
-  bullets.push(b); return b;
+  const o = helper ? { s: from.s, th: from.th, d: from.d } : gutLocal(SUB.muzzle.getWorldPosition(_mz), SUBS.s);
+  const R1 = gutR(o.s) - o.d, b = { m, s: o.s, s0: o.s, th: o.th, d: o.d, x1: Math.sin(o.th)*R1, y1: Math.cos(o.th)*R1, th0: from.th, life: 1.5, target: null, aim: null, v: (helper ? 4 : SUBS.v) + 38, helper };
+  if (target && target.kind) b.target = target;
+  b.aim = target ? { s: target.s, th: target.th, d: target.d } : { s: o.s + 28, th: from.th + (thOff || 0), d: SUB_R + .1 };
+  gutAt(b.s, b.th, b.d, m.position); bullets.push(b); return b;
 }
 function updateBullets(dt) {
   for (const b of bullets.slice()) {
-    b.life -= dt; const tg = b.target && !b.target.dead ? b.target : null, aim = tg || b.aim;
-    const ps = b.s; b.s += b.v*dt; if (aim) { const k = Math.min(1, dt*(tg ? (G.adult && !b.helper ? 4.5 : 9) : 4)); b.th += angD(aim.th, b.th)*k; b.d += ((tg ? tg.d : aim.d) - b.d)*k; if (tg && b.s > tg.s + 1) b.s = tg.s + .5; }
+    b.life -= dt; const tg = b.target && !b.target.dead ? b.target : null, A = b.aim;
+    if (tg) { const k = G.adult && !b.helper ? Math.min(1, dt*4.5) : 1; A.s = tg.s; A.th += angD(tg.th, A.th)*k; A.d += (tg.d - A.d)*k; }      // dorosły: cel śledzony z opóźnieniem — szybką bakterię da się chybić
+    const ps = b.s; b.s += b.v*dt; if (tg && b.s > tg.s + 1) b.s = tg.s + .5;
+    const f = clamp((b.s - b.s0)/Math.max(.5, A.s - b.s0), 0, 1), Ra = gutR(A.s) - A.d, X = b.x1 + (Math.sin(A.th)*Ra - b.x1)*f, Y = b.y1 + (Math.cos(A.th)*Ra - b.y1)*f;      // prosto w przekroju rury (nie po łuku)
+    b.th = Math.atan2(X, Y); b.d = gutR(b.s) - Math.hypot(X, Y);
     const R = gutR(b.s); b.d = clamp(b.d, .2, R); gutAt(b.s, b.th, b.d, b.m.position); const F = gutFrame(b.s); b.m.lookAt(_wq.copy(b.m.position).add(F.t));
     if (foldStopsBullet(b, ps)) { sparks(b.m.position, 2, [1, .7, .6], .3); scene.remove(b.m); bullets.splice(bullets.indexOf(b), 1); continue; }
     if (!b.helper) for (const e of ents) if (e.kind === 'dodger' && !e.dead && e.dodges > 0 && e.dodgeCd <= 0 && e.s > b.s && e.s - b.s < 6 && Math.abs(angD(e.th, b.th)) < .45) dodge(e);

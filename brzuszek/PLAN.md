@@ -14,7 +14,7 @@ Wzorem jest tylko nastrój, bez kopiowania postaci i poziomów.
   - przechył **nie obraca kamery**; kamera zawsze stoi „podłogą jelita w dół”.
 - Strzelanie: przycisk **FIRE** (strzał prosto, lekko samonaprowadzany na najbliższą bakterię w stożku przed łodzią)
   **i stuknięcie** bakterii palcem (strzał w to miejsce).
-- **3 widoki jak w Taxi** (przycisk 📷 / klawisz C): z kabiny (POV, krawędzie wielkiej przedniej szyby łodzi podwodnej, bez dzioba),
+- **3 widoki jak w Taxi** (przycisk 📹 / klawisz C): z kabiny (POV, krawędzie wielkiej przedniej szyby łodzi podwodnej, bez dzioba),
   zza łodzi i z daleka.
 - **Mapa na żywo**: cały czas w rogu sylwetka człowieka z narządami, trasa, przebyta część i kropka łodzi. Później zwierzęta (inne sylwetki i trasy).
 - Trasa w prawdziwej kolejności i z prawdziwymi proporcjami (skróconymi); zwoje jelita cienkiego tylko na wzór prawdziwych.

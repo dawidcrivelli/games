@@ -192,6 +192,10 @@ function gutR(s) { const x = clamp(s/GUT_DS, 0, GUT.N), i = Math.min(GUT.N - 1, 
 // punkt w rurze: s, kąt (0 = dno), odległość od ściany do środka (d) — out: Vector3
 const _F2 = { p: new T.Vector3(), t: new T.Vector3(), u: new T.Vector3(), r: new T.Vector3(), R: 1, s: 0 };
 function gutAt(s, th, d, out) { const F = gutFrame(s, _F2), R = Math.max(.3, gutR(s) - d); return (out || new T.Vector3()).copy(F.p).addScaledVector(F.u, -Math.cos(th)*R).addScaledVector(F.r, Math.sin(th)*R); }
+// odwrotnie: punkt w świecie → { s, th, d } (s szukane od s0 kilkoma krokami wzdłuż osi) — wylot działka, cel stuknięcia w ekran
+const _F3 = { p: new T.Vector3(), t: new T.Vector3(), u: new T.Vector3(), r: new T.Vector3(), R: 1, s: 0 }, _gq = new T.Vector3();
+function gutLocal(p, s0, out) { const F = _F3; let s = s0; for (let i = 0; i < 4; i++) s = clamp(s + _gq.copy(p).sub(gutFrame(s, F).p).dot(F.t), 0, GUT.L);
+  gutFrame(s, F); _gq.copy(p).sub(F.p); const x = _gq.dot(F.r), y = -_gq.dot(F.u), o = out || {}; o.s = s; o.th = Math.atan2(x, y); o.d = gutR(s) - Math.hypot(x, y); return o; }
 function gutUpdate(time, dt) {
   const G = GUT; if (!G) return; G.time = time;
   const sh = G.wallMat.userData.sh; if (sh) { sh.uniforms.uTime.value = time; sh.uniforms.uWaves.value.set(G.waves[0], G.waves[1], G.waves[2], G.waves[3]); }
