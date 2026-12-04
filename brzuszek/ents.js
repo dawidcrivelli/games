@@ -52,7 +52,7 @@ function planLevel(lv) {
   if (D.jets) for (let s = 80; s < end; s += rr(70, 95)) add({ s, kind: 'jet', th: rr(.7, 1.3)*(rnd() < .5 ? -1 : 1) });
   for (let s = 140; s < end; s += rr(150, 220)) if (clear(s)) add({ s, kind: 'mucus', th: rr(-.6, .6) });
   // fałdy z dziurą: przed każdą łuk witaminek prowadzi do dziury; wokół fałdy pusto (nic nie utknie w błonie)
-  const foldS = []; if (D.folds) for (let s = 75; s < end - 20; s += rr(D.folds[0], D.folds[1])) { if (!clear(s) || Math.abs(s - midS) < 45) continue; foldS.push(s); const th = rr(-.9, .9); add({ s, kind: 'fold', th, lead: 1 });
+  const foldS = []; if (D.folds) for (let s = 75; s < end - 20; s += rr(D.folds[0], D.folds[1])) { if (!clear(s) || Math.abs(s - midS) < 45) continue; foldS.push(s); const th = D.liquid && D.liquid.acid ? (rnd() < .5 ? -1 : 1)*rr(.6, .95) : rr(-.9, .9); add({ s, kind: 'fold', th, lead: 1 });       // żołądek: dziura na ścianie, nie w kwasie na dnie
     for (let i = 0; i < 4; i++) { add({ s: s - 11 + i*2.2, kind: 'vit', th: th*(.4 + i*.2), v: i, lead: 1 }); vitN++; } }
   for (let i = plan.length - 1; i >= 0; i--) { const o = plan[i]; if (o.lead || !foldS.some(f => Math.abs(o.s - f) < 7)) continue; if (BAD[o.kind]) badN -= o.kind === 'staph' ? 7 : o.kind === 'strep' ? 6 : 1; if (o.kind === 'vit') vitN--; plan.splice(i, 1); }
   // złodziejki: wypływają zza łodzi (kolejka po pozycji łodzi)
@@ -210,6 +210,9 @@ function collideAll(dt) {
       const m = b.heavy || b.kind === 'boss' ? a : b, o = m === a ? b : a, sg = m.s >= o.s ? 1 : -1; for (let k = 0; k < 90 && entPos(m, _pb).distanceTo(entPos(o, _pa)) < need; k++) m.s += sg*.12; entPos(a, _pa); } }
   for (const e of L) if (!e.dead && foldPush(e)) { entPos(e, _pa); for (const o of L) if (o !== e && !o.dead && (o.kind === 'food' || e.kind === 'food') && Math.abs(o.s - e.s) < o.r + e.r + 1 && entPos(o, _pb).distanceTo(_pa) < o.r + e.r - .1) { hitEnt(e.kind === 'food' ? e : o, 99, true); if (e.dead) break; } }       // fałda odsunęła obiekt na jedzenie → jedzenie rozgniecione
   for (const e of L) if (!e.dead && foldPush(e) && entPos(e, _pa).distanceTo(sp) < e.r + SUB_R) { if (e.good) { const f = foldPen(e) || folds().find(f => Math.abs(f.s - e.s) < 3); if (f) { e.th = f.th; e.d = SUB_R + .1; } } else hitEnt(e, 99, true); }
+  // łódź ma pierwszeństwo: co po rozsuwaniu par znów na nią nachodzi, odsuwa się wzdłuż jelita (ta sama reguła co wyżej)
+  for (const e of L) { if (e.dead || e.heavy || e.fixed || e.wallUp) continue; if (entPos(e, _pa).distanceTo(sp) >= e.r + SUB_R) continue; const sg = e.s >= SUBS.s ? 1 : -1;
+    for (let k = 0; k < 60 && entPos(e, _pa).distanceTo(sp) < e.r + SUB_R; k++) e.s += sg*.12; }
   // przenikania po rozsunięciu (TEST: ma być 0)
   for (let i = 0; i < L.length; i++) { const a = L[i]; if (a.dead) continue; entPos(a, _pa); if (_pa.distanceTo(sp) < a.r + SUB_R - .15) { pen++; if (G.penLog && G.penLog.length < 30) G.penLog.push('sub~' + a.kind + (a.boss || '') + (a.phase || '') + ' ' + (_pa.distanceTo(sp) - a.r - SUB_R).toFixed(2)); }
     for (let j = i + 1; j < L.length; j++) { const b = L[j]; if (b.dead || (a.chain && a.chain === b.chain) || Math.abs(a.s - b.s) > a.r + b.r + 1) continue; if (_pa.distanceTo(entPos(b, _pb)) < a.r + b.r - .15) { pen++; if (G.penLog && G.penLog.length < 30) G.penLog.push(a.kind + (a.phase || '') + '~' + b.kind + ' ' + (_pa.distanceTo(_pb) - a.r - b.r).toFixed(2) + ' d' + a.d.toFixed(1) + '/' + b.d.toFixed(1)); } } }

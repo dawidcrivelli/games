@@ -67,6 +67,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .big.on{transform:translateY(5px);box-shadow:0 1px 0 #6a0a24}
 #fire{right:calc(14px + var(--sr))}#fireL{left:calc(14px + var(--sl))}
 /* przegrzanie działka: pierścień wokół FIRE (--heat 0–100%), po przegrzaniu przycisk szary i pulsuje */
+body:not(.adult) #fire::before,body:not(.adult) #fireL::before{display:none}
 #fire::before,#fireL::before{content:"";position:absolute;inset:-11px;border-radius:50%;pointer-events:none;
   background:conic-gradient(#ffe04a 0,#ff7a2a calc(var(--heat,0%)*.6),#ff2a2a var(--heat,0%),rgba(255,255,255,.22) var(--heat,0%));
   -webkit-mask:radial-gradient(circle,transparent 60%,#000 61%,#000 70%,transparent 71%);mask:radial-gradient(circle,transparent 60%,#000 61%,#000 70%,transparent 71%)}

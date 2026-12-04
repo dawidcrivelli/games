@@ -89,7 +89,7 @@ function nextCam() { G.cam = (G.cam + 1) % 3; saveSet(); camSnap = true; setCamU
 function setCamUI() { $('cockpit').hidden = !(G.cam === 0 && G.run); document.body.classList.toggle('pov', G.cam === 0 && G.run); camera.fov = [72, 62, 58][G.cam]; camera.updateProjectionMatrix(); SUB.g.visible = G.cam !== 0 || G.out; }
 
 // ---------- strzały gracza ----------
-const HEAT = () => G.adult ? { add: .1, cool: .45, lock: 2 } : { add: .075, cool: .55, lock: 1.3 };
+const HEAT = () => G.adult ? { add: .1, cool: .45, lock: 2 } : { add: 0, cool: .55, lock: 1.3 };       // dziecko: działko się nie przegrzewa
 function fireOnce(target, aim) {
   if (SUBS.fireT > 0) return; if (G.hot > 0) { if ((G.clickT = (G.clickT || 0) - 1) <= 0) { G.clickT = 6; BZ.click(); } SUBS.fireT = .2; return; }
   SUBS.fireT = G.pu.triple > 0 ? .26 : .2; const from = { s: SUBS.s, th: SUBS.th };
@@ -126,10 +126,23 @@ $('c').addEventListener('pointerdown', e => { e.preventDefault(); tapAt(e.client
 // ---------- jazda łodzi ----------
 const _F0 = { p: new T.Vector3(), t: new T.Vector3(), u: new T.Vector3(), r: new T.Vector3(), R: 1, s: 0 };
 const _qm = new T.Matrix4(), _a = new T.Vector3(), _b = new T.Vector3(), _c = new T.Vector3();
+// dorosły: na zakręcie prąd znosi łódź do zewnętrznej ściany (siła odśrodkowa v²·krzywizna, rzut na kierunek „w bok” w rurze) — trzeba kontrować skrętem
+const _ka = { p: new T.Vector3(), t: new T.Vector3(), u: new T.Vector3(), r: new T.Vector3(), R: 1, s: 0 }, _kb = { p: new T.Vector3(), t: new T.Vector3(), u: new T.Vector3(), r: new T.Vector3(), R: 1, s: 0 }, _kv = new T.Vector3(), _kl = new T.Vector3();
+const CURVE_K = 3.5;
+function curveDrift() { if (!G.adult || G.ending) return (SUBS.drift = 0);
+  const S = SUBS, F = gutFrame(S.s, _F0); _kv.subVectors(gutFrame(S.s + 1.5, _kb).t, gutFrame(Math.max(0, S.s - 1.5), _ka).t).divideScalar(3);       // krzywizna (wektor do środka łuku)
+  _kl.copy(F.u).multiplyScalar(Math.sin(S.th)).addScaledVector(F.r, Math.cos(S.th));       // kierunek rosnącego th na ścianie
+  const rho = Math.max(1.5, gutR(S.s) - SUB_R - .1); return (S.drift = -S.v*Math.abs(S.v)*_kv.dot(_kl)/rho*CURVE_K); }
+// dociśnięta do ściany przez zakręt: ociera się i zwalnia (bez przegranej)
+function curveScrape(dt) { const S = SUBS; if (!S.drift || Math.abs(S.th) < 1.29 || Math.sign(S.drift) !== Math.sign(S.th) || Math.abs(S.drift) < 2.2) return;
+  S.v = Math.max(3, S.v - 14*dt); G.scrapeT = (G.scrapeT || 0) + dt; G.shake = Math.max(G.shake, .12);
+  if ((G.scrapeFx = (G.scrapeFx || 0) - dt) <= 0) { G.scrapeFx = .25; sparks(S.pos, 3, [1, .7, .5], .4); BZ.squish(); }
+  if (!G.said.curve) { G.said.curve = 1; say('Zakręt! Prąd znosi nas na ścianę — skręcaj w drugą stronę.'); } }
 function driveSub(dt) {
   const S = SUBS, D = LV(); readInput();
   // w poprzek: jak w rynnie — przechył pcha w bok, bez sterowania łódź zsuwa się na dno
-  S.thV += (IN.st*6 - Math.sin(S.th)*2.2 - S.thV*3.2)*dt; S.th += S.thV*dt; if (Math.abs(S.th) > 1.3) { S.th = Math.sign(S.th)*1.3; S.thV *= -.2; }
+  S.thV += (IN.st*6 - Math.sin(S.th)*2.2 - S.thV*3.2 + curveDrift())*dt; S.th += S.thV*dt; if (Math.abs(S.th) > 1.3) { S.th = Math.sign(S.th)*1.3; S.thV *= -.2; }
+  curveScrape(dt);
   // wzdłuż: płynie sama (perystaltyka), gaz / hamulec, turbo, fala z tyłu pcha
   let want = IN.back ? 1.6 : (G.adult ? 6.5 : 5) + IN.fwd*(G.adult ? 8.5 : 8); if (G.slowT > 0) want = Math.min(want, 2.8); if (G.pu.turbo > 0) want = 23;
   for (const w of GUT.waves) if (w < S.s && S.s - w < 8) want = Math.max(want, 14);
@@ -156,12 +169,15 @@ function driveSub(dt) {
   fluidsUpdate(dt);      // żółć, śluz, kwas (obstacles.js)
 }
 // ---------- kamera ----------
+const _F1 = { p: new T.Vector3(), t: new T.Vector3(), u: new T.Vector3(), r: new T.Vector3(), R: 1, s: 0 };
+const CAMK = { pov: .5, third: .45 };       // ile kamera idzie za łodzią po obwodzie rury (1 = cała droga): mniej = obraz poziomy, łódź przesuwa się po ekranie
 let camSnap = true; const _cu = new T.Vector3(0, 1, 0), _cl = new T.Vector3(), _cp = new T.Vector3();
 function updateCamera(dt) {
   if (G.out) return outCamera(dt);
   const S = SUBS, R = gutR(S.s);
-  if (G.cam === 0) { const F = gutFrame(S.s, _F0); _cp.copy(S.pos).addScaledVector(F.u, .35).addScaledVector(F.t, -.2); _cl.copy(gutAt(S.s + 14, S.th*.45, R*.75)); }
-  else { const back = G.cam === 1 ? 6 : 12, up = G.cam === 1 ? .62 : .8, cb = G.boss && G.boss.phase === 'chase' ? G.boss.s + G.boss.r + 1.5 : -99, sb = Math.max(.5, cb, S.s - back); _cp.copy(gutAt(sb, S.th*.8, SUB_R + .1 + Math.max(0, gutR(sb) - SUB_R - .1)*up)); _cl.copy(gutAt(S.s + (G.cam === 1 ? 9 : 12), S.th*.6, SUB_R + .1 + Math.max(0, gutR(S.s) - SUB_R)*.3)); }
+  if (G.cam === 0) { const a = S.th*CAMK.pov, d = SUB_R + .1 + (1 - CAMK.pov)*Math.max(0, R - SUB_R)*.35;       // z kabiny: kamera stabilizowana — idzie za łodzią po obwodzie tylko częściowo, patrzy wzdłuż jelita (obraz się nie przekrzywia)
+    _cp.copy(gutAt(Math.max(0, S.s - .2), a, d)).addScaledVector(gutFrame(S.s, _F0).u, .35); _cl.copy(gutAt(S.s + 14, a, d + Math.min(1.2, R*.25))).addScaledVector(gutFrame(S.s + 14, _F1).u, .35); }
+  else { const back = G.cam === 1 ? 6 : 12, up = G.cam === 1 ? .62 : .8, cb = G.boss && G.boss.phase === 'chase' ? G.boss.s + G.boss.r + 1.5 : -99, sb = Math.max(.5, cb, S.s - back); _cp.copy(gutAt(sb, S.th*CAMK.third, SUB_R + .1 + Math.max(0, gutR(sb) - SUB_R - .1)*up)); _cl.copy(gutAt(S.s + (G.cam === 1 ? 9 : 12), S.th*CAMK.third*.75, SUB_R + .1 + Math.max(0, gutR(S.s) - SUB_R)*.3)); }
   const F = gutFrame(Math.max(0, S.s - (G.cam ? 4 : 0)), _F0), a = camSnap ? 1 : 1 - Math.exp(-dt*(G.cam === 0 ? 22 : 7));
   camera.position.lerp(_cp, a); _cu.lerp(F.u, camSnap ? 1 : 1 - Math.exp(-dt*4)).normalize(); camera.up.copy(_cu); camera.lookAt(_cl); camSnap = false;
   if (G.shake > 0) { camera.position.x += (Math.random() - .5)*G.shake*.4; camera.position.y += (Math.random() - .5)*G.shake*.4; }
@@ -175,7 +191,7 @@ function startLevel(lv) {
   scene.fog = new T.FogExp2(D.fog, .022); scene.background = new T.Color(D.fog); hemi.color.set(D.sss).lerp(new T.Color(0xffffff), .5); hemi.groundColor.set(D.fog);
   Object.assign(G, { run: true, paused: false, ended: false, ending: false, out: false, t: 0, later: [], said: {}, sayQ: [], pu: {}, bombs: 0, kills: 0, vits: 0, streak: 0, vitT: 0, hits: 0, lost: 0, goodHit: 0, farts: 0, helpKills: 0,
     shots: 0, pen: 0, penMax: 0, shake: 0, chainId: 0, planI: 0, boss: null, mini: null, bossOn: false, waveT: 3, dropT: 2, bossS: GUT.L - 48, endT: 0, outT: 0,
-    heat: 0, hot: 0, firedT: 0, overheats: 0, slowT: 0, acidT: 0, acidTime: 0, bumps: 0, helpArmy: 0 });
+    heat: 0, hot: 0, firedT: 0, scrapeT: 0, scrapeFx: 0, overheats: 0, slowT: 0, acidT: 0, acidTime: 0, bumps: 0, helpArmy: 0 });
   $('fire').classList.remove('hot'); $('fireL').classList.remove('hot');
   Object.assign(SUBS, { s: 3, th: 0, thV: 0, v: 5, inv: 0, fireT: 0 });
   planLevel(G.lv); if (D.boss === 'tapeworm') spawnBoss({ boss: 'tapeworm', s: 0 }); if (D.chase) spawnBoss({ boss: 'chase', s: -30 });
@@ -270,6 +286,7 @@ function drawMenuMap() { const c = $('menuMap'), h = Math.round(innerHeight*.86)
 function menuBg() { if (!GUT) { const g = gutBuild(LEVELS[2], 2, LITE); scene.add(g.g); scene.fog = new T.FogExp2(LEVELS[2].fog, .03); scene.background = new T.Color(LEVELS[2].fog); } SUBS.s = 30; SUBS.th = 0; }
 function ctrlUI() {
   document.querySelectorAll('[data-ctrl]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ctrl === G.ctrl)); document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.mode === 'adult') === G.adult));
+  document.body.classList.toggle('adult', G.adult);       // pierścień przegrzania tylko u dorosłego
   $('pad').hidden = G.ctrl !== 'buttons'; $('fireL').hidden = G.ctrl !== 'tilt'; $('bCal').hidden = G.ctrl !== 'tilt';
   $('mFoot').textContent = G.ctrl === 'tilt' ? 'Przechylaj telefon: w lewo i w prawo — w poprzek jelita, od siebie — szybciej, do siebie — wolniej. Strzał: FIRE albo stuknij bakterię.' : 'Przyciski ▲ ▼ ◀ ▶ (albo strzałki). Strzał: FIRE (spacja) albo stuknij bakterię.';
 }
@@ -310,7 +327,13 @@ function drawMirror() {
   renderer.render(scene, rearCam); renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, H); SUB.g.visible = G.cam !== 0;
   const bh = behind(), d = SUBS.s - bh.s - bh.r; $('mirror').classList.toggle('near', d < 6);
 }
-function draw() { if (POST) postRender(POST, scene, camera); else renderer.render(scene, camera); drawMirror(); }
+// kamera nie wjeżdża w obiekty: to, co jest tuż przy niej albo zasłania łódź od tyłu (złodziejka, łańcuszek), na czas głównego obrazu znika
+const _hid = [], _seg = new T.Line3(), _cq = new T.Vector3(), _cr = new T.Vector3();
+function hideNearCam() { _hid.length = 0; if (!G.run || G.out) return; _seg.set(camera.position, SUBS.pos);
+  for (const e of ents) { const g = e.m && e.m.g; if (!g || !g.visible || e.kind === 'fold' || e.kind === 'jet') continue; entPos(e, _cq); const r = e.r;
+    const near = _cq.distanceTo(camera.position) < r + (G.cam === 0 ? .4 : 1.2) || G.cam !== 0 && e.s < SUBS.s + 1 && _seg.closestPointToPoint(_cq, true, _cr).distanceTo(_cq) < r + .3;
+    if (near) { g.visible = false; _hid.push(g); } } }
+function draw() { hideNearCam(); if (POST) postRender(POST, scene, camera); else renderer.render(scene, camera); for (const g of _hid) g.visible = true; drawMirror(); }
 function frame(dt) {
   update(dt); if (!G.run && !$('menu').hidden && GUT) { SUBS.s = (SUBS.s - 20 + dt*1.1) % (GUT.L - 100) + 20; G.t += dt; driveSubIdle(dt); }
   if (G.run || G.out) updateCamera(dt); else menuCamera(); gutUpdate(G.t, dt); updateSparks(dt); updatePuffs(dt); updateMotes(); cockpitUI();
@@ -348,7 +371,7 @@ function botInput(skill = 1) {
 if (IS_TEST) { G.later = []; window.TEST = { G, SUBS, ents, plan, LEVELS, folds, fightBoss, start: startLevel, startLevel, showMenu, hitEnt, spawnEnt, useBomb, nextCam, setCam(k) { G.cam = k; setCamUI(); camSnap = true; }, tapAt, autoTarget,
   step(sec, dt = 1/30, bot) { for (let t = 0; t < sec && G.run; t += dt) { if (bot !== undefined && bot !== null) botInput(bot); else if (bot === null) { for (const k in keys) keys[k] = 0; } frame0(dt); } if (G.run) { camSnap = true; updateCamera(0); drawMiniMap(); } return this.stats(); },
   stats() { return { lv: G.lv, s: +SUBS.s.toFixed(1), L: GUT && +GUT.L.toFixed(0), t: +G.t.toFixed(1), run: G.run, ended: G.ended, kills: G.kills, bad: G.badTotal, vits: G.vits, vitTotal: G.vitTotal, hits: G.hits, goodHit: G.goodHit, pen: G.pen, penMax: G.penMax, boss: G.boss && G.boss.boss, bossHp: G.boss && G.boss.hp, mini: G.mini && G.mini.boss, ents: ents.length, stars: G.ended ? stars() : null,
-    bumps: G.bumps, overheats: G.overheats, acid: +G.acidTime.toFixed(1), farts: G.farts }; },
+    bumps: G.bumps, scrape: +(G.scrapeT || 0).toFixed(1), overheats: G.overheats, acid: +G.acidTime.toFixed(1), farts: G.farts }; },
   render() { draw(); }, frame, camera, scene }; draw(); }
 else requestAnimationFrame(loop);
 function frame0(dt) { update(dt); updateCamera(dt); gutUpdate(G.t, dt); updateSparks(dt); updatePuffs(dt); }

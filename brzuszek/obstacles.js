@@ -6,7 +6,7 @@
 // wymaga: brzuszek/gut.js, brzuszek/models.js, brzuszek/ents.js; stan gry z game.js (G, SUBS, say, splatGlass, puff, sparks, hurtSub)
 
 // ---------- fałda z dziurą ----------
-const FOLD_HOLE = () => G.adult ? 1.75 : 2.05;
+const FOLD_HOLE = () => G.adult ? 1.75 : 2.6;       // dziecko: duża dziura (środek przesunięty do osi, jeśli przy ścianie się nie mieści)
 function rawR(s) { const x = clamp(s/GUT_DS, 0, GUT.N), i = Math.min(GUT.N - 1, Math.floor(x)); return GUT.RB[i] + (GUT.RB[i + 1] - GUT.RB[i])*(x - i); }
 const _foldMats = {};
 function foldMat() { const k = G.lv; if (_foldMats[k]) return _foldMats[k]; const D = LV(), map = GUT.wallMat.map ? GUT.wallMat.map.clone() : null;
@@ -14,7 +14,7 @@ function foldMat() { const k = G.lv; if (_foldMats[k]) return _foldMats[k]; cons
   return (_foldMats[k] = { wall: new T.MeshPhysicalMaterial({ color: new T.Color(.42, .34, .36), map, roughness: .62, clearcoat: .35, clearcoatRoughness: .4, side: T.DoubleSide }),      // ciemniej: błona stoi naprzeciw reflektora
     rim: new T.MeshBasicMaterial({ color: new T.Color(D.sss).multiplyScalar(2.2), transparent: true, opacity: .9 }) }); }
 function mkFold(e) {
-  const R = rawR(e.s)*1.04, rh = gutR(e.s) - SUB_R - .1, hr = FOLD_HOLE(), sh = new T.Shape(); sh.absarc(0, 0, R, 0, TAU, false);
+  const R = rawR(e.s)*1.04, hr = FOLD_HOLE(), rh = Math.min(gutR(e.s) - SUB_R - .1, R - hr - .25), sh = new T.Shape(); sh.absarc(0, 0, R, 0, TAU, false);       // rh: odległość środka dziury od osi
   const hole = new T.Path(); hole.absarc(0, -rh, hr, 0, TAU, true); sh.holes.push(hole);                     // dziura na dnie (th = 0), obrót całej błony ustawia ją na kąt th
   const geo = new T.ExtrudeGeometry(sh, { depth: .35, bevelEnabled: true, bevelThickness: .35, bevelSize: .3, bevelSegments: 3, curveSegments: 48 }); geo.translate(0, 0, -.175);
   const M = foldMat(), g = new T.Group(), disc = new T.Mesh(geo, M.wall); disc.receiveShadow = disc.castShadow = true; g.add(disc);
@@ -25,20 +25,20 @@ function mkFold(e) {
   return { g, disc, rim, rh, hr, anim(t, dt) { rim.material.opacity = .65 + Math.sin(t*4)*.3; } };
 }
 function foldUpdate(e, dt) {
-  if (G.adult) e.th = e.th0 + Math.sin(e.t*.45)*.45;
+  if (G.adult) e.th = clamp(e.th0 + Math.sin(e.t*.45)*.45, -1.1, 1.1);       // ruchoma dziura zawsze w zasięgu łodzi (|th| ≤ 1,3)
   e.wob = Math.max(0, (e.wob || 0) - dt*2.5); e.m.disc.scale.set(1 + Math.sin(e.t*30)*.03*e.wob, 1 + Math.cos(e.t*27)*.03*e.wob, 1 + e.wob*.6);
   e.m.g.quaternion.copy(e.q0); e.m.g.rotateZ(e.th);
   for (const c of [G.boss]) if (c && !e.torn && foldFree(c) && c.s + c.r + 4 > e.s && c.s - c.r < e.s) foldTear(e);       // rozdziera tuż przed sobą (nic nie zostaje ściśnięte)
 }
 function foldTear(e) { e.torn = true; e.m.g.visible = false; const p = gutFrame(e.s).p.clone(); puff(p, 3, 0xd87a7a, 1.5, 6); BZ.squish(); }
 // czy punkt (kąt th, odległość od ściany d, promień r) mieści się w dziurze fałdy
-function inHole(f, s, th, d, r) { const rho = gutR(s) - d, rh = gutR(f.s) - SUB_R - .1, dist = Math.sqrt(Math.max(0, rho*rho + rh*rh - 2*rho*rh*Math.cos(angD(th, f.th))));
+function inHole(f, s, th, d, r) { const rho = gutR(s) - d, rh = f.m.rh, dist = Math.sqrt(Math.max(0, rho*rho + rh*rh - 2*rho*rh*Math.cos(angD(th, f.th))));
   return dist + r*.6 < f.m.hr; }
 const folds = () => ents.filter(e => e.kind === 'fold' && !e.torn && !e.dead);
 // łódź a fałda: przejście przez dziurę albo odbicie do tyłu
 function foldSub(dt, prevS) {
   const S = SUBS; for (const f of folds()) {
-    if (!G.adult && f.s - S.s < 9 && f.s > S.s) S.thV += clamp(angD(f.th, S.th), -1, 1)*dt*2.2;           // dziecko: lekki magnes w stronę dziury
+    if (!G.adult && f.s - S.s < 18 && f.s > S.s) { const rho = gutR(S.s) - SUB_R - .1; S.thV += (clamp(angD(f.th, S.th)*rho/1.2, -1, 1)*4.5 + Math.sin(S.th)*2.2)*dt; }       // dziecko: magnes do dziury (w odległości, nie w kącie — szeroki żołądek) i bez zsuwania na dno; przechył (6) nadal wygrywa
     if (Math.abs(S.s - f.s) < 1.25 && prevS <= f.s) {
       if (inHole(f, S.s, S.th, SUB_R + .1, SUB_R)) { if (!f.passed) { f.passed = 1; BZ.ding(3); sparks(S.pos, 4, [1, .8, .6], .5); } continue; }
       S.s = f.s - 1.26; S.v = -4.5; f.wob = 1; G.shake = Math.max(G.shake, .45); G.bumps = (G.bumps || 0) + 1; BZ.bump(); BZ.squish();
