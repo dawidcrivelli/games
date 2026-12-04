@@ -1,0 +1,331 @@
+'use strict';
+// Mikro-Doktor: Brzuszek — mikro-łódź podwodna płynie przez cały przewód pokarmowy (przełyk → żołądek → jelito cienkie → grube → odbytnica → sedes).
+// Łódź płynie sama wzdłuż jelita; sterowanie jak w Taxi: żyroskop (przechył lewo/prawo = w poprzek jelita, od siebie = gaz, do siebie = hamulec)
+// albo 4 przyciski ▲▼◀▶ / strzałki. Strzał: FIRE (samonaprowadzany na najbliższą złą bakterię) albo stuknięcie w bakterię. 3 widoki (📷 / C):
+// z kabiny (krawędzie przedniej szyby), zza łodzi, z daleka. Mapa ciała z kropką łodzi cały czas w rogu. Bez przegranej: uderzenie = wstrząs,
+// spowolnienie, zgubione witaminki; na końcu 1–3 gwiazdki. Lektor + napisy.
+// ?test — bez pętli rAF (TEST.start(lv), TEST.step(s, dt, bot), TEST.render()); ?lite / ?hq; ?q=1..3; ?poziom=N; ?wszystkie; ?ctrl=buttons; ?cam=0..2.
+if (!window.THREE) { $('err').style.display = 'grid'; $('menu').hidden = true; throw new Error('brak three.js'); }
+const Q = new URLSearchParams(window.GAME_Q || location.search), IS_TEST = Q.has('test');
+const GL_NAME = (() => { try { const g = document.createElement('canvas').getContext('webgl'), e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; } catch (e) { return ''; } })();
+const LITE = !Q.has('hq') && (Q.has('lite') || /swiftshader|llvmpipe|software/i.test(GL_NAME));
+const QUAL = [{ pr: IS_TEST ? 1 : .6, sh: 0 }, { pr: 1.4, sh: 1024 }, { pr: 2, sh: 1024 }, { pr: 3, sh: 2048 }];
+let QT = LITE ? 0 : clamp(+Q.get('q') || 3, 1, 3);
+
+const renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
+renderer.outputEncoding = T.sRGBEncoding; renderer.shadowMap.enabled = !LITE; renderer.shadowMap.type = T.PCFSoftShadowMap;
+const POST = LITE ? null : postInit(renderer, { bloom: .55, thresh: 1.5, tilt: 0, vig: .42 });
+const scene = new T.Scene();
+const camera = new T.PerspectiveCamera(70, 1, .05, 170); scene.add(camera);
+const hemi = new T.HemisphereLight(0xffd0d8, 0x401020, .55); scene.add(hemi);
+// światła łodzi: reflektor (z cieniem) + ciepła lampka wokół
+const spot = new T.SpotLight(0xfff2e0, 1.7, 75, .7, .6, 1.3); spot.castShadow = !LITE; spot.shadow.mapSize.set(QUAL[QT].sh || 512, QUAL[QT].sh || 512); spot.shadow.camera.near = .5; spot.shadow.bias = -.002;
+scene.add(spot, spot.target);
+const glow = new T.PointLight(0xffd8b0, 1.1, 16, 1.6); scene.add(glow);
+const camLight = new T.PointLight(0xffe0e8, .55, 30, 1.5); camera.add(camLight);
+
+// ---------- efekty: iskry (punkty), kłęby (sprite'y), drobinki w płynie ----------
+const SPN = LITE ? 300 : 900, spPos = new Float32Array(SPN*3), spCol = new Float32Array(SPN*3), spVel = new Float32Array(SPN*3), spLife = new Float32Array(SPN); let spI = 0;
+const spGeo = new T.BufferGeometry(); spGeo.setAttribute('position', new T.BufferAttribute(spPos, 3)); spGeo.setAttribute('color', new T.BufferAttribute(spCol, 3));
+const spPts = new T.Points(spGeo, new T.PointsMaterial({ size: .32, map: GLOW_TEX(), vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); spPts.frustumCulled = false; scene.add(spPts);
+function sparks(p, sp, col, life) { const i = spI; spI = (spI + 1) % SPN; spPos[i*3] = p.x; spPos[i*3 + 1] = p.y; spPos[i*3 + 2] = p.z;
+  const a = Math.random()*TAU, b = Math.acos(Math.random()*2 - 1), v = sp*(.4 + Math.random()*.6); spVel[i*3] = Math.sin(b)*Math.cos(a)*v; spVel[i*3 + 1] = Math.cos(b)*v; spVel[i*3 + 2] = Math.sin(b)*Math.sin(a)*v;
+  spCol[i*3] = col[0]*1.6; spCol[i*3 + 1] = col[1]*1.6; spCol[i*3 + 2] = col[2]*1.6; spLife[i] = life*(.6 + Math.random()*.6); }
+function updateSparks(dt) { for (let i = 0; i < SPN; i++) { if (spLife[i] <= 0) continue; spLife[i] -= dt; const k = Math.max(0, 1 - dt*2.5);
+    spVel[i*3] *= k; spVel[i*3 + 1] *= k; spVel[i*3 + 2] *= k; spPos[i*3] += spVel[i*3]*dt; spPos[i*3 + 1] += spVel[i*3 + 1]*dt; spPos[i*3 + 2] += spVel[i*3 + 2]*dt;
+    if (spLife[i] <= 0) { spCol[i*3] = spCol[i*3 + 1] = spCol[i*3 + 2] = 0; } else if (spLife[i] < .25) { const f = spLife[i]/.25; spCol[i*3] *= .9 + f*.1; spCol[i*3 + 1] *= .9 + f*.1; spCol[i*3 + 2] *= .9 + f*.1; } }
+  spGeo.attributes.position.needsUpdate = true; spGeo.attributes.color.needsUpdate = true; }
+const PUFFN = 70, puffs = []; let puffI = 0;
+for (let i = 0; i < PUFFN; i++) { const s = new T.Sprite(new T.SpriteMaterial({ map: GLOW_TEX(), transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; scene.add(s); puffs.push({ s, life: 0, v: new T.Vector3() }); }
+function puff(p, size, col, life, n) { for (let k = 0; k < (n || 1); k++) { const q = puffs[puffI]; puffI = (puffI + 1) % PUFFN; q.s.position.copy(p); q.v.set(rr(-1, 1), rr(-1, 1), rr(-1, 1)).multiplyScalar(size);
+    q.s.material.color.setHex(col); q.life = q.life0 = life*rr(.7, 1.2); q.size = size*rr(1.2, 2.2); q.s.visible = true; } }
+function updatePuffs(dt) { for (const q of puffs) { if (q.life <= 0) continue; q.life -= dt; if (q.life <= 0) { q.s.visible = false; continue; } const k = 1 - q.life/q.life0;
+    q.s.position.addScaledVector(q.v, dt); q.s.scale.setScalar(q.size*(.5 + k*1.2)); q.s.material.opacity = .55*(1 - k); } }
+const MOTN = LITE ? 150 : 500, motPos = new Float32Array(MOTN*3), motGeo = new T.BufferGeometry(); motGeo.setAttribute('position', new T.BufferAttribute(motPos, 3));
+const motes = new T.Points(motGeo, new T.PointsMaterial({ size: .09, color: 0xffe8d0, transparent: true, opacity: .5, depthWrite: false })); motes.frustumCulled = false; scene.add(motes);
+for (let i = 0; i < MOTN*3; i++) motPos[i] = (Math.random() - .5)*24;
+function updateMotes() { const c = camera.position; for (let i = 0; i < MOTN; i++) for (let k = 0; k < 3; k++) { const o = i*3 + k, cc = k === 0 ? c.x : k === 1 ? c.y : c.z; let v = motPos[o]; if (v - cc > 12) v -= 24; else if (cc - v > 12) v += 24; motPos[o] = v; } motGeo.attributes.position.needsUpdate = true; }
+
+// ---------- stan ----------
+const G = { lv: clamp((+Q.get('poziom') || 1) - 1, 0, LEVELS.length - 1), run: false, paused: false, ended: false, t: 0, cam: clamp(+Q.get('cam') || 0, 0, 2), muted: false, adult: false,
+  ctrl: Q.get('ctrl') === 'buttons' ? 'buttons' : 'tilt', said: {}, sayQ: [], pu: {}, shake: 0 };
+try { const sv = JSON.parse(localStorage.getItem('brzuszek') || 'null'); if (sv) { if (!Q.has('ctrl') && sv.ctrl) G.ctrl = sv.ctrl; G.muted = !!sv.muted; if (!Q.has('cam') && sv.cam >= 0) G.cam = sv.cam; } } catch (e) {}
+const saveSet = () => { try { localStorage.setItem('brzuszek', JSON.stringify({ ctrl: G.ctrl, muted: G.muted, cam: G.cam })); } catch (e) {} };
+AU.muted = () => G.muted;
+const SUB = mkSub(); scene.add(SUB.g);
+const SUBS = { s: 3, th: 0, thV: 0, v: 5, inv: 0, pos: SUB.g.position, fireT: 0 };
+const IN = { st: 0, fwd: 0, back: false, fire: false }, keys = {};
+const LV = () => LEVELS[G.lv];
+const angD = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
+// ---------- napisy, lektor, baner ----------
+let subT = 0;
+function say(txt, voice = true) { $('sub').textContent = txt; $('sub').hidden = false; subT = Math.max(3.5, txt.length*.075); if (voice) lektor(txt, { pilne: 1 }); }
+function banner(txt, cls) { const d = document.createElement('div'); d.className = 'banner ' + (cls || ''); d.textContent = txt; $('fx').append(d); G.later.push({ t: G.t + 2.6, fn: () => d.remove() }); }
+function flash(col) { const f = $('flash'); f.style.background = col; f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+function hudBump(id) { const el = $(id + 'N'); el.textContent = G[id]; el.parentNode.classList.remove('bump'); void el.offsetWidth; el.parentNode.classList.add('bump'); }
+function hudPower() { const a = Object.keys(G.pu).filter(k => G.pu[k] > 0); $('pu').innerHTML = a.map(k => `<span>${PU[k].ico}<i style="width:${Math.min(100, G.pu[k]*10)}%"></i></span>`).join('');
+  $('bBomb').hidden = !G.bombs; $('bBomb').dataset.n = G.bombs; }
+function hudBoss(e) { $('bossName').textContent = e.name; $('bossFill').style.width = Math.max(0, e.hp/e.hp0*100) + '%'; }
+function splatGlass() { const d = document.createElement('div'); d.className = 'splat'; d.style.left = rr(15, 70) + '%'; d.style.top = rr(15, 55) + '%'; d.style.setProperty('--s', rr(.8, 1.4));
+  d.addEventListener('pointerdown', e => { e.stopPropagation(); d.classList.add('wipe'); BZ.slurp(); }); $('glass').append(d); BZ.splat(); G.later.push({ t: G.t + 4, fn: () => d.classList.add('wipe') }, { t: G.t + 4.6, fn: () => d.remove() }); }
+
+// ---------- sterowanie ----------
+const TILT_BASE = 30;
+function readInput() {
+  let st = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + (PAD.right ? 1 : 0) - (PAD.left ? 1 : 0), fwd = keys.fwd || PAD.fwd ? 1 : 0, back = !!(keys.back || PAD.back);
+  if (tilt.on && G.ctrl === 'tilt') { const tx = tiltCurve(tilt.x*TILT_BASE/14, .12, .95), ty = tiltCurve(tilt.y*TILT_BASE/14, .2, .95); st += tx; if (!fwd && !back) { if (ty > 0) fwd = ty; else if (ty < -.45) back = true; } }
+  IN.st = clamp(st, -1, 1); IN.fwd = fwd; IN.back = back; IN.fire = !!(keys.fire || PAD.fire);
+}
+const KEYMAP = { ArrowUp: 'fwd', w: 'fwd', ArrowDown: 'back', s: 'back', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ' ': 'fire' };
+addEventListener('keydown', e => { const k = KEYMAP[e.key]; if (k) { keys[k] = 1; e.preventDefault(); } else if (G.run && !e.repeat) { if (e.key === 'c') nextCam(); else if (e.key === 'b') useBomb(); } });
+addEventListener('keyup', e => { const k = KEYMAP[e.key]; if (k) keys[k] = 0; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = 0; for (const k in PAD) PAD[k] = 0; });
+const PAD = {};
+document.querySelectorAll('[data-pad]').forEach(b => { const k = b.dataset.pad, on = e => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (_) {} PAD[k] = 1; b.classList.add('on'); critAudioInit(); },
+  off = () => { PAD[k] = 0; b.classList.remove('on'); }; b.addEventListener('pointerdown', on); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, off)); });
+function nextCam() { G.cam = (G.cam + 1) % 3; saveSet(); camSnap = true; setCamUI(); BZ.ding(0); }
+function setCamUI() { $('cockpit').hidden = !(G.cam === 0 && G.run); camera.fov = [72, 62, 58][G.cam]; camera.updateProjectionMatrix(); SUB.g.visible = G.cam !== 0 || G.out; }
+
+// ---------- strzały gracza ----------
+function fireOnce(target, aim) {
+  if (SUBS.fireT > 0) return; SUBS.fireT = G.pu.triple > 0 ? .26 : .2; const from = { s: SUBS.s, th: SUBS.th };
+  if (G.pu.laser > 0) return; const tg = target || (aim ? null : autoTarget()); const b = shoot(from, tg || aim || null);
+  if (!tg && !aim) b.th = SUBS.th;
+  if (G.pu.triple > 0) { shoot(from, null, false, -.4); shoot(from, null, false, .4); }
+  SUB.muzzle.material.opacity = 1; BZ.shot(); G.shots++;
+}
+const LASER = new T.Mesh(new T.CylinderGeometry(.05, .05, 1, 8, 1, true), new T.MeshBasicMaterial({ color: new T.Color(1.7, 1.5, .4), transparent: true, opacity: .7, depthWrite: false, blending: T.AdditiveBlending }));
+LASER.geometry.translate(0, .5, 0); LASER.geometry.rotateX(PI/2); LASER.visible = false; scene.add(LASER); let laserT = 0;
+function updateLaser(dt, on) {
+  LASER.visible = on; if (!on) return; const tg = autoTarget(40), a = SUB.muzzle.getWorldPosition(new T.Vector3()), b = tg ? entPos(tg, new T.Vector3()) : gutAt(SUBS.s + 30, SUBS.th, gutR(SUBS.s) - SUB_R);
+  LASER.position.copy(a); LASER.lookAt(b); LASER.scale.set(1 + Math.sin(G.t*40)*.3, 1 + Math.sin(G.t*40)*.3, a.distanceTo(b)); LASER.updateMatrix();
+  if ((laserT -= dt) <= 0) { laserT = .16; BZ.laser(); if (tg) { hitEnt(tg, 1); for (let i = 0; i < 4; i++) sparks(b, 4, [1, .9, .3], .3); } }
+}
+// stuknięcie w ekran: najbliższa bakteria pod palcem albo strzał w tę stronę
+const _sv = new T.Vector3();
+function toScreen(p) { _sv.copy(p).project(camera); return { X: (_sv.x + 1)/2*innerWidth, Y: (1 - _sv.y)/2*innerHeight, ok: _sv.z < 1 }; }
+function tapAt(x, y) {
+  if (!G.run || G.paused || G.ending) return; critAudioInit();
+  let best = null, bd = Math.max(46, innerHeight*.13); for (const e of ents) { if (e.dead || !(e.bad || e.good || e.kind === 'food' || e.kind === 'boss')) continue; if (e.s < SUBS.s + 1 || e.s > SUBS.s + 60) continue;
+    const p = toScreen(entPos(e, new T.Vector3())); if (!p.ok) continue; const d = Math.hypot(p.X - x, p.Y - y) - (e.kind === 'boss' ? 40 : 0); if (d < bd) { bd = d; best = e; } }
+  SUBS.fireT = 0; if (best) fireOnce(best); else fireOnce(null, { s: SUBS.s + 28, th: SUBS.th + (x/innerWidth - .5)*1.6, d: gutR(SUBS.s)*(.4 + (1 - y/innerHeight)*1.1) });
+}
+$('c').addEventListener('pointerdown', e => { e.preventDefault(); tapAt(e.clientX, e.clientY); });
+
+// ---------- jazda łodzi ----------
+const _F0 = { p: new T.Vector3(), t: new T.Vector3(), u: new T.Vector3(), r: new T.Vector3(), R: 1, s: 0 };
+const _qm = new T.Matrix4(), _a = new T.Vector3(), _b = new T.Vector3(), _c = new T.Vector3();
+function driveSub(dt) {
+  const S = SUBS, D = LV(); readInput();
+  // w poprzek: jak w rynnie — przechył pcha w bok, bez sterowania łódź zsuwa się na dno
+  S.thV += (IN.st*6 - Math.sin(S.th)*2.2 - S.thV*3.2)*dt; S.th += S.thV*dt; if (Math.abs(S.th) > 1.3) { S.th = Math.sign(S.th)*1.3; S.thV *= -.2; }
+  // wzdłuż: płynie sama (perystaltyka), gaz / hamulec, turbo, fala z tyłu pcha
+  let want = IN.back ? 1.6 : 5 + IN.fwd*8; if (G.pu.turbo > 0) want = 23;
+  for (const w of GUT.waves) if (w < S.s && S.s - w < 8) want = Math.max(want, 14);
+  if (G.ending) want = 9;
+  S.v += clamp(want - S.v, -9*dt, (G.pu.turbo > 0 ? 14 : 5)*dt); S.s += S.v*dt;
+  // granice: szef zagradza drogę, zamknięty zwieracz
+  if (G.boss && G.boss.phase === 'fight' && G.boss.boss !== 'chase') S.s = Math.min(S.s, G.boss.s - G.boss.r - SUB_R - 9);       // arena: szef ~10 przed łodzią
+  if (GUT.gate && GUT.gate.open < .85) S.s = Math.min(S.s, GUT.gate.s - 3.5);
+  S.s = Math.max(1, S.s); S.inv = Math.max(0, S.inv - dt); S.fireT -= dt;
+  // świat: łódź tuż nad ścianą pod kątem th, dziób wzdłuż jelita, dno łodzi do ściany (jak w rynnie)
+  const F = gutFrame(S.s, _F0), rad = Math.max(0, gutR(S.s) - SUB_R - .1); gutAt(S.s, S.th, SUB_R + .1, S.pos);
+  const inw = _a.copy(F.u).multiplyScalar(Math.cos(S.th)).addScaledVector(F.r, -Math.sin(S.th)), fwd = _b.copy(F.t), right = _c.crossVectors(fwd, inw).normalize();
+  _qm.makeBasis(right, inw, fwd.clone().negate()); SUB.g.quaternion.setFromRotationMatrix(_qm); SUB.g.rotateY(-S.thV*.12); SUB.g.rotateZ(-S.thV*.08);
+  SUB.g.position.addScaledVector(inw, Math.sin(G.t*2.2)*.06); SUB.g.visible = (G.cam !== 0 || G.out) && !(S.inv > 0 && Math.sin(G.t*30) > .6 && G.cam !== 0);
+  SUB.anim(G.t, dt, S.v);
+  // światła
+  spot.position.copy(S.pos).addScaledVector(inw, .4).addScaledVector(F.t, .6); spot.target.position.copy(gutAt(S.s + 18, S.th*.5, rad*.7)); glow.position.copy(S.pos).addScaledVector(inw, 1.2);
+  // fale perystaltyki (przełyk): nowa co 8 s za łodzią, jadą do przodu
+  if (D.waves) { G.waveT -= dt; if (G.waveT <= 0) { G.waveT = 8; const i = GUT.waves.findIndex(w => w < S.s - 30 || w > GUT.L); GUT.waves[i < 0 ? 0 : i] = S.s - 22; if (!G.said.wave) { G.said.wave = 1; say('Fala! Ściana się zaciska i pcha nas do przodu.'); } }
+    for (let i = 0; i < 4; i++) if (GUT.waves[i] > -50) GUT.waves[i] += 7.5*dt; }
+  // kwas kapie z sufitu (żołądek)
+  if (D.acidDrops && !G.ending && (G.dropT -= dt) <= 0) { G.dropT = rr(1.3, 2.6)/(G.adult ? 1.5 : 1); spawnEnt({ kind: 'drop', s: S.s + rr(14, 26), th: PI + rr(-.5, .5) }); if (!G.said.drop) { G.said.drop = 1; say('Krople kwasu kapią z sufitu! Omiń je albo zestrzel.'); } }
+  // strumienie żółci
+  for (const e of ents) if (e.kind === 'jet' && e.on && Math.abs(e.s - S.s) < 1.4 && Math.abs(angD(e.th, S.th)) < 1.3) hurtSub(.5, true);
+}
+// ---------- kamera ----------
+let camSnap = true; const _cu = new T.Vector3(0, 1, 0), _cl = new T.Vector3(), _cp = new T.Vector3();
+function updateCamera(dt) {
+  if (G.out) return outCamera(dt);
+  const S = SUBS, R = gutR(S.s);
+  if (G.cam === 0) { const F = gutFrame(S.s, _F0); _cp.copy(S.pos).addScaledVector(F.u, .35).addScaledVector(F.t, -.2); _cl.copy(gutAt(S.s + 14, S.th*.45, R*.75)); }
+  else { const back = G.cam === 1 ? 6 : 12, up = G.cam === 1 ? .62 : .8, cb = G.boss && G.boss.phase === 'chase' ? G.boss.s + G.boss.r + 1.5 : -99, sb = Math.max(.5, cb, S.s - back); _cp.copy(gutAt(sb, S.th*.8, SUB_R + .1 + Math.max(0, gutR(sb) - SUB_R - .1)*up)); _cl.copy(gutAt(S.s + (G.cam === 1 ? 9 : 12), S.th*.6, SUB_R + .1 + Math.max(0, gutR(S.s) - SUB_R)*.3)); }
+  const F = gutFrame(Math.max(0, S.s - (G.cam ? 4 : 0)), _F0), a = camSnap ? 1 : 1 - Math.exp(-dt*(G.cam === 0 ? 22 : 7));
+  camera.position.lerp(_cp, a); _cu.lerp(F.u, camSnap ? 1 : 1 - Math.exp(-dt*4)).normalize(); camera.up.copy(_cu); camera.lookAt(_cl); camSnap = false;
+  if (G.shake > 0) { camera.position.x += (Math.random() - .5)*G.shake*.4; camera.position.y += (Math.random() - .5)*G.shake*.4; }
+  gutCull(camera.position);
+}
+
+// ---------- poziom ----------
+function startLevel(lv) {
+  critAudioInit(); if (!IS_TEST) goFS(); G.lv = clamp(lv, 0, LEVELS.length - 1); const D = LV();
+  clearEnts(); outClear(); const g = gutBuild(D, G.lv, LITE); scene.add(g.g); for (const k in g) if (k === 'waves') g.waves.fill(-99);
+  scene.fog = new T.FogExp2(D.fog, .022); scene.background = new T.Color(D.fog); hemi.color.set(D.sss).lerp(new T.Color(0xffffff), .5); hemi.groundColor.set(D.fog);
+  Object.assign(G, { run: true, paused: false, ended: false, ending: false, out: false, t: 0, later: [], said: {}, sayQ: [], pu: {}, bombs: 0, kills: 0, vits: 0, streak: 0, vitT: 0, hits: 0, lost: 0, goodHit: 0, farts: 0, helpKills: 0,
+    shots: 0, pen: 0, penMax: 0, shake: 0, chainId: 0, planI: 0, boss: null, bossOn: false, waveT: 3, dropT: 2, bossS: GUT.L - 48, endT: 0, outT: 0 });
+  Object.assign(SUBS, { s: 3, th: 0, thV: 0, v: 5, inv: 0, fireT: 0 });
+  planLevel(G.lv); if (D.boss === 'tapeworm') spawnBoss({ boss: 'tapeworm', s: 0 }); if (D.chase) spawnBoss({ boss: 'chase', s: -30 });
+  $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; $('bossBar').hidden = true; $('glass').innerHTML = ''; ctrlUI(); setCamUI(); hudPower(); hudBump('vits'); hudBump('kills');
+  camSnap = true; driveSub(0); updateCamera(0); BZ.ambient(true); banner(`${G.lv + 1}. ${D.name}`); BZ.gulp(); if (G.lv === 1) G.later.push({ t: G.t + 1.2, fn: () => SFX.burp() });
+  G.later.push({ t: G.t + 1.6, fn: () => say(D.say) });
+  if (G.ctrl === 'tilt' && !IS_TEST) { tilt.cal = true; enableTilt(TILT_BASE).then(ok => { tilt.on = ok; if (!ok) { G.ctrl = 'buttons'; ctrlUI(); say('Przechylanie nie działa na tym urządzeniu. Włączam przyciski.'); } }); }
+}
+function update(dt) {
+  if (!G.run || G.paused) return; G.t += dt;
+  for (let i = G.later.length - 1; i >= 0; i--) if (G.later[i].t <= G.t) { const f = G.later[i].fn; G.later.splice(i, 1); f(); }
+  if (G.out) { outUpdate(dt); return; }
+  driveSub(dt); updateEnts(dt); updateBullets(dt);
+  if (IN.fire && !G.ending) fireOnce(); updateLaser(dt, IN.fire && G.pu.laser > 0 && !G.ending);
+  for (const k in G.pu) if (G.pu[k] > 0) { G.pu[k] -= dt; if (G.pu[k] <= 0) { G.pu[k] = 0; hudPower(); } } if ((G.hudT = (G.hudT || 0) - dt) <= 0) { G.hudT = .5; hudPower(); }
+  G.vitT -= dt; G.shake = Math.max(0, G.shake - dt*2.5);
+  if (G.boss && G.boss.phase === 'fight' && G.boss.boss !== 'chase') { G.bossT += dt; if (G.bossT > 75 && !G.helpArmy) { G.helpArmy = 1; say('Dobre bakterie przypłynęły na pomoc!'); for (let i = 0; i < 6; i++) G.later.push({ t: G.t + i*.6, fn: () => G.boss && hitEnt(G.boss, 4, true) }); } }
+  // koniec: zwieracz otwiera się, gdy łódź blisko i nie ma szefa
+  const gate = GUT.gate; if (gate) { const near = SUBS.s > gate.s - 26 && !(G.boss && G.boss.boss !== 'chase'); if (near && gate.open === 0) { BZ.squish(); say(LV().end === 'out' ? 'Wyjście! Trzymaj się!' : 'Zwieracz się otwiera — płyniemy dalej!'); }
+    gate.open = clamp(gate.open + (near ? dt*.8 : -dt*.5), 0, 1); if (SUBS.s > gate.s + 2 && !G.ending) { G.ending = true; G.endT = 0; } }
+  if (G.ending) { G.endT += dt; if (LV().end === 'out' && G.endT > .6 && !G.out) outStart(); else if (LV().end !== 'out' && G.endT > 1.2) finish(); }
+  BZ.engine(clamp(SUBS.v/20, 0, 1)); BZ.tick(dt);
+  if ((subT -= dt) <= 0) $('sub').hidden = true;
+}
+// ---------- finał: wystrzał do sedesu ----------
+let OUT = null;
+function outBuild() {
+  const g = new T.Group(), por = new T.MeshPhysicalMaterial({ color: 0xc8d4de, roughness: .3, clearcoat: 1, clearcoatRoughness: .1 });
+  const prof = []; for (let i = 0; i <= 24; i++) { const t = i/24; prof.push(new T.Vector2(3 + Math.pow(t, 1.6)*9, -6 + t*10)); }
+  const bowl = new T.Mesh(new T.LatheGeometry(prof, 64), por); bowl.material.side = T.DoubleSide; g.add(bowl); bowl.receiveShadow = true;
+  const rim = mesh(new T.TorusGeometry(12.2, .8, 16, 64), por, 0, 4, 0, g); rim.rotation.x = PI/2;
+  const seat = mesh(new T.TorusGeometry(12.6, 1.2, 16, 64), gloss(0x8ae0d0), 0, 5.2, 0, g); seat.rotation.x = PI/2; seat.scale.z = .5;
+  const wtex = tex(256, 256, (c, w, h) => { const gr = c.createRadialGradient(w/2, h/2, 10, w/2, h/2, w/2); gr.addColorStop(0, '#1a6ab8'); gr.addColorStop(1, '#6ac0f0'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 5; for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(w/2, h/2, 20 + i*13, i*.7, i*.7 + 2.2); c.stroke(); } });
+  const water = new T.Mesh(new T.CircleGeometry(6.95, 48), new T.MeshPhysicalMaterial({ map: wtex, transparent: true, opacity: .85, roughness: .05, clearcoat: 1 })); water.rotation.x = -PI/2; water.position.y = 0; g.add(water);
+  const wall = new T.Mesh(new T.PlaneGeometry(80, 50), new T.MeshStandardMaterial({ map: tex(256, 256, (c, w, h) => { c.fillStyle = '#d8f4ee'; c.fillRect(0, 0, w, h); c.strokeStyle = '#a8d8cc'; c.lineWidth = 4; for (let i = 0; i <= 8; i++) { c.beginPath(); c.moveTo(i*32, 0); c.lineTo(i*32, h); c.moveTo(0, i*32); c.lineTo(w, i*32); c.stroke(); } }, 4, 3), roughness: .4 }));
+  wall.position.set(0, 10, -22); g.add(wall);
+  const sun = new T.DirectionalLight(0xffffff, .9); sun.position.set(-14, 16, 4); g.add(sun); g.add(new T.HemisphereLight(0xffffff, 0x8ab8d0, .45));
+  OUT = { g, water, wtex }; return OUT;
+}
+function outStart() {
+  G.out = true; G.outT = 0; if (!OUT) outBuild(); scene.add(OUT.g); OUT.g.position.set(0, 500, 0); GUT.g.visible = false; clearEnts();
+  scene.fog = null; scene.background = new T.Color(0x9ad0c8); $('hud').hidden = true; spot.intensity = 0; glow.intensity = 0; camLight.intensity = 0; $('cockpit').hidden = true; SUB.g.visible = true; flash('#ffffff'); BZ.squish(); SFX.fart(1);
+  SUB.g.position.set(0, 520, 0); SUB.g.rotation.set(0, 0, 0); SUB.g.quaternion.identity(); SUB.g.scale.setScalar(1.8); BZ.ambient(false);
+}
+function outUpdate(dt) {
+  const t = (G.outT += dt), o = OUT.g.position, w = OUT.water;
+  if (t < 1.4) { const k = t/1.4; SUB.g.position.set(o.x - 8 + k*8, o.y + 14 - k*k*13.6 + Math.sin(k*PI)*4, o.z + 2); SUB.g.rotation.set(-.6 + k*1.2, 0, k*4); }
+  else { if (!G.splashed) { G.splashed = 1; BZ.splash(); for (let i = 0; i < 60; i++) sparks(_a.set(o.x, o.y + .4, o.z + 2), 9, [.6, .85, 1], 1); puff(_a, 3, 0xffffff, 1, 6); say('Plusk! Jesteśmy w sedesie! Cała trasa przepłynięta!'); }
+    const f = Math.max(0, t - 3.2); if (f > 0 && !G.flushed) { G.flushed = 1; BZ.flush(); }
+    const ang = f*f*1.2, rr2 = Math.max(0, 3 - f*.9); SUB.g.position.set(o.x + Math.cos(ang)*rr2, o.y + .4 + Math.sin(t*3)*.12 - Math.max(0, f - 2)*2, o.z + 2 + Math.sin(ang)*rr2); SUB.g.rotation.set(0, -ang - PI/2, Math.sin(t*2)*.15);
+    w.rotation.z = -f*f*.6; OUT.wtex.rotation = -f*f; OUT.wtex.center.set(.5, .5); }
+  SUB.anim(G.t, dt, 3);
+  if (t > 7 && !G.ended) finish();
+}
+function outCamera() { const o = OUT.g.position; camera.position.set(o.x, o.y + 15, o.z + 17); camera.up.set(0, 1, 0); camera.lookAt(o.x, o.y, o.z); camera.fov = 50; camera.updateProjectionMatrix(); }
+function outClear() { SUB.g.scale.setScalar(1); if (OUT) scene.remove(OUT.g); G.out = false; G.splashed = G.flushed = 0; G.helpArmy = 0; spot.intensity = 1.7; glow.intensity = 1.1; camLight.intensity = .55; }
+
+// ---------- gwiazdki i ekrany ----------
+const PROG = (() => { try { return JSON.parse(localStorage.getItem('brzuszek-postep')) || []; } catch (e) { return []; } })();
+if (Q.has('wszystkie')) LEVELS.forEach((d, i) => PROG[i] = PROG[i] || 1);
+const lvOpen = i => i === 0 || (PROG[i - 1] || 0) > 0;
+function stars() { const kr = G.kills/Math.max(1, G.badTotal), vr = (G.vits + G.lost*.5)/Math.max(1, G.vitTotal); return 1 + (kr >= .45 ? 1 : 0) + (vr >= .45 && G.goodHit <= 2 ? 1 : 0); }
+function finish() {
+  if (G.ended) return; G.ended = true; G.run = false; BZ.stop(); BZ.win(); const st = stars(); PROG[G.lv] = Math.max(PROG[G.lv] || 0, st); try { localStorage.setItem('brzuszek-postep', JSON.stringify(PROG)); } catch (e) {}
+  $('hud').hidden = true; $('cockpit').hidden = true; $('end').hidden = false; LASER.visible = false;
+  $('endTitle').textContent = G.lv === LEVELS.length - 1 ? 'Hurra! Cała trasa!' : `${LV().name} — zaliczone!`;
+  $('endStars').innerHTML = [0, 1, 2].map(k => SVG.star(k < st, k < st ? 'on' : '')).join('');
+  $('endInfo').innerHTML = `🦠 ${G.kills} złych bakterii${G.helpKills ? ` (+${G.helpKills} zjadły pomocniki)` : ''} &nbsp; 💊 ${G.vits} witaminek &nbsp; 💨 ${G.farts} pierdów${G.goodHit ? ` &nbsp; 😢 ${G.goodHit}× dobra bakteria` : ''}`;
+  $('bNext').hidden = G.lv >= LEVELS.length - 1; drawEndMap();
+  lektor(st === 3 ? 'Trzy gwiazdki! Super doktor!' : st === 2 ? 'Dwie gwiazdki! Brawo!' : 'Udało się! Spróbuj zebrać więcej witaminek.', { pilne: 1 });
+}
+function drawEndMap() { const c = $('endMap'), h = Math.round(Math.min(innerHeight*.62, 260)), w = Math.round(h*100/170); c.width = w*2; c.height = h*2; c.style.width = w + 'px'; c.style.height = h + 'px';
+  mapDraw(c.getContext('2d'), w*2, h*2, Math.min(G.lv + 1, LEVELS.length - 1), G.lv + 1 >= LEVELS.length ? 1 : 0, { t: G.t }); }
+const SVG = {
+  star: (on, cls) => `<svg viewBox="0 0 24 24" class="${cls || ''}"><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z" fill="${on ? '#ffd23a' : '#7a5a6a'}" stroke="#3a1428" stroke-width="1.6" stroke-linejoin="round"/></svg>`,
+  lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2" fill="#5a3a4a"/><path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="#5a3a4a" stroke-width="2.6"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.5" fill="#3a1428"/><rect x="14" y="5" width="4" height="14" rx="1.5" fill="#3a1428"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="#fff"/></svg>',
+  again: '<svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2-5" fill="none" stroke="#3a1428" stroke-width="2.6" stroke-linecap="round"/><path d="M4 3v5h5" fill="none" stroke="#3a1428" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+function showMenu() {
+  clearEnts(); outClear(); G.run = false; G.ended = false; BZ.stop(); $('end').hidden = $('pause').hidden = $('hud').hidden = true; $('cockpit').hidden = true; $('menu').hidden = false; $('sub').hidden = true;
+  if (window.speechSynthesis) speechSynthesis.cancel();
+  $('levels').innerHTML = LEVELS.map((d, i) => `<button class="lvl${lvOpen(i) ? '' : ' locked'}" data-i="${i}" style="--c:${MAP_COL[i]}"><b>${i + 1}</b><em>${d.name}</em>` +
+    `<span class="st">${[0, 1, 2].map(k => SVG.star(k < (PROG[i] || 0))).join('')}</span>${lvOpen(i) ? '' : `<span class="lk">${SVG.lock}</span>`}</button>`).join('');
+  $('levels').querySelectorAll('.lvl').forEach(b => b.addEventListener('click', e => { e.preventDefault(); const i = +b.dataset.i; critAudioInit(); if (!lvOpen(i)) { BZ.bump(); return; } startLevel(i); }));
+  ctrlUI(); drawMenuMap(); menuBg();
+}
+function drawMenuMap() { const c = $('menuMap'), h = Math.round(innerHeight*.86), w = Math.round(h*100/170); c.width = w*2; c.height = h*2; c.style.width = w + 'px'; c.style.height = h + 'px';
+  const last = Math.max(0, LEVELS.findIndex((d, i) => !lvOpen(i + 1))); mapDraw(c.getContext('2d'), w*2, h*2, last < 0 ? LEVELS.length - 1 : last, 0, { big: true, t: performance.now()/1000 }); }
+function menuBg() { if (!GUT) { const g = gutBuild(LEVELS[2], 2, LITE); scene.add(g.g); scene.fog = new T.FogExp2(LEVELS[2].fog, .03); scene.background = new T.Color(LEVELS[2].fog); } SUBS.s = 30; SUBS.th = 0; }
+function ctrlUI() {
+  document.querySelectorAll('[data-ctrl]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ctrl === G.ctrl));
+  $('pad').hidden = G.ctrl !== 'buttons'; $('fireL').hidden = G.ctrl !== 'tilt'; $('bCal').hidden = G.ctrl !== 'tilt';
+  $('mFoot').textContent = G.ctrl === 'tilt' ? 'Przechylaj telefon: w lewo i w prawo — w poprzek jelita, od siebie — szybciej, do siebie — wolniej. Strzał: FIRE albo stuknij bakterię.' : 'Przyciski ▲ ▼ ◀ ▶ (albo strzałki). Strzał: FIRE (spacja) albo stuknij bakterię.';
+}
+document.querySelectorAll('[data-ctrl]').forEach(b => b.addEventListener('click', () => { G.ctrl = b.dataset.ctrl; saveSet(); ctrlUI(); critAudioInit(); }));
+// ---------- przyciski ----------
+{ const f = ['fire', 'fireL'].map($); f.forEach(b => { b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (_) {} PAD.fire = 1; b.classList.add('on'); critAudioInit(); });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, () => { PAD.fire = 0; b.classList.remove('on'); })); }); }
+tap('bCam', nextCam); tap('bCal', () => { tilt.cal = true; say('Środek ustawiony.', false); }); tap('bBomb', useBomb);
+tap('bPause', () => { G.paused = true; $('pause').hidden = false; BZ.stop(); if (window.speechSynthesis) speechSynthesis.cancel(); });
+tap('bResume', () => { G.paused = false; $('pause').hidden = true; BZ.ambient(true); });
+tap('bRestart', () => startLevel(G.lv)); tap('bAgain', () => startLevel(G.lv)); tap('bNext', () => startLevel(G.lv + 1));
+tap('bHome', showMenu); tap('bHome2', showMenu); tap('bGames', () => { location.href = '../'; }); tap('pathTeeth', () => { location.href = '../mikrodoktor/'; });
+const sndIcons = () => { for (const id of ['bSnd', 'bSnd2']) $(id).innerHTML = G.muted ? SVG_IKONY.cisza : SVG_IKONY.glos; };
+const toggleSnd = () => { G.muted = !G.muted; saveSet(); lektorWl(!G.muted); if (AU.master) AU.master.gain.value = G.muted ? 0 : .8; sndIcons(); };
+tap('bSnd', toggleSnd); tap('bSnd2', toggleSnd); lektorWl(!G.muted);
+$('bGames').innerHTML = $('bHome').innerHTML = $('bHome2').innerHTML = SVG_IKONY.dom; $('bPause').innerHTML = SVG.pause; $('bResume').innerHTML = SVG.play; $('bAgain').innerHTML = $('bRestart').innerHTML = SVG.again; $('bNext').innerHTML = SVG_IKONY.dalej; sndIcons();
+// mapa w rogu (co 2. klatkę)
+let mapN = 0; const MAPC = $('map'), MAPX = MAPC.getContext('2d');
+function drawMiniMap() { const h = Math.round(Math.min(innerHeight*.42, 170)), w = Math.round(h*100/170), dpr = Math.min(2, devicePixelRatio || 1);
+  if (MAPC.width !== w*dpr) { MAPC.width = w*dpr; MAPC.height = h*dpr; MAPC.style.width = w + 'px'; MAPC.style.height = h + 'px'; }
+  mapDraw(MAPX, MAPC.width, MAPC.height, G.lv, clamp(SUBS.s/(GUT.gate ? GUT.gate.s + 2 : GUT.L), 0, 1), { t: G.t }); $('mapName').textContent = LV().name; }
+// prędkościomierz w kabinie
+function cockpitUI() { if (G.cam !== 0) return; $('needle').setAttribute('transform', `rotate(${-120 + clamp(SUBS.v/24, 0, 1)*240} 0 0)`); }
+
+// ---------- ekran, pętla ----------
+function fit() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, QUAL[QT].pr)); renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix(); if (POST) postSize(POST); if (!$('menu').hidden) drawMenuMap(); }
+addEventListener('resize', fit);
+// lusterko wsteczne (pościg tasiemca / wielkiej kupy): druga, mała kamera patrzy do tyłu; obraz w ramce u góry ekranu
+const rearCam = new T.PerspectiveCamera(55, 2.4, .1, 90); scene.add(rearCam);
+function mirrorOn() { return G.run && !G.out && G.boss && G.boss.phase === 'chase' && G.boss.s > SUBS.s - 45; }
+function drawMirror() {
+  const on = mirrorOn(); $('mirror').hidden = !on; if (!on) return;
+  const r = $('mirror').getBoundingClientRect(), F = gutFrame(SUBS.s, _F0); rearCam.position.copy(SUBS.pos).addScaledVector(F.u, 1.1).addScaledVector(F.t, .3); rearCam.up.copy(F.u);
+  rearCam.lookAt(gutAt(SUBS.s - 14, SUBS.th*.5, gutR(SUBS.s)*.6)); rearCam.aspect = r.width/r.height; rearCam.updateProjectionMatrix();
+  const H = innerHeight; SUB.g.visible = false; renderer.setScissorTest(true); renderer.setScissor(r.left, H - r.bottom, r.width, r.height); renderer.setViewport(r.left, H - r.bottom, r.width, r.height);
+  renderer.render(scene, rearCam); renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, H); SUB.g.visible = G.cam !== 0;
+  const d = SUBS.s - G.boss.s - G.boss.r; $('mirror').classList.toggle('near', d < 6);
+}
+function draw() { if (POST) postRender(POST, scene, camera); else renderer.render(scene, camera); drawMirror(); }
+function frame(dt) {
+  update(dt); if (!G.run && !$('menu').hidden && GUT) { SUBS.s = (SUBS.s + dt*4) % (GUT.L - 80) + 20; G.t += dt; driveSubIdle(dt); }
+  if (G.run || G.out) updateCamera(dt); else menuCamera(); gutUpdate(G.t, dt); updateSparks(dt); updatePuffs(dt); updateMotes(); cockpitUI();
+  if (G.run && ++mapN % 2 === 0) drawMiniMap(); draw();
+}
+function menuCamera() { if (!GUT) return; const F = gutFrame(SUBS.s, _F0); camera.position.copy(gutAt(Math.max(1, SUBS.s - 9), 0, gutR(SUBS.s)*.55)); camera.up.copy(F.u); camera.lookAt(gutAt(SUBS.s + 6, 0, gutR(SUBS.s)*.4)); SUB.g.visible = true; }
+function driveSubIdle(dt) { const F = gutFrame(SUBS.s, _F0); gutAt(SUBS.s, Math.sin(G.t*.5)*.5, SUB_R + .1, SUBS.pos); SUBS.th = Math.sin(G.t*.5)*.5;
+  const inw = _a.copy(F.u).multiplyScalar(Math.cos(SUBS.th)).addScaledVector(F.r, -Math.sin(SUBS.th)), right = _c.crossVectors(F.t, inw).normalize(); _qm.makeBasis(right, inw, F.t.clone().negate()); SUB.g.quaternion.setFromRotationMatrix(_qm);
+  spot.position.copy(SUBS.pos); spot.target.position.copy(gutAt(SUBS.s + 18, 0, gutR(SUBS.s)*.5)); glow.position.copy(SUBS.pos); SUB.anim(G.t, dt, 5); G.cam = G.cam; }
+let last = performance.now(), fpsN = 0, fpsS = 0, fpsW = 0;
+function autoQuality(raw) { if (LITE || QT <= 1 || Q.has('q') || !G.run || raw > .25) { fpsN = fpsS = fpsW = 0; return; } if ((fpsW += raw) < 3) return; fpsS += raw; if (++fpsN < 90) return;
+  if (fpsS/fpsN > 1/40) { QT--; fit(); fpsW = 0; } fpsN = fpsS = 0; }
+function loop(now) { const raw = (now - last)/1000, dt = Math.min(.05, raw); last = now; autoQuality(raw); frame(G.paused ? 0 : dt); requestAnimationFrame(loop); }
+fit(); showMenu();
+if (Q.has('poziom') && !IS_TEST) startLevel(G.lv);
+
+// ---------- ?test ----------
+// bot: płynie po witaminki i kapsułki, strzela do najbliższej złej bakterii, omija dobre i wirusy; bot=null — nikt nie gra (łódź płynie sama)
+function botInput(skill = 1) {
+  let goal = null, gs = 1e9; for (const e of ents) { if (e.dead || e.s < SUBS.s + 2 || e.s > SUBS.s + 30) continue; if (e.kind === 'vit' || e.kind === 'power' || e.kind === 'gas' || e.good && !e.follow) { const sc = e.s - SUBS.s; if (sc < gs) { gs = sc; goal = e; } } }
+  let avoid = null; for (const e of ents) if (!e.dead && (e.bad || e.kind === 'food' || e.kind === 'jet' && e.on) && e.s > SUBS.s && e.s < SUBS.s + 9 && Math.abs(angD(e.th, SUBS.th)) < .7 && e.d > gutR(e.s)*.4) avoid = e;
+  let want = goal ? clamp(angD(goal.th, 0), -1.25, 1.25) : 0; if (avoid) want = clamp(SUBS.th + (angD(SUBS.th, avoid.th) > 0 ? 1 : -1)*.9, -1.25, 1.25);
+  PAD.left = PAD.right = 0; const err = want - SUBS.th; keys.right = err > .12 ? 1 : 0; keys.left = err < -.12 ? 1 : 0;
+  keys.fwd = G.boss && G.boss.boss === 'tapeworm' || G.boss && G.boss.boss === 'chase' || skill > .5 ? 1 : 0; keys.fire = autoTarget() && Math.random() < skill ? 1 : 0;
+  if (G.bombs && ents.filter(e => e.bad && e.s > SUBS.s && e.s < SUBS.s + 40).length > 5) useBomb();
+}
+if (IS_TEST) { G.later = []; window.TEST = { G, SUBS, ents, plan, LEVELS, start: startLevel, startLevel, showMenu, hitEnt, spawnEnt, useBomb, nextCam, setCam(k) { G.cam = k; setCamUI(); camSnap = true; }, tapAt, autoTarget,
+  step(sec, dt = 1/30, bot) { for (let t = 0; t < sec && G.run; t += dt) { if (bot !== undefined && bot !== null) botInput(bot); else if (bot === null) { for (const k in keys) keys[k] = 0; } frame0(dt); } if (G.run) { camSnap = true; updateCamera(0); drawMiniMap(); } return this.stats(); },
+  stats() { return { lv: G.lv, s: +SUBS.s.toFixed(1), L: GUT && +GUT.L.toFixed(0), t: +G.t.toFixed(1), run: G.run, ended: G.ended, kills: G.kills, bad: G.badTotal, vits: G.vits, vitTotal: G.vitTotal, hits: G.hits, goodHit: G.goodHit, pen: G.pen, penMax: G.penMax, boss: G.boss && G.boss.boss, bossHp: G.boss && G.boss.hp, ents: ents.length, stars: G.ended ? stars() : null }; },
+  render() { draw(); }, frame, camera, scene }; draw(); }
+else requestAnimationFrame(loop);
+function frame0(dt) { update(dt); updateCamera(dt); gutUpdate(G.t, dt); updateSparks(dt); updatePuffs(dt); }

@@ -1017,7 +1017,7 @@ tap('bMode', () => { G.adult = !G.adult; try { localStorage.setItem('mikrodoktor
 modeBtn();
 const toggleSnd = () => { G.muted = !G.muted; try { localStorage.setItem('mikrodoktor-cisza', G.muted ? '1' : '0'); } catch (e) {} lektorWl(!G.muted); if (AU.master) AU.master.gain.value = G.muted ? 0 : .8; sndIcons(); };
 tap('bSnd', toggleSnd); tap('bSnd2', toggleSnd); lektorWl(!G.muted);
-tap('bHome', showMenu); tap('bHome2', showMenu); tap('bGames', () => { location.href = '../'; });
+tap('bHome', showMenu); tap('bHome2', showMenu); tap('bGames', () => { location.href = '../'; }); tap('pathGut', () => { location.href = '../brzuszek/'; });
 $('bGames').innerHTML = $('bHome').innerHTML = $('bHome2').innerHTML = SVG_IKONY.dom; $('bPause').innerHTML = SVG.pause; $('bResume').innerHTML = SVG.play;
 $('bAgain').innerHTML = $('bRestart').innerHTML = SVG.again; $('bNext').innerHTML = SVG_IKONY.dalej; $('finger').innerHTML = SVG.finger; sndIcons();
 if (Q.has('poziom') && !IS_TEST) startGame(G.lv);

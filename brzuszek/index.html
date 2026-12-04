@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Mikro-Doktor: Brzuszek</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦠</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Lilita+One&display=swap" rel="stylesheet">
+<style>
+/* Klimat: mokry, różowy środek brzucha + miętowa łódź Mikro-Doktora (te same czcionki i guziki co w Ząbkach) */
+:root{--ink:#3a1428;--font:"Baloo 2","Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;--head:"Lilita One","Baloo 2",Impact,sans-serif;
+  --mint:#5fd6c4;--mint-d:#1f8f86;--flesh:#ffe6e0;--pink:#ff7a9a;
+  --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--hb:clamp(44px,11.5vh,58px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#2a0a16;font-family:var(--font);color:var(--ink);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+.panel{background:linear-gradient(#ffffff,var(--flesh));border-radius:16px;border:3px solid #fff;box-shadow:0 4px 0 #b8486a,0 8px 14px rgba(40,0,20,.35);pointer-events:auto}
+/* ---------- kabina: krawędzie wielkiej przedniej szyby ---------- */
+#cockpit{position:fixed;inset:0;pointer-events:none;z-index:1}
+#cockpit svg{position:absolute;inset:0;width:100%;height:100%}
+#glass{position:fixed;inset:0;pointer-events:none;z-index:1}
+.splat{position:absolute;width:calc(26vh*var(--s));height:calc(22vh*var(--s));border-radius:48% 52% 45% 55%/55% 45% 55% 45%;pointer-events:auto;
+  background:radial-gradient(circle at 40% 35%,rgba(230,255,170,.85),rgba(140,230,40,.75) 45%,rgba(90,170,10,.55) 70%,rgba(90,170,10,0) 72%);filter:blur(1px);animation:splatIn .25s;transform-origin:top}
+.splat::after{content:"";position:absolute;left:30%;top:80%;width:12%;height:40%;border-radius:0 0 50% 50%;background:rgba(140,230,40,.6)}
+.splat.wipe{transition:transform .5s,opacity .5s;transform:translateX(60vw) skewX(-30deg);opacity:0}
+@keyframes splatIn{from{transform:scale(.2)}}
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:2}
+#stats{position:absolute;left:calc(8px + var(--sl));top:calc(6px + var(--st));display:flex;gap:6px}
+.stat{display:flex;align-items:center;gap:4px;height:var(--hb);padding:0 10px 0 6px}
+.stat i{font-style:normal;font-size:calc(var(--hb)*.55)}
+.stat b{font:400 calc(var(--hb)*.58)/1 var(--head);color:#fff;-webkit-text-stroke:2.5px var(--ink);paint-order:stroke fill;min-width:1.1em;text-align:center}
+.stat.bump{animation:bump .3s}
+@keyframes bump{50%{transform:scale(1.18)}}
+#pu{position:absolute;left:calc(8px + var(--sl));top:calc(var(--hb) + 14px + var(--st));display:flex;gap:6px}
+#pu span{position:relative;width:calc(var(--hb)*.9);height:calc(var(--hb)*.9);border-radius:12px;background:rgba(255,255,255,.85);display:grid;place-items:center;font-size:calc(var(--hb)*.5);border:2px solid #fff;overflow:hidden}
+#pu i{position:absolute;left:0;bottom:0;height:5px;background:var(--mint)}
+#right{position:absolute;right:calc(8px + var(--sr));top:calc(6px + var(--st));display:flex;gap:6px;align-items:flex-start}
+#mapBox{padding:4px;border-radius:14px;display:flex;flex-direction:column;align-items:center}
+#map{display:block}
+#mapName{font:800 clamp(10px,2.8vh,13px)/1 var(--font);margin-top:2px;white-space:nowrap}
+.hb{width:var(--hb);height:var(--hb);display:grid;place-items:center;font-size:calc(var(--hb)*.5)}
+.hb svg{width:58%;height:58%}
+#btns{display:flex;flex-direction:column;gap:6px}
+#bossBar{position:absolute;left:50%;top:calc(8px + var(--st));transform:translateX(-50%);width:min(40vw,360px);text-align:center;font:400 clamp(14px,4vh,20px)/1 var(--head);color:#fff;-webkit-text-stroke:2px var(--ink);paint-order:stroke fill}
+#bossBar div{height:14px;margin-top:3px;border-radius:8px;background:rgba(30,0,10,.5);border:2px solid #fff;overflow:hidden}
+#bossFill{height:100%;width:100%;background:linear-gradient(90deg,#ff5a5a,#ffb347);transition:width .2s}
+#mirror{position:absolute;left:50%;top:calc(6px + var(--st));transform:translateX(-50%);width:min(34vw,300px);height:min(14vw,22vh,120px);border-radius:14px 14px 40% 40%/14px 14px 22% 22%;
+  border:5px solid #3a4a50;box-shadow:0 0 0 3px #c8d8dc,0 6px 12px rgba(0,0,0,.4);pointer-events:none}
+#mirror span{position:absolute;left:-30px;top:4px;font-size:22px}
+#mirror.near{border-color:#ff3a4a;animation:pulse .5s infinite}
+/* przyciski jazdy: ◀ ▶ ▲ ▼ z lewej, FIRE z prawej (przy żyroskopie FIRE z obu stron) */
+.big{pointer-events:auto;position:absolute;bottom:calc(12px + var(--sb));width:clamp(84px,26vh,124px);height:clamp(84px,26vh,124px);border-radius:50%;
+  background:radial-gradient(circle at 40% 32%,#ffb0a0,#ff4a5a 58%,#a81a3a);border:4px solid #fff;box-shadow:0 6px 0 #6a0a24,0 10px 18px rgba(0,0,0,.4);
+  font:400 clamp(18px,5.4vh,26px)/1 var(--head);color:#fff;-webkit-text-stroke:2px #6a0a24;paint-order:stroke fill;letter-spacing:1px}
+.big.on{transform:translateY(5px);box-shadow:0 1px 0 #6a0a24}
+#fire{right:calc(14px + var(--sr))}#fireL{left:calc(14px + var(--sl))}
+#bBomb{pointer-events:auto;position:absolute;right:calc(clamp(84px,26vh,124px) + 26px + var(--sr));bottom:calc(16px + var(--sb));width:calc(var(--hb)*1.2);height:calc(var(--hb)*1.2);border-radius:50%;font-size:calc(var(--hb)*.65);background:linear-gradient(#fff,#ffd8ef);border:3px solid #fff;box-shadow:0 4px 0 #b8486a;animation:pulse 1s infinite}
+#bBomb::after{content:attr(data-n);position:absolute;right:-4px;top:-4px;background:#ff4a7a;color:#fff;border-radius:10px;font:800 13px/1 var(--font);padding:3px 6px}
+@keyframes pulse{50%{transform:scale(1.1)}}
+#pad{position:absolute;left:calc(10px + var(--sl));bottom:calc(10px + var(--sb));width:clamp(150px,44vh,210px);height:clamp(150px,44vh,210px);pointer-events:none}
+#pad button{pointer-events:auto;position:absolute;width:36%;height:36%;border-radius:18px;background:linear-gradient(#ffffff,#ffe0e6);border:3px solid #fff;box-shadow:0 4px 0 #b8486a,0 7px 12px rgba(0,0,0,.3);display:grid;place-items:center}
+#pad button svg{width:58%;height:58%}
+#pad button.on{transform:translateY(4px);box-shadow:0 0 0 #b8486a;background:linear-gradient(#fffbe0,#ffe58a)}
+#pad [data-pad=fwd]{left:32%;top:0}#pad [data-pad=back]{left:32%;bottom:0}#pad [data-pad=left]{left:0;top:32%}#pad [data-pad=right]{right:0;top:32%}
+#sub{position:fixed;left:50%;bottom:calc(10px + var(--sb));transform:translateX(-50%);max-width:min(560px,52vw);background:rgba(40,8,24,.82);color:#fff;font:600 clamp(13px,3.6vh,17px)/1.25 var(--font);padding:4px 14px;border-radius:12px;text-align:center;pointer-events:none;z-index:3;border:2px solid rgba(255,255,255,.5)}
+#fx{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:3}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:3}#flash.on{animation:fl .6s}
+@keyframes fl{0%{opacity:.85}100%{opacity:0}}
+.banner{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:400 clamp(36px,11vh,72px)/1 var(--head);color:#ffd23a;-webkit-text-stroke:4px var(--ink);paint-order:stroke fill;letter-spacing:2px;white-space:nowrap;text-shadow:0 6px 0 var(--ink);animation:ban 2.6s forwards}
+.banner.mint{color:#8ff0dc}.banner.red{color:#ff7a6a}
+@keyframes ban{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}15%{transform:translate(-50%,-50%) scale(1.15);opacity:1}25%,80%{transform:translate(-50%,-50%) scale(1)}100%{transform:translate(-50%,-80%) scale(1);opacity:0}}
+/* ---------- ekrany ---------- */
+.scr{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(255,120,150,.18),rgba(40,4,20,.72));z-index:5}
+.in{display:flex;flex-direction:column;align-items:center;gap:clamp(5px,1.8vh,12px);padding:8px}
+#menu .wrap{display:flex;align-items:center;gap:clamp(10px,3vw,40px)}
+#menuMap{filter:drop-shadow(0 6px 10px rgba(0,0,0,.4))}
+.title{font:400 clamp(32px,11vh,70px)/.95 var(--head);letter-spacing:2px;color:#fff;-webkit-text-stroke:5px var(--ink);paint-order:stroke fill;text-shadow:0 6px 0 var(--ink);text-align:center}
+.title small{display:block;font-size:.5em;color:#ff9ab8;letter-spacing:4px}
+.paths{display:flex;border-radius:30px;overflow:hidden;border:3px solid #fff;box-shadow:0 4px 0 #b8486a}
+.paths button{padding:4px 16px;font:800 clamp(13px,3.6vh,18px)/1.2 var(--font);background:#ffe8ee;color:#9a6a7a}
+.paths button[aria-pressed=true]{background:linear-gradient(#ff9ab8,#e8486a);color:#fff;text-shadow:0 2px 0 #8a1a3a}
+.levels{display:flex;gap:clamp(5px,1vw,12px);justify-content:center;flex-wrap:wrap;max-width:62vw}
+.lvl{position:relative;width:clamp(74px,11vw,120px);height:clamp(70px,21vh,112px);border-radius:20px;background:linear-gradient(#fff,var(--flesh));border:3px solid #fff;overflow:hidden;
+  box-shadow:0 5px 0 #b8486a,0 9px 14px rgba(0,0,0,.3);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:4px}
+.lvl::before{content:"";position:absolute;left:0;right:0;top:0;height:9px;background:var(--c)}
+.lvl:active{transform:translateY(4px)}
+.lvl b{position:absolute;left:8px;top:12px;font:400 clamp(22px,6vh,32px)/1 var(--head);color:var(--c);-webkit-text-stroke:2.5px var(--ink);paint-order:stroke fill}
+.lvl em{font:800 clamp(11px,2.9vh,15px)/1.05 var(--font);font-style:normal;text-align:center;color:var(--ink);padding:0 3px}
+.lvl .st{display:flex;gap:1px}.lvl .st svg{width:clamp(14px,4vh,22px);height:auto}
+.lvl .lk{position:absolute;inset:0;display:grid;place-items:center;background:rgba(80,40,60,.35)}.lvl .lk svg{width:36%}
+.ctrl{display:flex;gap:8px}
+.ctrl button{padding:5px 14px;border-radius:16px;background:#ffe8ee;border:3px solid #fff;font:800 clamp(13px,3.4vh,17px)/1.2 var(--font);color:#9a6a7a;box-shadow:0 3px 0 #b8486a}
+.ctrl button[aria-pressed=true]{background:linear-gradient(#8ef0d6,#2bb8a6);color:#fff;text-shadow:0 2px 0 #13786f}
+#mFoot{max-width:min(520px,56vw);text-align:center;font:600 clamp(11px,3vh,14px)/1.25 var(--font);color:#fff;text-shadow:0 1px 3px #000}
+.rb{width:clamp(52px,14vh,74px);height:clamp(52px,14vh,74px);border-radius:20px;background:linear-gradient(#fff,var(--flesh));box-shadow:0 5px 0 #b8486a,0 9px 14px rgba(0,0,0,.3);display:grid;place-items:center;border:3px solid #fff}
+.rb:active{transform:translateY(4px)}
+.rb svg{width:56%;height:56%}
+.corner{position:absolute;top:calc(8px + var(--st));left:calc(8px + var(--sl));width:50px;height:50px;border-radius:16px}.corner.r{left:auto;right:calc(8px + var(--sr))}
+.row{display:flex;gap:16px;justify-content:center;align-items:center}
+.go{width:clamp(80px,21vh,120px);height:clamp(80px,21vh,120px);border-radius:50%;background:radial-gradient(circle at 40% 35%,#7ff0dc,#2bb8a6 60%,#13786f);box-shadow:0 7px 0 #0d5048,0 12px 20px rgba(0,0,0,.35);display:grid;place-items:center;border:4px solid #fff}
+.go svg{width:52%;height:52%}
+#endStars{display:flex;gap:10px}#endStars svg{width:clamp(50px,14vh,90px);height:auto}
+#endStars svg.on{animation:pop .5s backwards}#endStars svg:nth-child(2).on{animation-delay:.35s}#endStars svg:nth-child(3).on{animation-delay:.7s}
+@keyframes pop{0%{transform:scale(0) rotate(-90deg)}70%{transform:scale(1.3)}100%{transform:scale(1)}}
+#endInfo{font:600 clamp(13px,3.6vh,17px)/1.3 var(--font);color:#fff;text-shadow:0 2px 3px #000;text-align:center}
+#err{position:fixed;inset:0;display:none;place-items:center;background:#ffe6e0;font-size:20px;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<!-- kabina: ramy przedniej szyby (nity, uszczelka, odblask) i prędkościomierz -->
+<div id="cockpit" hidden>
+  <svg viewBox="0 0 1000 400" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8f4f2"/><stop offset=".45" stop-color="#7fb8b0"/><stop offset=".55" stop-color="#5a948c"/><stop offset="1" stop-color="#2c5a56"/></linearGradient>
+      <linearGradient id="refl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset=".62" stop-color="#fff" stop-opacity="0"/><stop offset=".7" stop-color="#fff" stop-opacity=".08"/><stop offset=".76" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    </defs>
+    <path fill="url(#metal)" fill-rule="evenodd" d="M0 0H1000V400H0Z M70 34 Q500 -6 930 34 Q982 200 930 360 Q500 400 70 360 Q18 200 70 34Z"/>
+    <path fill="none" stroke="#1a3a38" stroke-width="7" d="M70 34 Q500 -6 930 34 Q982 200 930 360 Q500 400 70 360 Q18 200 70 34Z"/>
+    <path fill="none" stroke="#bff4ec" stroke-width="2" opacity=".6" d="M78 42 Q500 4 922 42 Q972 200 922 352 Q500 390 78 352 Q28 200 78 42Z"/>
+    <path fill="url(#refl)" d="M70 34 Q500 -6 930 34 Q982 200 930 360 Q500 400 70 360 Q18 200 70 34Z"/>
+    <g fill="#d8ece8" stroke="#2c5a56" stroke-width="2">
+      <circle cx="140" cy="22" r="6"/><circle cx="300" cy="14" r="6"/><circle cx="500" cy="11" r="6"/><circle cx="700" cy="14" r="6"/><circle cx="860" cy="22" r="6"/>
+      <circle cx="140" cy="380" r="6"/><circle cx="860" cy="380" r="6"/><circle cx="28" cy="120" r="6"/><circle cx="22" cy="200" r="6"/><circle cx="28" cy="280" r="6"/>
+      <circle cx="972" cy="120" r="6"/><circle cx="978" cy="200" r="6"/><circle cx="972" cy="280" r="6"/>
+    </g>
+  </svg>
+  <svg viewBox="-60 -60 120 120" style="left:50%;right:auto;width:min(18vh,90px);height:min(18vh,90px);top:auto;bottom:0;transform:translate(-50%,30%)">
+    <circle r="52" fill="#123634" stroke="#bff4ec" stroke-width="5"/>
+    <g stroke="#8ff0dc" stroke-width="4"><line x1="0" y1="-44" x2="0" y2="-34" transform="rotate(-120)"/><line x1="0" y1="-44" x2="0" y2="-34" transform="rotate(-60)"/><line x1="0" y1="-44" x2="0" y2="-34"/><line x1="0" y1="-44" x2="0" y2="-34" transform="rotate(60)"/><line x1="0" y1="-44" x2="0" y2="-34" transform="rotate(120)"/></g>
+    <g id="needle"><path d="M-4 0 L0 -40 L4 0Z" fill="#ff5a5a"/></g><circle r="7" fill="#bff4ec"/>
+  </svg>
+</div>
+<div id="glass"></div>
+<div id="hud" hidden>
+  <div id="stats"><div class="stat panel"><i>💊</i><b id="vitsN">0</b></div><div class="stat panel"><i>🦠</i><b id="killsN">0</b></div></div>
+  <div id="pu"></div>
+  <div id="mirror" hidden><span>👀</span></div>
+  <div id="bossBar" hidden><span id="bossName"></span><div><i id="bossFill" style="display:block"></i></div></div>
+  <div id="right">
+    <div id="btns"><button id="bPause" class="panel hb" aria-label="Pauza"></button><button id="bCam" class="panel hb" aria-label="Zmień widok">📷</button><button id="bCal" class="panel hb" aria-label="Ustaw środek przechyłu">🎯</button></div>
+    <div id="mapBox" class="panel"><canvas id="map"></canvas><div id="mapName"></div></div>
+  </div>
+  <div id="pad">
+    <button data-pad="fwd" aria-label="Szybciej"><svg viewBox="0 0 24 24"><path d="M12 4l8 12H4z" fill="#3a1428"/></svg></button>
+    <button data-pad="back" aria-label="Wolniej"><svg viewBox="0 0 24 24"><path d="M12 20L4 8h16z" fill="#3a1428"/></svg></button>
+    <button data-pad="left" aria-label="W lewo"><svg viewBox="0 0 24 24"><path d="M4 12l12-8v16z" fill="#3a1428"/></svg></button>
+    <button data-pad="right" aria-label="W prawo"><svg viewBox="0 0 24 24"><path d="M20 12L8 4v16z" fill="#3a1428"/></svg></button>
+  </div>
+  <button id="fireL" class="big" aria-label="Strzał">FIRE</button>
+  <button id="fire" class="big" aria-label="Strzał">FIRE</button>
+  <button id="bBomb" aria-label="Antybiotyk" hidden>💊</button>
+</div>
+<div id="sub" hidden></div>
+<div id="fx"></div>
+<div id="flash"></div>
+<div id="menu" class="scr">
+  <button class="rb corner" id="bGames" aria-label="Wszystkie gry"></button>
+  <button class="rb corner r" id="bSnd" aria-label="Dźwięk"></button>
+  <div class="wrap">
+    <canvas id="menuMap"></canvas>
+    <div class="in">
+      <div class="title">Mikro-Doktor<small>BRZUSZEK</small></div>
+      <div class="paths"><button id="pathTeeth" aria-pressed="false">🦷 Ząbki</button><button aria-pressed="true">🦠 Brzuszek</button></div>
+      <div class="levels" id="levels"></div>
+      <div class="ctrl"><button data-ctrl="tilt">📱 Przechylanie</button><button data-ctrl="buttons">🎮 Przyciski</button></div>
+      <div id="mFoot"></div>
+    </div>
+  </div>
+</div>
+<div id="pause" class="scr" hidden>
+  <div class="in">
+    <div class="row"><button class="go" id="bResume" aria-label="Graj dalej"></button></div>
+    <div class="row"><button class="rb" id="bRestart" aria-label="Od nowa"></button><button class="rb" id="bSnd2" aria-label="Dźwięk"></button><button class="rb" id="bHome" aria-label="Wybór poziomu"></button></div>
+  </div>
+</div>
+<div id="end" class="scr" hidden>
+  <div class="wrap" style="display:flex;align-items:center;gap:4vw">
+    <canvas id="endMap"></canvas>
+    <div class="in">
+      <div class="title" id="endTitle" style="font-size:clamp(26px,8vh,52px)"></div>
+      <div id="endStars"></div>
+      <div id="endInfo"></div>
+      <div class="row"><button class="rb" id="bAgain" aria-label="Jeszcze raz"></button><button class="go" id="bNext" aria-label="Następny odcinek"></button><button class="rb" id="bHome2" aria-label="Wybór poziomu"></button></div>
+    </div>
+  </div>
+</div>
+<div id="err">Ta gra potrzebuje przeglądarki z grafiką 3D (WebGL).</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../lib/3d/three.js"></script>
+<script src="../lib/common/math.js"></script>
+<script src="../lib/common/dom.js"></script>
+<script src="../lib/common/random.js"></script>
+<script src="../lib/3d/shapes.js"></script>
+<script src="../lib/3d/icons.js"></script>
+<script src="../lib/3d/post.js"></script>
+<script src="../lib/audio/synth.js"></script>
+<script src="../lib/audio/critters.js"></script>
+<script src="../lib/audio/speech.js"></script>
+<script src="../lib/input/tilt.js"></script>
+<script src="route.js"></script>
+<script src="gut.js"></script>
+<script src="models.js"></script>
+<script src="sfx.js"></script>
+<script src="map.js"></script>
+<script src="ents.js"></script>
+<script src="game.js"></script>
+<script src="../lib/common/screen.js"></script>
+<script>obrotInit()</script>
+</body>
+</html>

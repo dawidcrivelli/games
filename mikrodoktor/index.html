@@ -71,6 +71,10 @@ button:focus-visible{outline:4px solid #ffcf2a;outline-offset:2px}
 #bMode{display:flex;border-radius:30px;overflow:hidden;border:3px solid #fff;box-shadow:0 4px 0 var(--mint-d),0 7px 12px rgba(0,0,0,.2);padding:0;margin-top:clamp(4px,1.5vh,10px)}
 #bMode span{padding:4px 16px;font:800 clamp(13px,3.6vh,19px)/1.2 var(--font);background:#e9f4f1;color:#6a8a86}
 #bMode span.on{background:linear-gradient(#8ef0d6,#2bb8a6);color:#fff;text-shadow:0 2px 0 #13786f}
+.mrow{display:flex;gap:clamp(8px,3vw,22px);align-items:center;flex-wrap:wrap;justify-content:center}
+.paths{display:flex;border-radius:30px;overflow:hidden;border:3px solid #fff;box-shadow:0 4px 0 var(--mint-d),0 7px 12px rgba(0,0,0,.2);margin-top:clamp(4px,1.5vh,10px)}
+.paths button{padding:4px 16px;font:800 clamp(13px,3.6vh,19px)/1.2 var(--font);background:#e9f4f1;color:#6a8a86}
+.paths button[aria-pressed=true]{background:linear-gradient(#8ef0d6,#2bb8a6);color:#fff;text-shadow:0 2px 0 #13786f}
 .tape{height:12px;width:min(70vw,520px);background:var(--hz);border-radius:3px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
 .crew{display:flex;gap:0;align-items:flex-end;justify-content:center}
 .crew img{height:clamp(44px,14vh,96px);width:auto;filter:drop-shadow(0 5px 5px rgba(0,0,0,.35));animation:hop .55s ease-in-out infinite alternate}
@@ -127,7 +131,7 @@ button:focus-visible{outline:4px solid #ffcf2a;outline-offset:2px}
     <div class="crew" id="crew"></div>
     <div class="tape"></div>
     <div class="levels" id="levels"></div>
-    <button id="bMode" aria-label="Tempo gry: dziecko albo dorosły"></button>
+    <div class="mrow"><div class="paths"><button aria-pressed="true">🦷 Ząbki</button><button id="pathGut" aria-pressed="false">🦠 Brzuszek</button></div><button id="bMode" aria-label="Tempo gry: dziecko albo dorosły"></button></div>
   </div>
 </div>
 <div id="pause" class="scr" hidden>
