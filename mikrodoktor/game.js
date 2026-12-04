@@ -43,7 +43,9 @@ const exitX = b => (b.x < 0 ? -1 : 1)*EDGE_X;
    ===================================================================== */
 const G = { lv: Math.max(0, Math.min(LEVELS.length - 1, (+Q.get('poziom') || 1) - 1)), st: 0, clock: 0, run: false, paused: false, ended: false, ending: false, tool: 'finger', script: 0,
   wait: null, waitT: 0, lost: 0, later: [], stolen: 0, back: 0, flicks: 0, brushHits: 0, towersDown: 0, hint: null, muted: false, tutSay: '', tutT: 0 };
-try { G.muted = localStorage.getItem('mikrodoktor-cisza') === '1'; } catch (e) {}
+try { G.muted = localStorage.getItem('mikrodoktor-cisza') === '1'; G.adult = localStorage.getItem('mikrodoktor-dorosly') === '1'; } catch (e) {}
+// TRYB: Dziecko (spokojnie) / Dorosły (szybciej) — tempo scenariusza i lampy, prędkość łobuzów, budowa rusztowań, słodycze
+const MODE = () => G.adult ? { tempo: 1.45, spd: 1.35, build: 1.8, climb: 2.6 } : { tempo: 1, spd: 1, build: 3, climb: 1.9 };
 AU.muted = () => G.muted;
 const LV = () => LEVELS[G.lv];
 LEVELS.forEach(l => l.script.sort((a, b) => a.t - b.t));
@@ -138,10 +140,10 @@ function workTarget(b) {
 /* =====================================================================
    BAKTERIE
    ===================================================================== */
-const SPD = { digger: 3.1, builder: 2.9, barrow: 2.8, jack: 2.5, climber: 3 };
+const SPD = { digger: 2.4, builder: 2.2, barrow: 2.1, jack: 1.9, climber: 2.3 };   // ×MODE().spd
 function spawnBact(kind, o = {}) {
   if (kind === 'truck') return spawnTruck();
-  const e = o.x === undefined ? pick(ENTRY) : o, m = CREW.bact(kind), b = { kind, m, x: e.x, y: 0, z: e.z, ang: 0, st: 'walk', path: [], spd: SPD[kind], swingT: rnd(), wet: 0,
+  const e = o.x === undefined ? pick(ENTRY) : o, m = CREW.bact(kind), b = { kind, m, x: e.x, y: 0, z: e.z, ang: 0, st: 'walk', path: [], spd: SPD[kind]*MODE().spd, swingT: rnd(), wet: 0,
     sugar: !!o.sugar, spot: null, tower: null, lvl: -1, carry: [], t0: rnd()*10, stT: 0 };
   b.y = gumY(b.x, b.z); scene.add(m.g); bacts.push(b);
   if (o.sugar) b.spd *= 1.3;
@@ -150,7 +152,7 @@ function spawnBact(kind, o = {}) {
   return b;
 }
 function removeBact(b) { dropRope(b); releaseJob(b); dropLoad(b); scene.remove(b.m.g); const i = bacts.indexOf(b); if (i >= 0) bacts.splice(i, 1); }
-function releaseJob(b) { if (b.spot && b.spot.who === b) b.spot.who = null; b.spot = null; if (b.tower) { const tw = b.tower; tw.slots = tw.slots.map(s => s === b ? null : s); if (tw.builder === b) tw.builder = null; } b.tower = null; b.lvl = -1; b.top = null; b.tg = null; b.leave = false; b.walking = false; }
+function releaseJob(b) { if (b.spot && b.spot.who === b) b.spot.who = null; b.spot = null; if (b.tower) { const tw = b.tower; tw.slots = tw.slots.map(s => s === b ? null : s); if (tw.builder === b) tw.builder = null; } b.tower = null; b.lvl = -1; b.top = null; b.tg = null; b.leave = false; b.walking = false; b.gap = null; }
 function setSt(b, st) { b.st = st; b.stT = 0; }
 function walkTo(b, pts, then) { b.path = pts; b.onArrive = then; setSt(b, b.carry.length ? 'carry' : 'walk'); }
 const carrySpd = b => b.st === 'carry' ? .6 : 1;   // z kawałkiem idą wolniej (czas, żeby go odebrać)
@@ -168,6 +170,7 @@ function pickJob(b) {
   if (b.kind === 'barrow') return jobBarrow(b);
   if (b.kind === 'builder' && jobBuild(b)) return;
   if (b.kind === 'climber' && !b.top && jobClimb(b)) return;
+  if (b.kind === 'digger' && LV().gaps && (G.wait === 'floss' || rnd() < LV().gaps) && jobGap(b)) return;   /* chowa się w szczelinie między zębami */
   if (LV().carry && b.carry.length) return goPile(b);
   const ts = towers.filter(tw => !tw.dead && tw.levels > 0);
   if (ts.length && (b.kind === 'jack' || b.kind === 'builder' || rnd() < .5)) { if (jobTower(b, pick(ts))) return; }
@@ -275,6 +278,7 @@ function dropLoad(b) { for (const ch of b.carry) { const p = new T.Vector3(); ch
 /* ---------- reakcje na gracza ---------- */
 function flick(b, fromX, fromZ, power = 1) {
   if (['fly', 'swim', 'gone'].includes(b.st)) return false;
+  if (inGap(b) && b.z < TDW/2 && !b.flossed && LV().tools.includes('floss')) { if (G.clock - (G.gapSayT || 0) > 4) { G.gapSayT = G.clock; say('Schował się między zębami! Palec tam nie sięga — weź nitkę!', true); tut('floss'); } return false; }
   releaseJob(b); dropLoad(b); dropRope(b); b.climb = null;
   const L = landSpot(b);
   b.fly = { x0: b.x, y0: b.y, z0: b.z, x1: L.x, z1: L.z, t: 0, dur: .75 + .1*power, h: 4 + b.y*.3 };
@@ -366,7 +370,7 @@ function updateTowers(dt) {
   for (const tw of towers) {
     tw.wob = Math.max(0, tw.wob - dt*2.5); tw.g.rotation.z = Math.sin(G.clock*30)*tw.wob*.05;
     for (const part of tw.parts) if (part.userData.grow !== undefined && part.userData.grow < 1) { part.userData.grow = Math.min(1, part.userData.grow + dt*3); part.scale.y = part.userData.grow; }
-    const b = tw.builder; if (b && b.st === 'build') { tw.prog += dt/1.8*(b.sugar ? 1.4 : 1);   /* piętro w 1,8 s */ b.y = tw.levels ? TY + 2*tw.levels + .07 : gumY(tw.sp.x, tw.sp.z);
+    const b = tw.builder; if (b && b.st === 'build') { tw.prog += dt/MODE().build*(b.sugar ? 1.4 : 1);   /* piętro: 3 s (dziecko) / 1,8 s (dorosły) */ b.y = tw.levels ? TY + 2*tw.levels + .07 : gumY(tw.sp.x, tw.sp.z);
       if (G.clock - (b.bt || 0) > .45) { b.bt = G.clock; DS.build(); }
       if (tw.prog >= 1) { tw.prog = 0; addLevel(tw); if (tw.levels >= 4) { tw.builder = null; b.tower = null; releaseJob(b); if (!jobTop(b, tw)) pickJob(b); } } }   /* zbudował — wchodzi na czubek */
   }
@@ -395,7 +399,7 @@ function updateTrucks(dt) {
     else if (tr.st === 'righting') { tr.tip = Math.max(0, tr.tip - dt*2); tr.m.body.rotation.x = tr.tip*1.25; if (!tr.tip) { tr.st = 'home'; tr.hp = 3; } }
     const yl = gumY(tr.x - 1.6, tr.z), yr = gumY(tr.x + 1.6, tr.z); g.position.set(tr.x, (yl + yr)/2, tr.z); g.rotation.z = Math.atan((yr - yl)/3.2)*(g.rotation.y ? -1 : 1); tr.m.body.position.y = tr.st === 'out' || tr.st === 'home' ? Math.abs(Math.sin(tr.t*14))*.05 : 0;
   }
-  DS.truck(trucks.length ? eng : 0);
+  DS.truck(Math.max(trucks.length ? eng : 0, G.mEng || 0));
 }
 function hitTruck(tr) {
   if (tr.st === 'tipped' || tr.st === 'righting' || tr.st === 'dump') return; tr.hp--; DS.bonk(); 
@@ -404,8 +408,22 @@ function hitTruck(tr) {
     for (const ch of tr.load) { const p = new T.Vector3(); ch.mesh.getWorldPosition(p); scene.add(ch.mesh); ch.mesh.scale.setScalar(1); Object.assign(ch, { st: 'fall', claim: null, x: p.x, y: p.y, z: p.z, vx: rr(-3, 3), vy: rr(3, 6), vz: rr(-3, -1) }); }
     tr.load = []; say('Brawo! Kawałki wysypane. Stuknij je, wrócą do zęba!', false); }
 }
-function dropCandy() {
-  const x = pick([-9.6, 0, 9.6]), g = CREW.gummy(), c = { g, x, z: 6.3, y: 26, vy: 0, hp: 10, spT: 2, landed: false };
+// SŁODYCZE (cukrowa dostawa): spadają z góry, co `every` s wypuszczają słodkiego łobuza (`kind`); szczoteczka je ściera (hp)
+const SWEETS = {
+  mis:       { make: () => CREW.gummy(), hp: 10, kind: 'digger', every: 4 },
+  misZ:      { make: () => CREW.gummy('gummyG'), hp: 10, kind: 'digger', every: 4 },
+  misY:      { make: () => CREW.gummy('gummyY'), hp: 10, kind: 'digger', every: 4 },
+  cukierek:  { make: () => CREW.bonbon(), hp: 6, kind: 'digger', every: 3.5 },
+  lizak:     { make: () => CREW.lollipop(), hp: 9, kind: 'climber', every: 6.5 },
+  czekolada: { make: () => CREW.chocolate(), hp: 14, kind: 'digger', every: 3 },
+  paczek:    { make: () => CREW.donut(), hp: 12, kind: 'builder', every: 9 },
+};
+const SWEET_X = [-9.6, 0, 9.6, -19.2, 19.2];
+function dropCandy(kind) {
+  kind = SWEETS[kind] ? kind : pick(Object.keys(SWEETS)); const S = SWEETS[kind];
+  const free = SWEET_X.filter(x => !candies.some(c => Math.abs(c.x - x) < 3)), mid = free.filter(x => Math.abs(x) < 15);   // najpierw szczeliny między zębami
+  const x = mid.length ? pick(mid) : free.length ? pick(free) : pick(SWEET_X) + rr(-1.5, 1.5);
+  const g = S.make(), c = { g, kind, S, x, z: 6.3, y: 26, vy: 0, hp: S.hp, hp0: S.hp, spT: 2, landed: false };
   g.position.set(x, c.y, c.z); g.rotation.y = rr(-.5, .5); scene.add(g); candies.push(c); return c;
 }
 function updateCandies(dt) {
@@ -413,8 +431,8 @@ function updateCandies(dt) {
     if (!c.landed) { c.vy -= 30*dt; c.y += c.vy*dt; const gy = gumY(c.x, c.z); if (c.y <= gy) { c.y = gy; c.landed = true; DS.candy(); 
       for (let i = 0; i < 30; i++) emit(c.x + rr(-2, 2), c.y + .5, c.z + rr(-2, 2), rr(-4, 4), rr(2, 6), rr(-4, 4), .8, 1, .4, .55, 9);
       for (const b of bacts) if (b.st !== 'fly' && b.st !== 'swim') { CREW.mood(b.m, 'angry'); } } }
-    else { c.spT -= dt; if (c.spT <= 0 && !G.ending && bacts.length < 18) { c.spT = 4; const b = spawnBact('digger', { x: c.x + rr(-1.5, 1.5), z: c.z + 1.2, sugar: true }); } }
-    const s = .45 + .55*c.hp/10; c.g.scale.set(s*(1 + Math.sin(G.clock*8)*.02*(c.landed ? 1 : 0)), s, s); c.g.position.set(c.x, c.y, c.z);
+    else { c.spT -= dt; if (c.spT <= 0 && !G.ending && bacts.length < 18) { c.spT = c.S.every/MODE().tempo; const b = spawnBact(c.S.kind, { x: c.x + rr(-1.5, 1.5), z: c.z + 1.2, sugar: true }); } }
+    const s = .45 + .55*c.hp/c.hp0; c.g.scale.set(s*(1 + Math.sin(G.clock*8)*.02*(c.landed ? 1 : 0)), s, s); c.g.position.set(c.x, c.y, c.z);
     if (c.hp <= 0) { scene.remove(c.g); candies.splice(candies.indexOf(c), 1); DS.cure(); G.candyDone = (G.candyDone || 0) + 1;
       for (let i = 0; i < 40; i++) emit(c.x + rr(-1.5, 1.5), rr(.5, 3), c.z + rr(-1, 1), rr(-3, 3), rr(1, 5), rr(-3, 3), 1, 1, .8, .9, 5); }
   }
@@ -432,7 +450,7 @@ function updateBact(b, dt) {
       setRope(b, V3(b.x, b.y + .2, b.z), from.clone().lerp(to, k).setY(lerp(from.y, to.y, k) + Math.sin(k*PI)*3));
       if (k >= 1) { DS.tink(); setSt(b, 'climb'); b.y0 = b.y; } break; }
     case 'climb': { const k = b.climb; if (!k || !k.sp.t.mat[tIdx(k.a, k.top, k.c)] || columnTop(k.sp.t, k.a, k.c) !== k.top) { cutRope(b); break; }
-      const to = ropeTop(b), t = k.sp.t; b.y += dt*2.6*(b.sugar ? 1.3 : 1); b.ang = PI; b.x += (to.x - b.x)*Math.min(1, dt*4);
+      const to = ropeTop(b), t = k.sp.t; b.y += dt*MODE().climb*(b.sugar ? 1.3 : 1); b.ang = PI; b.x += (to.x - b.x)*Math.min(1, dt*4);
       const wz = wallZ(t, k.a, b.y); b.z += ((wz > -9 ? wz + .62 : k.sp.z) - b.z)*Math.min(1, dt*8);      // przylega do ściany (brzuchem do zęba)
       setRope(b, V3(b.x, b.y0 + .1, b.z - .3), to);
       if (b.y >= to.y - .2) { dropRope(b); if (b.spot && b.spot.who === b) b.spot.who = null; b.spot = null; b.climb = null;
@@ -442,6 +460,7 @@ function updateBact(b, dt) {
       const per = .1, base = b.kind === 'jack' ? .2 : 1.05;   // kilof: uderzenie w rytm animacji (2/s) — szkliwo zwykle 2 uderzenia, zębina 1
       if (b.tower && b.tower.dead && !b.top) { pickJob(b); break; }
       if (b.top) { topWork(b, dt, per, base); break; }
+      if (inGap(b)) { gapWork(b, dt); break; }
       if (!swingHit(b, dt, per)) break;
       const tg = workTarget(b); if (!tg) { pickJob(b); break; }
       hitCell(b, (b.tower ? b.tower.sp : b.spot).t, tg.a, tg.b, tg.c, base);
@@ -456,7 +475,7 @@ function updateBact(b, dt) {
       break; }
     case 'swim': { if (!b.sink) b.y = LAKE.y - .4 + Math.sin(G.clock*4 + b.t0)*.08; else if (rnd() < dt*20) emit(b.x + rr(-.4, .4), LAKE.y + .1, b.z + rr(-.4, .4), 0, rr(1, 2.5), 0, .5, .85, .95, 1, 2);   // drugi raz: tonie z bąbelkami
       if (stepPath(b, dt)) { if (b.wet >= 2 || G.ending) { DS.slurp(); for (let i = 0; i < 20; i++) emit(b.x, LAKE.y + .5, b.z, rr(-1, 1), rr(2, 6), rr(-1, 1), .6, .8, .95, 1, 6); removeBact(b); return; }
-        b.ring.visible = false; b.spd = SPD[b.kind]*(b.sugar ? 1.3 : 1); CREW.mood(b.m, 'angry'); b.y = gumY(b.x, b.z);
+        b.ring.visible = false; b.spd = SPD[b.kind]*MODE().spd*(b.sugar ? 1.3 : 1); CREW.mood(b.m, 'angry'); b.y = gumY(b.x, b.z);
         walkTo(b, [{ x: b.x, z: LANE_Z }], () => pickJob(b)); }
       break; }
     case 'dizzy': {
@@ -468,7 +487,8 @@ function updateBact(b, dt) {
       if (b.dizzyT <= 0 && !b.fall) { b.stars.visible = false; if (b.onTooth) { b.top = { t: b.onTooth }; b.leave = b.bonked ? 'bonk' : false; b.bonked = false; b.onTooth = null; setSt(b, 'work'); } else if (b.bonked) { b.bonked = false; CREW.mood(b.m, 'scared'); goHome(b); } else pickJob(b); }
       break; }
   }
-  if (b.st !== 'fly' && b.st !== 'swim' && b.st !== 'climb' && !b.top && b.y < TOP_Y - .3 && !(b.y > TY + 1 && b.y >= groundY(b.x, b.z) - .3)) { const p = pushOut(b.x, b.z, BACT_R); if (p.x !== b.x || p.z !== b.z) { b.x = p.x; b.z = p.z; if (b.y < TY + .5 && !b.fall) b.y = gumY(b.x, b.z); } }
+  if (b.st !== 'ride' && b.st !== 'fly' && b.st !== 'swim' && b.st !== 'climb' && !b.top && b.y < TOP_Y - .3 && !(b.y > TY + 1 && b.y >= groundY(b.x, b.z) - .3)) { const p = pushOut(b.x, b.z, BACT_R); if (p.x !== b.x || p.z !== b.z) { b.x = p.x; b.z = p.z; if (b.y < TY + .5 && !b.fall) b.y = gumY(b.x, b.z); } }
+  if (b.st !== 'ride' && b.st !== 'fly' && b.st !== 'swim' && b.st !== 'climb' && b.st !== 'dizzy' && !b.top && machines.length) pushMach(b);
   m.g.position.set(b.x, b.y, b.z); m.g.rotation.y = b.ang;
   const sq = b.squash || 0; const S = CREW.BS, SW = S*.78; m.g.scale.set(SW*(1 + sq*.5), S*(1 - sq*.65), SW*(1 + sq*.5));   // trochę chudsze — widać, co kopią
   CREW.anim(m, G.clock + b.t0, b.st === 'work' && b.walking ? 'walk' : b.st === 'work' || b.st === 'build' ? 'work' : b.st, dt);
@@ -503,14 +523,14 @@ function curedCell(t, k) { t.mat[k] = MAT.FILL; t.hp[k] = 1; t.cure[k] = 1; t.di
 /* =====================================================================
    NARZĘDZIA GRACZA
    ===================================================================== */
-const TOOLS = { finger: { name: 'Palec' }, brush: { name: 'Szczoteczka' }, hammer: { name: 'Młotek' }, drill: { name: 'Wiertarka' }, resin: { name: 'Żywica' }, lamp: { name: 'Lampa' } };
-const TOOL3 = { finger: CREW.finger(), brush: CREW.brush(), hammer: CREW.hammer(), drill: (() => { const d = CREW.drill(); d.scale.setScalar(1.35); return d; })(), resin: CREW.syringe(), lamp: CREW.uvLamp() };
+const TOOLS = { finger: { name: 'Palec' }, brush: { name: 'Szczoteczka' }, hammer: { name: 'Młotek' }, drill: { name: 'Wiertarka' }, resin: { name: 'Żywica' }, lamp: { name: 'Lampa' }, floss: { name: 'Nitka' } };
+const TOOL3 = { finger: CREW.finger(), brush: CREW.brush(), hammer: CREW.hammer(), drill: (() => { const d = CREW.drill(); d.scale.setScalar(1.35); return d; })(), resin: CREW.syringe(), lamp: CREW.uvLamp(), floss: CREW.floss() };
 for (const k in TOOL3) { TOOL3[k].visible = false; scene.add(TOOL3[k]); }
 // narzędzia przeciągane działają kawałek NAD palcem (palec dziecka nie zasłania), a korpus narzędzia idzie do kamery i w prawo-dół ekranu
-const DRAG_TOOLS = ['brush', 'drill', 'resin', 'lamp'], toolOff = () => DRAG_TOOLS.includes(G.tool) ? Math.min(70, innerHeight*.13) : 0;
+const DRAG_TOOLS = ['brush', 'drill', 'resin', 'lamp', 'floss'], toolOff = () => DRAG_TOOLS.includes(G.tool) ? Math.min(70, innerHeight*.13) : 0;
 const _bx = V3(), _by = V3(), _bz = V3(), _bm = new T.Matrix4();
 function poseTool(o, p) {
-  if (o === TOOL3.hammer || o === TOOL3.finger) return;
+  if (o === TOOL3.hammer || o === TOOL3.finger || o.userData.inGap) return;
   const toCam = camera.position.clone().sub(p).normalize(), right = V3(1, 0, 0).applyQuaternion(camera.quaternion), up = V3(0, 1, 0).applyQuaternion(camera.quaternion), fwd = V3(0, 0, -1).applyQuaternion(camera.quaternion);
   _by.copy(toCam).multiplyScalar(.6).addScaledVector(right, .75).addScaledVector(up, -.22).normalize();
   _bz.copy(fwd).addScaledVector(_by, -fwd.dot(_by)).normalize().negate(); _bx.crossVectors(_by, _bz);
@@ -543,6 +563,7 @@ function onDown(sx, sy) {
     const b = nearBact(sx, sy, R); if (b) { flick(b); showTool(ptr.hit.p, .3); return; }
     const ch = nearChunk(sx, sy, R*.9); if (ch) { sendBack(ch); return; }
     const tr = nearTruck(sx, sy, R); if (tr) { say(LV().tools.includes('hammer') ? 'Wywrotkę przewróci tylko młotek!' : 'Za ciężka!', false); return; }
+    const mc = nearMachine(sx, sy, R); if (mc) { say('Za ciężka na palec! Weź młotek!', false); tut('machine'); return; }
     const tw = nearTower(sx, sy, R); if (tw) { hurtTower(tw, .3); DS.build(); return; }
     const c = nearCandy(sx, sy, R); if (c) { c.hp -= 1; DS.glop(); return; }
     if (ptr.hit.t) { }
@@ -563,7 +584,8 @@ function swingHammer(sx, sy) {
   after(.12, () => {
     for (let i = 0; i < 14; i++) emit(p.x + rr(-.5, .5), p.y + .3, p.z + rr(-.5, .5), rr(-3, 3), rr(2, 5), rr(-3, 3), .5, 1, .9, .6, 12);
     const R = tapR(); let did = false;
-    const tr = nearTruck(sx, sy, R); if (tr) { hitTruck(tr); did = true; }
+    const mc = nearMachine(sx, sy, R); if (mc) { hitMachine(mc); did = true; }
+    const tr = !did && nearTruck(sx, sy, R); if (tr) { hitTruck(tr); did = true; }
     const rb = !did && nearRope(sx, sy, R*.7); if (rb) { cutRope(rb); did = true; }
     const tw = !did && nearTower(sx, sy, R*1.1); if (tw) { hurtTower(tw, 1); DS.hammer(); did = true; }
     const c = !did && nearCandy(sx, sy, R); if (c) { c.hp -= 3; DS.glop(); did = true; }
@@ -593,10 +615,11 @@ function updateTools(dt) {
     if (G.tool === 'drill') { drillV = 1; o.userData.spin.rotation.y += dt*40; const r = drillAt(hit, dt); load = r ? 1 : .25; o.position.y += Math.sin(G.clock*60)*.04*load; }
     if (G.tool === 'resin') { resinAt(hit, dt); o.userData.goo.scale.y = o.userData.goo.userData.base*(.4 + .6*(.5 + .5*Math.sin(G.clock*2))); }
     if (G.tool === 'lamp') { uv = 1; lampAt(hit, dt); o.userData.cone.material.opacity = .22 + Math.sin(G.clock*20)*.05; }
+    if (G.tool === 'floss') { const gx = flossAt(hit, dt); o.userData.inGap = gx !== null; if (gx !== null) { o.position.set(gx, clamp(hit.p.y, TY + .6, TOP_Y - 1.4) + Math.sin(G.clock*16)*.55, .4); o.quaternion.identity(); G.brushOn = Math.max(G.brushOn, .5); } else poseTool(o, o.position); }   // nitka piłuje w górę i w dół w szczelinie
   } else o.visible = false;
   DS.drill(drillV, load); DS.uv(uv); DS.brush(G.brushOn*6);
   // młot pneumatyczny słychać, gdy kuje
-  DS.jack(bacts.filter(b => b.kind === 'jack' && b.st === 'work').length*.7);
+  DS.jack(bacts.filter(b => b.kind === 'jack' && b.st === 'work').length*.7 + (G.boreOn || 0)*1.2);
 }
 function cellsNear(t, p, r, fn) { for (let k = 0; k < TN; k++) { if (!t.orig[k]) continue; const a = k % TW, bb = Math.floor(k/(TW*TD)), c = Math.floor(k/TW) % TD, q = cellPos(t, a, bb, c), d = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z); if (d < r) fn(k, a, bb, c, q, d); } }
 function toothNear(p) { return teeth.find(t => Math.abs(t.cx - p.x) < 5.2 && p.y < TOP_Y + 1.5 && Math.abs(p.z) < 5); }
@@ -662,9 +685,10 @@ const softLeft = () => teeth.reduce((s, t) => { for (let k = 0; k < TN; k++) if 
 // czekanie na łobuza: jeśli go nie ma (wypstrykany, uciekł), przychodzi nowy; po WAIT_MAX s scenariusz i tak rusza dalej
 const busy = b => !['fly', 'swim', 'gone'].includes(b.st) && !(b.wet >= 2);
 const WAIT_NEED = { dig: () => bacts.some(busy) || 'digger', flick: () => bacts.some(busy) || 'digger', brush: () => bacts.some(busy) || 'digger',
-  tower: () => towers.some(tw => !tw.dead && tw.levels > 0) || bacts.some(b => b.kind === 'builder' && busy(b)) || 'builder' };
+  tower: () => towers.some(tw => !tw.dead && tw.levels > 0) || bacts.some(b => b.kind === 'builder' && busy(b)) || 'builder',
+  floss: () => bacts.some(b => inGap(b) && b.st !== 'fly' && b.st !== 'swim') || 'digger', machine: () => true };
 const WAIT_MAX = 25;
-const WAITS = { dig: () => G.lost > 0, rope: () => (G.ropes || 0) > 0 || !bacts.some(b => b.kind === 'climber' && (b.st === 'climb' || b.st === 'throw' || b.st === 'walk')), flick: () => G.flicks > 0, brush: () => G.brushHits > 0, tower: () => G.towersDown > 0, drilled: () => brownLeft() === 0, filled: () => holesLeft() === 0, cured: () => softLeft() === 0 };
+const WAITS = { floss: () => (G.flossed || 0) > 0, machine: () => (G.machDown || 0) > 0, dig: () => G.lost > 0, rope: () => (G.ropes || 0) > 0 || !bacts.some(b => b.kind === 'climber' && (b.st === 'climb' || b.st === 'throw' || b.st === 'walk')), flick: () => G.flicks > 0, brush: () => G.brushHits > 0, tower: () => G.towersDown > 0, drilled: () => brownLeft() === 0, filled: () => holesLeft() === 0, cured: () => softLeft() === 0 };
 const TUT = {
   flick: { say: 'Stuknij łobuza palcem!', tool: 'finger', at: () => { const b = bacts.find(b => b.st === 'carry') || bacts.find(b => b.st === 'work' || b.st === 'walk'); return b && V3(b.x, b.y + 1.2, b.z); } },
   brush: { say: 'Dużo ich! Weź szczoteczkę i szoruj ząbki — w tę i we w tę!', tool: 'brush', drag: true, at: () => { const b = bacts.find(b => b.st === 'work'); return b && V3(b.x, b.y + 1, b.z); } },
@@ -673,6 +697,8 @@ const TUT = {
   drill: { say: 'Weź wiertarkę i wywierć brązowe kostki. Trzymaj palec na dziurze!', tool: 'drill', at: () => cavityAt() },
   resin: { say: 'Teraz żywica! Trzymaj palec na dziurze, aż się zapełni.', tool: 'resin', at: () => cavityAt() },
   lamp: { say: 'Lampa! Świeć na niebieską plombę, aż zrobi się biała.', tool: 'lamp', at: () => cavityAt() },
+  floss: { say: 'Łobuz schował się między zębami! Weź nitkę i przeciągnij ją w szczelinie, w górę i w dół!', tool: 'floss', drag: true, at: () => { const b = bacts.find(b => inGap(b) && b.st === 'work') || bacts.find(inGap); return b && V3(b.gap, b.y + 1.4, TDW/2); } },
+  machine: { say: 'Maszynę zatrzyma tylko młotek! Walnij ją kilka razy!', tool: 'hammer', at: () => { const mc = machines.find(m => m.st !== 'out' && m.st !== 'broken'); return mc && V3(mc.x, mc.kind === 'borer' ? 3 : 2, mc.z); } },
 };
 function cavityAt() { const t = G.cavT || teeth[2]; let best = null; for (let k = 0; k < TN; k++) { const m = t.mat[k]; if ((m >= 1 && m <= 3 && t.hp[k] < .5) || m === MAT.SOFT || (t.orig[k] && !m)) { const q = cellPos(t, k % TW, Math.floor(k/(TW*TD)), Math.floor(k/TW) % TD); if (!best || q.z > best.z) best = q; } } return best && V3(best.x, best.y, best.z + .6); }
 function tut(key) { const d = TUT[key]; if (!d) return; G.tut = key; G.tutT = 0; say(d.say); }
@@ -682,8 +708,9 @@ function runScript() {
     const e = S[G.script++];
     if (e.cavity !== undefined) makeCavity(G.cavT = teeth[e.cavity]);
     if (e.say) say(e.say);
-    if (e.spawn) { const n = e.n || 1; for (let i = 0; i < n; i++) after((e.gap || 1)*i + .01, () => { if (!G.ending) spawnBact(e.spawn); }); }
-    if (e.candy) { after(.5, dropCandy); }
+    if (e.spawn) { const n = e.n || 1; for (let i = 0; i < n; i++) after((e.gap || 1)*i/MODE().tempo + .01, () => { if (!G.ending) spawnBact(e.spawn); }); }
+    if (e.machine) { [].concat(e.machine).forEach((k, i) => after(.3 + i*2.5/MODE().tempo, () => { if (!G.ending) spawnMachine(k); })); }
+    if (e.candy) { [].concat(e.candy).forEach((k, i) => after(.5 + i*1.4/MODE().tempo, () => dropCandy(k))); }   // candy: 'lizak' | ['cukierek', 'czekolada'] | 1 (losowy)
     if (e.tut) { if (e.tut === 'flick' || e.tut === 'brush') after(e.tut === 'flick' ? .8 : 3, () => tut(e.tut)); else if (e.tut === 'rope') G.ropeTut = 1; else if (e.tut !== 'hammer') tut(e.tut); }
     if (e.wait) { G.wait = e.wait; G.waitT = 0; }
   }
@@ -743,7 +770,8 @@ const ICON = {};
 function buildIcons() {
   const t = CREW.chunk(0xfdfcf6); ICON.chunk = ikonaModelu(t, { rx: .5, ry: .6 });
   ICON.finger = ikonaModelu(CREW.finger(), { rx: .2, ry: .5 }); ICON.brush = ikonaModelu(CREW.brush(), { rx: .6, ry: .9 }); ICON.hammer = ikonaModelu(CREW.hammer(), { ry: 1.2 });
-  ICON.drill = ikonaModelu(CREW.drill(), { ry: -.9, rz: -.3 }); ICON.resin = ikonaModelu(CREW.syringe(), { ry: .4, rz: -.6 }); ICON.lamp = ikonaModelu(CREW.uvLamp(), { ry: .4, rz: -.5 });
+  ICON.drill = ikonaModelu(CREW.drill(), { ry: -.9, rz: -.3 }); ICON.resin = ikonaModelu(CREW.syringe(), { ry: .4, rz: -.6 }); ICON.lamp = ikonaModelu(CREW.uvLamp(), { ry: .4, rz: -.5 }); ICON.floss = ikonaModelu(CREW.floss(), { ry: -1.25, rx: .25 });
+  ICON.sweets = ikonaModelu(CREW.lollipop(), { ry: .3 }); ICON.excavator = ikonaModelu(CREW.excavator().g, { ry: -.6, rx: .15 }); ICON.borer = ikonaModelu(CREW.borer().g, { ry: .7, rx: .15 }); ICON.acid = ikonaModelu(CREW.acid().g, { ry: -.6, rx: .15 });
   for (const k of ['digger', 'builder', 'barrow', 'jack']) { const b = CREW.bact(k); CREW.anim(b, .3, 'idle', 0); CREW.mood(b, 'angry'); ICON[k] = ikonaModelu(b.g, { ry: -.45, rx: .12 }); }
 }
 buildIcons();
@@ -800,13 +828,13 @@ addEventListener('resize', fitCamera); fitCamera();
 function update(dt) {
   if (G.run && !G.paused) {
     G.clock += dt;
-    if (!G.wait && !G.ending) G.st += dt;
+    if (!G.wait && !G.ending) G.st += dt*MODE().tempo;
     runScript(); checkWait(dt);
     for (const l of G.later.slice()) if (l.t <= G.clock) { G.later.splice(G.later.indexOf(l), 1); l.fn(); }
     for (const b of bacts.slice()) updateBact(b, dt);
-    updateTowers(dt); updateChunks(dt); updateTrucks(dt); updateCandies(dt); updateTools(dt); updateTeeth(dt);
+    updateTowers(dt); updateChunks(dt); updateTrucks(dt); updateCandies(dt); updateMachines(dt); updateTools(dt); updateTeeth(dt);
     if (!G.ending && G.st >= LV().len) startShiftEnd();
-    if (G.ending && !G.ended && (G.clock - G.endT > 7 || (!bacts.length && !trucks.length))) finish();
+    if (G.ending && !G.ended && (G.clock - G.endT > 7 || (!bacts.length && !trucks.length && !machines.length))) finish();
     if (subT > 0 && (subT -= dt) <= 0) $('sub').hidden = true;
   } else if (!G.run) { G.clock += dt; updateTeeth(dt); }
   const k = G.run || G.ended ? clamp(G.st/LV().len, 0, 1) : .35;
@@ -824,14 +852,14 @@ addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp);
 
 function clearLevel() {
   for (const b of bacts.slice()) removeBact(b); for (const ch of chunks.slice()) killChunk(ch); for (const tw of towers.slice()) { scene.remove(tw.g); tw.sp.tower = null; } towers.length = 0;
-  for (const tr of trucks) scene.remove(tr.m.g); trucks.length = 0; for (const c of candies) scene.remove(c.g); candies.length = 0; for (const d of debris) scene.remove(d.o); debris.length = 0;
+  for (const tr of trucks) scene.remove(tr.m.g); trucks.length = 0; for (const c of candies) scene.remove(c.g); candies.length = 0; for (const d of debris) scene.remove(d.o); debris.length = 0; for (const mc of machines.slice()) removeMachine(mc);
   for (const t of teeth) { for (let k = 0; k < TN; k++) { t.mat[k] = t.orig[k]; t.hp[k] = t.orig[k] ? 1 : 0; t.cure[k] = 0; } t.dirty = true; t.pulpChecked = false; t.pulp = false; t.shine = 0; t.hurtT = 0; t.spots.forEach(s => { s.who = null; s.tower = null; }); }
   DS.stop();
 }
 function startGame(lv) {
   critAudioInit(); goFS(); if (typeof lv === 'number') G.lv = lv;
   clearLevel();
-  Object.assign(G, { st: 0, run: true, paused: false, ended: false, ending: false, script: 0, wait: null, waitT: 0, lost: 0, later: [], stolen: 0, back: 0, flicks: 0, brushHits: 0, towersDown: 0, hint: null, tut: null, firstTower: false, ropeTut: 0, ropes: 0, needT: 0, drilled: 0, candyDone: 0, tool: 'finger' });
+  Object.assign(G, { flossed: 0, machDown: 0, bossDown: false, machTut: null, mEng: 0, boreOn: 0, st: 0, run: true, paused: false, ended: false, ending: false, script: 0, wait: null, waitT: 0, lost: 0, later: [], stolen: 0, back: 0, flicks: 0, brushHits: 0, towersDown: 0, hint: null, tut: null, firstTower: false, ropeTut: 0, ropes: 0, needT: 0, drilled: 0, candyDone: 0, tool: 'finger' });
   $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; buildTools(); buildTeethBar(); hudStolen(); hudT = 0; fitCamera();
   banner(`${G.lv + 1}. ${LV().name}`);
   if (G.lv === 1) G.towerTut = true;
@@ -854,6 +882,9 @@ tap('bPause', () => { G.paused = true; $('pause').hidden = false; DS.stop(); if 
 tap('bResume', () => { G.paused = false; $('pause').hidden = true; });
 tap('bAgain', () => startGame()); tap('bRestart', () => startGame()); tap('bNext', () => startGame(Math.min(LEVELS.length - 1, G.lv + 1)));
 const sndIcons = () => { for (const id of ['bSnd', 'bSnd2']) $(id).innerHTML = G.muted ? SVG_IKONY.cisza : SVG_IKONY.glos; };
+function modeBtn() { $('bMode').innerHTML = `<span class="${G.adult ? '' : 'on'}">Dziecko</span><span class="${G.adult ? 'on' : ''}">Dorosły</span>`; }
+tap('bMode', () => { G.adult = !G.adult; try { localStorage.setItem('mikrodoktor-dorosly', G.adult ? '1' : '0'); } catch (e) {} modeBtn(); critAudioInit(); DS.tink(); });
+modeBtn();
 const toggleSnd = () => { G.muted = !G.muted; try { localStorage.setItem('mikrodoktor-cisza', G.muted ? '1' : '0'); } catch (e) {} lektorWl(!G.muted); if (AU.master) AU.master.gain.value = G.muted ? 0 : .8; sndIcons(); };
 tap('bSnd', toggleSnd); tap('bSnd2', toggleSnd); lektorWl(!G.muted);
 tap('bHome', showMenu); tap('bHome2', showMenu); tap('bGames', () => { location.href = '../'; });
@@ -861,7 +892,7 @@ $('bGames').innerHTML = $('bHome').innerHTML = $('bHome2').innerHTML = SVG_IKONY
 $('bAgain').innerHTML = $('bRestart').innerHTML = SVG.again; $('bNext').innerHTML = SVG_IKONY.dalej; $('finger').innerHTML = SVG.finger; sndIcons();
 if (Q.has('poziom') && !IS_TEST) startGame(G.lv);
 
-if (IS_TEST) { window.TEST = { G, TOOL3, poseTool, bacts, cutRope, nearRope, chunks, towers, trucks, candies, teeth, LEVELS, startGame, spawnBact, flick, bonk, sendBack, setTool, onDown, onMove, onUp, toScreen, worldAt, brushAt, hurtTower, collapse, hitTruck, dropCandy, makeCavity,
+if (IS_TEST) { window.TEST = { acidAt, machines, spawnMachine, hitMachine, flossAt, GAPS, jobGap, tunnelCells, dropCandy, G, TOOL3, poseTool, bacts, cutRope, nearRope, chunks, towers, trucks, candies, teeth, LEVELS, startGame, spawnBact, flick, bonk, sendBack, setTool, onDown, onMove, onUp, toScreen, worldAt, brushAt, hurtTower, collapse, hitTruck, dropCandy, makeCavity,
   brownLeft, holesLeft, softLeft, camera, scene, drillAt, resinAt, lampAt, toothHealth, cellPos, showMenu, finish, PROG,
   step(sec, dt = 1/30) { for (let t = 0; t < sec; t += dt) update(dt); hudT = 0; hud(1); },
   render() { renderer.render(scene, camera); } }; renderer.render(scene, camera); }

@@ -1,6 +1,6 @@
 'use strict';
 // Mikro-Doktor: modele — bakterie-budowlańcy (kask, kamizelka, narzędzie), rusztowanie (piętra po 2 kostki), taczka, wywrotka,
-// żelek (cukrowa dostawa), pachołki, kostka-urobek,
+// maszyny z poz. 6–7 (koparka, dźwig, kwasiarka, boss Kombajn Próchnicy), nitka, słodycze (cukrowa dostawa: żelek w 3 kolorach, cukierek, lizak, czekolada, pączek), pachołki, kostka-urobek,
 // narzędzia gracza w skali „olbrzyma”: dłoń w rękawiczce (palec wskazujący), szczoteczka, młotek, wiertarka budowlana, strzykawka z żywicą, lampa UV.
 // CREW.bact(rodzaj) → { g, body, armL, armR, legL, legR, eyes, brows, tool, kind } · CREW.anim(b, t, stan) · CREW.scaffold() · CREW.level(k) …
 // wymaga: T, mesh/box/cylY/rbox/hose (lib/3d/shapes.js), rr
@@ -13,7 +13,16 @@ const CREW = (() => {
     teal: ph(0x2bb8a6, { shininess: 90 }), tealD: ph(0x13786f), bristle: ph(0xf4fbff), bristleB: ph(0x4fc3e0), yellow: ph(0xffc21a), dark: ph(0x2c3236),
     syr: ph(0xeaf6fb, { transparent: true, opacity: .55, shininess: 140, specular: 0xffffff }), goo: ph(0x6fd2ff, { shininess: 140, specular: 0xffffff }),
     uv: new T.MeshBasicMaterial({ color: 0x7a5cff }), uvGlass: ph(0xb9a8ff, { transparent: true, opacity: .75, shininess: 140, specular: 0xffffff, emissive: 0x3a2a90 }), uvCone: new T.MeshBasicMaterial({ color: 0x8f7aff, transparent: true, opacity: .28, depthWrite: false, blending: T.AdditiveBlending }),
-    sugar: ph(0xffffff, { shininess: 70 }) };
+    sugar: ph(0xffffff, { shininess: 70 }),
+    gummyG: ph(0x4ad86a, { transparent: true, opacity: .82, shininess: 120, specular: 0xffffff }), gummyY: ph(0xffc83a, { transparent: true, opacity: .85, shininess: 120, specular: 0xffffff }),
+    wrap: ph(0xff5fa8, { shininess: 130, specular: 0xffffff }), wrapW: ph(0xfff4fa, { shininess: 130, specular: 0xffffff }), stick: ph(0xfbf6ee, { shininess: 30 }),
+    lolA: ph(0xff4a6a, { shininess: 140, specular: 0xffffff }), lolB: ph(0xffe14a, { shininess: 140, specular: 0xffffff }), lolC: ph(0x5ac8ff, { shininess: 140, specular: 0xffffff }),
+    choc: ph(0x3e1d0c, { shininess: 70, specular: 0x553322 }), chocL: ph(0x55290f, { shininess: 70, specular: 0x553322 }), foil: ph(0xdfe4ea, { shininess: 160, specular: 0xffffff }), band: ph(0x2a6ad8, { shininess: 50 }),
+    dough: ph(0xe7ac62, { shininess: 25 }), glaze: ph(0xff8ccb, { shininess: 120, specular: 0xffffff }),
+    floss: ph(0xffffff, { shininess: 160, specular: 0xffffff, emissive: 0x335555 }), pick: ph(0x6fd8ff, { shininess: 130, specular: 0xffffff }),
+    exc: ph(0xffb81a, { shininess: 70 }), excD: ph(0xd78a0a, { shininess: 60 }), rust: ph(0x7a3a1e, { shininess: 30 }), borer: ph(0x5a2a6a, { shininess: 80 }), borerL: ph(0x8a4aa0, { shininess: 80 }),
+    acid: ph(0x8cff3a, { transparent: true, opacity: .7, shininess: 150, specular: 0xffffff, emissive: 0x2a7a00 }), acidS: new T.MeshBasicMaterial({ color: 0xb4ff4a, transparent: true, opacity: .55, depthWrite: false }),
+    blade: ph(0xc7ced4, { shininess: 150, specular: 0xffffff }), lamp: new T.MeshBasicMaterial({ color: 0xffe68a }), eyeR: new T.MeshBasicMaterial({ color: 0xff3a2a }) };
   const BS = 1.45, BODY = { digger: 0x86d65a, builder: 0xb48af0, barrow: 0xffa24a, jack: 0x4fb4f0, driver: 0xff6fb0, climber: 0xff6a6a };
   const G = { sph: new T.SphereGeometry(1, 18, 14), half: new T.SphereGeometry(1, 18, 10, 0, TAU, 0, PI/2), cyl: new T.CylinderGeometry(1, 1, 1, 12), box: new T.BoxGeometry(1, 1, 1) };
   const sph = (m, r, x, y, z, p, sx, sy, sz) => { const o = mesh(G.sph, m, x, y, z, p); o.scale.set(r*(sx || 1), r*(sy || 1), r*(sz || 1)); return o; };
@@ -105,10 +114,94 @@ const CREW = (() => {
     g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return { g, body, bed, wheels, load, drv };
   }
   // ---------- żelek ----------
-  function gummy() { const g = new T.Group(); sph(M.gummy, 1.6, 0, 1.6, 0, g, 1, 1.05, .8); sph(M.gummy, 1.2, 0, 3.6, 0, g, 1, .9, .85);
-    for (const s of [-1, 1]) { sph(M.gummy, .45, .8*s, 4.5, 0, g); sph(M.gummy, .55, 1.4*s, 2.2, .3, g); sph(M.gummy, .6, .8*s, .45, .4, g); }
-    sph(M.gummy, .4, 0, 3.4, 1, g, 1.2, .8, .6); for (const s of [-1, 1]) sph(M.pupil, .12, .45*s, 3.85, .95, g);
+  function gummy(gm) { const mg = M[gm] || M.gummy, g = new T.Group(); sph(mg, 1.6, 0, 1.6, 0, g, 1, 1.05, .8); sph(mg, 1.2, 0, 3.6, 0, g, 1, .9, .85);   // gm: 'gummyG' / 'gummyY' — inny kolor
+    for (const s of [-1, 1]) { sph(mg, .45, .8*s, 4.5, 0, g); sph(mg, .55, 1.4*s, 2.2, .3, g); sph(mg, .6, .8*s, .45, .4, g); }
+    sph(mg, .4, 0, 3.4, 1, g, 1.2, .8, .6); for (const s of [-1, 1]) sph(M.pupil, .12, .45*s, 3.85, .95, g);
     g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
+  // ---------- inne słodycze (podstawa w y = 0, wysokość ~4–6 jak żelek) ----------
+  function bonbon() { const g = new T.Group(), b = new T.Group(); b.position.y = 1.35; b.rotation.z = .25; g.add(b);            // cukierek w papierku
+    sph(M.wrap, 1.35, 0, 0, 0, b, 1.35, 1, 1); for (const x of [-.9, 0, .9]) { const r = mesh(new T.TorusGeometry(1, .16, 8, 24), M.wrapW, x, 0, 0, b); r.rotation.y = PI/2; r.scale.set(1, Math.cos(x*.6)*1.02, Math.cos(x*.6)*1.02); }
+    for (const s of [-1, 1]) { const k = mesh(new T.ConeGeometry(.95, 1.3, 9, 1, true), M.wrap, s*2.35, 0, 0, b); k.rotation.z = s*PI/2; k.material = M.wrap; mesh(new T.CylinderGeometry(.22, .3, .4, 10), M.wrapW, s*1.75, 0, 0, b).rotation.z = PI/2; }
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
+  function lollipop() { const g = new T.Group(), h = new T.Group(); h.rotation.z = .12; g.add(h);                                 // lizak: patyczek + spirala
+    cyl(M.stick, .17, 3.6, 0, 1.8, 0, h); const d = new T.Group(); d.position.y = 4.9; h.add(d);
+    const disc = mesh(new T.CylinderGeometry(1.9, 1.9, .55, 32), M.lolB, 0, 0, 0, d); disc.rotation.x = PI/2;
+    [M.lolA, M.lolC, M.lolA, M.lolC].forEach((m, i) => { for (const z of [.28, -.28]) mesh(new T.TorusGeometry(.4 + i*.42, .12, 8, 32), m, 0, 0, z, d); });
+    sph(M.lolA, .3, 0, 0, .3, d, 1, 1, .4);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
+  function chocolate() { const g = new T.Group(), b = new T.Group(); b.rotation.x = -.28; b.position.z = -.4; g.add(b);         // tabliczka czekolady, od dołu w sreberku i papierku
+    rbox(3, 4.6, .55, M.choc, 0, 2.3, 0, b, .1);
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) rbox(1.25, 1.2, .28, M.chocL, -.68 + i*1.36, 2.85 + j*1.3, .3, b, .08);
+    rbox(3.12, 1.9, .7, M.foil, 0, .95, 0, b, .06); rbox(3.2, 1.3, .78, M.band, 0, .7, 0, b, .04);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
+  function donut() { const g = new T.Group(), d = new T.Group(); d.position.y = 1.6; d.rotation.x = -1.15; g.add(d);              // pączek z dziurką, lukier i posypka (stoi lekko pochylony)
+    mesh(new T.TorusGeometry(1.4, .85, 14, 28), M.dough, 0, 0, 0, d); const gl = mesh(new T.TorusGeometry(1.4, .78, 14, 28), M.glaze, 0, 0, .22, d); gl.scale.z = .85;
+    const cols = [M.lolA, M.lolB, M.lolC, M.white, M.green]; for (let i = 0; i < 26; i++) { const a = i*2.4, r = 1.4 + Math.sin(i*1.7)*.45;
+      const s = cyl(cols[i % 5], .07, .32, Math.cos(a)*r, Math.sin(a)*r, .95, d); s.rotation.set(PI/2, 0, a*1.3); }
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
+  // ---------- nitka dentystyczna na plastikowym widelczyku: nić wzdłuż z w y = 0 (punkt pracy), widelczyk do góry, rączka do przodu-w górę ----------
+  function floss() { const g = new T.Group();
+    cyl(M.floss, .07, 3.6, 0, 0, 0, g).rotation.x = PI/2;                                            // nić (w szczelinie między zębami)
+    for (const z of [-1.8, 1.8]) { cyl(M.pick, .2, 1.7, 0, .8, z, g); sph(M.pick, .24, 0, 0, z, g); }  // dwa ząbki widelczyka
+    rbox(.5, .5, 4.2, M.pick, 0, 1.75, 0, g, .2);                                                     // mostek
+    const h = rbox(.6, .55, 6, M.pick, 0, 3.4, 4.4, g, .25); h.rotation.x = -.55;                      // rączka
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
+  // ---------- koparka gąsienicowa z bakterią w kabinie: arm.rotation.z (wysięgnik), stick.rotation.z (ramię), bucket.rotation.z (łyżka); przód = +x ----------
+  function excavator() { const g = new T.Group(), body = new T.Group(); body.position.y = 1.1; g.add(body);
+    for (const z of [-1.25, 1.25]) { rbox(4.4, 1, .9, M.tire, 0, .5, z, g, .45); for (const x of [-1.6, -.55, .55, 1.6]) cyl(M.steel, .32, .95, x, .5, z, g).rotation.x = PI/2; }
+    rbox(3.6, 1.2, 3, M.exc, -.3, .6, 0, body, .2); rbox(1.4, 1, 2.6, M.excD, -1.6, 1.5, 0, body, .15);            // nadwozie, przeciwwaga
+    rbox(1.5, 1.7, 1.4, M.exc, .55, 2, .75, body, .15); rbox(1.3, 1.1, .1, M.glass, .55, 2.2, 1.46, body);          // kabina z szybą
+    const drv = bact('digger'); drv.g.scale.setScalar(.55); drv.g.position.set(.55, 1.3, .7); drv.g.rotation.y = PI/2; body.add(drv.g);
+    sph(M.lamp, .16, 1.32, 2.55, 1.2, body); const arm = new T.Group(); arm.position.set(.9, 1.3, -.45); body.add(arm);
+    rbox(3.6, .55, .55, M.exc, 1.8, 0, 0, arm, .15); const stick = new T.Group(); stick.position.x = 3.5; arm.add(stick);
+    rbox(.5, 2.8, .45, M.exc, 0, -1.3, 0, stick, .12); cyl(M.steel, .12, 2.2, -.35, .9, 0, arm).rotation.z = 1.1;
+    const bucket = new T.Group(); bucket.position.y = -2.7; stick.add(bucket);
+    rbox(1.3, .9, 1.3, M.dark, .35, -.35, 0, bucket, .12); for (const z of [-.45, 0, .45]) mesh(new T.ConeGeometry(.12, .4, 6), M.steel, .95, -.7, z, bucket).rotation.z = -PI/2;
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return { g, body, arm, stick, bucket, drv, kind: 'excavator' }; }
+  // ---------- dźwig samochodowy: slew.rotation.y (obrót), boom (teleskop, pochylony), hook (gondola na linie w scenie) ----------
+  function crane() { const g = new T.Group();
+    rbox(6, 1.3, 2.6, M.red, 0, 1.2, 0, g, .2); rbox(1.8, 1.6, 2.4, M.red, 2.4, 2.5, 0, g, .2); rbox(.1, 1, 1.9, M.glass, 3.32, 2.7, 0, g);
+    for (const x of [-2, -.6, 2.1]) for (const z of [-1.3, 1.3]) { const w = cyl(M.tire, .6, .5, x, .6, z, g); w.rotation.x = PI/2; }
+    for (const x of [-2.6, 1.6]) for (const z of [-1, 1]) { const l = rbox(.3, .3, 1.6, M.yellow, x, .9, z*1.9, g, .05); cyl(M.steel, .25, .5, x, .25, z*2.6, g); }   // podpory
+    const drv = bact('builder'); drv.g.scale.setScalar(.5); drv.g.position.set(2.4, 1.9, .3); drv.g.rotation.y = PI/2; g.add(drv.g);
+    const slew = new T.Group(); slew.position.set(-1, 2, 0); g.add(slew); rbox(2, 1, 2, M.yellow, 0, .4, 0, slew, .15);
+    const boom = new T.Group(); boom.position.y = .8; slew.add(boom); const B = [];
+    for (let i = 0; i < 3; i++) B.push(rbox(4.4 - i*.2, .7 - i*.15, .7 - i*.15, i % 2 ? M.exc : M.yellow, 2.1 + i*3.9, 0, 0, boom, .08));
+    const tip = new T.Object3D(); tip.position.x = 12; boom.add(tip); cyl(M.steel, .25, .4, 12, 0, 0, boom).rotation.x = PI/2;
+    const hook = new T.Group(); const gon = rbox(1.9, .7, 1.9, M.yellow, 0, -.35, 0, hook, .1); rbox(1.7, .1, 1.7, M.woodD, 0, -.05, 0, hook);
+    for (const [x, z] of [[-.85, -.85], [.85, -.85], [-.85, .85], [.85, .85]]) cyl(M.steel, .04, 1.3, x*.5, .5, z*.5, hook).rotation.set(z*.55, 0, -x*.55);
+    const line = mesh(new T.CylinderGeometry(.06, .06, 1, 5).translate(0, -.5, 0), M.dark, 0, 0, 0);
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); hook.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    return { g, slew, boom, tip, hook, line, drv, kind: 'crane' }; }
+  // ---------- kwasiarka: cysterna z zielonym kwasem i działkiem na wieżyczce; przód = +x, turret.rotation.y (obrót), gun.rotation.z (unoszenie), stream (strumień, skala x = długość) ----------
+  function acidTruck() { const g = new T.Group();
+    rbox(5.2, .9, 2.4, M.dark, 0, 1, 0, g, .2); rbox(1.6, 1.6, 2.3, M.green, 1.9, 2.1, 0, g, .25); rbox(.1, .8, 1.8, M.glass, 2.72, 2.35, 0, g);
+    for (const x of [-1.7, -.4, 1.8]) for (const z of [-1.2, 1.2]) cyl(M.tire, .55, .45, x, .55, z, g).rotation.x = PI/2;
+    const tank = mesh(new T.CylinderGeometry(1.05, 1.05, 3.2, 20), M.acid, -.6, 2.35, 0, g); tank.rotation.z = PI/2;
+    for (const x of [-1.9, .7]) { const r = mesh(new T.TorusGeometry(1.08, .1, 6, 20), M.yellow, x, 2.35, 0, g); r.rotation.y = PI/2; }
+    const sk = bx(M.yellow, .05, .5, .5, .9, 2.4, 0, g); sk.rotation.x = PI/4;                                       // znak ostrzegawczy
+    const turret = new T.Group(); turret.position.set(-.6, 3.45, 0); g.add(turret); rbox(1, .45, 1, M.green, 0, 0, 0, turret, .15);
+    const gun = new T.Group(); gun.position.y = .25; turret.add(gun); cyl(M.steel, .18, 2.2, 1.1, 0, 0, gun).rotation.z = PI/2; cyl(M.dark, .26, .35, 2.2, 0, 0, gun).rotation.z = PI/2;
+    const stream = new T.Group(); stream.position.x = 2.35; gun.add(stream); const st = cyl(M.acidS, .22, 1, .5, 0, 0, stream); st.rotation.z = PI/2; stream.visible = false;
+    const drv = bact('digger'); drv.g.scale.setScalar(.5); drv.g.position.set(-.6, 3.6, -.7); g.add(drv.g);
+    g.traverse(o => { if (o.isMesh && o !== st) o.castShadow = true; }); return { g, turret, gun, stream, drv, kind: 'acid' }; }
+  // ---------- BOSS: Kombajn Próchnicy — beczka drążąca tunel; przód (tarcza z nożami) w stronę −z, head.rotation.z kręci tarczą ----------
+  function borer() { const g = new T.Group(), body = new T.Group(); body.position.y = 2.1; g.add(body);
+    for (const x of [-1.7, 1.7]) { rbox(1, 1.2, 6.4, M.tire, x, -1.4, .6, body, .5); for (const z of [-2, -.4, 1.2, 2.8]) cyl(M.steel, .4, 1.05, x, -1.4, z, body).rotation.z = PI/2; }
+    const shell = mesh(new T.CylinderGeometry(1.95, 2.05, 5.2, 24), M.borer, 0, 0, .9, body); shell.rotation.x = PI/2;
+    for (const z of [-1, .9, 2.8]) { const r = mesh(new T.TorusGeometry(2.02, .14, 8, 28), M.borerL, 0, 0, z, body); }
+    for (let i = 0; i < 10; i++) { const a = i/10*TAU; cyl(M.rust, .1, .1, Math.cos(a)*1.98, Math.sin(a)*1.98, -.4, body).rotation.x = PI/2; }
+    const head = new T.Group(); head.position.z = -1.9; body.add(head);
+    const disc = mesh(new T.CylinderGeometry(2.15, 2.15, .5, 28), M.blade, 0, 0, 0, head); disc.rotation.x = PI/2;
+    for (let i = 0; i < 6; i++) { const a = i/6*TAU, arm = rbox(.4, 2, .35, M.steel, Math.cos(a)*1, Math.sin(a)*1, -.35, head, .1); arm.rotation.z = a - PI/2;
+      for (const r of [.7, 1.5, 2]) { const k = mesh(new T.ConeGeometry(.2, .55, 6), M.blade, Math.cos(a)*r, Math.sin(a)*r, -.6, head); k.rotation.x = -PI/2; } }
+    mesh(new T.ConeGeometry(.6, 1, 12), M.blade, 0, 0, -.7, head).rotation.x = -PI/2;
+    const cab = rbox(2.2, 1.4, 2, M.borerL, 0, 2.3, 1.8, body, .3); rbox(1.9, .7, .1, M.glass, 0, 2.5, .78, body);
+    for (const x of [-.6, .6]) sph(M.eyeR, .22, x, 1.2, -1.65, body);                                   // czerwone „oczy” z przodu
+    const stack = cyl(M.dark, .3, 1.6, -1.2, 2.6, 3.2, body); const crew = [];
+    for (const x of [-.55, .55]) { const b = bact('jack'); b.g.scale.setScalar(.55); b.g.position.set(x, 2.95, 2.2); body.add(b.g); crew.push(b); }
+    for (let i = 0; i < 5; i++) rbox(.9, .12, .5, M.yellow, 0, 1.45, -1.2 + i*.6, body).rotation.x = .2;  // ostrzegawcze pasy
+    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return { g, body, head, crew, stack, kind: 'borer' }; }
   function cone(p, x, z) { const g = new T.Group(); g.position.set(x, 0, z); p.add(g); mesh(new T.ConeGeometry(.32, .9, 14), M.cone, 0, .45, 0, g); bx(M.stripe, .44, .1, .44, 0, .42, 0, g).scale.set(.46, .12, .46); bx(M.cone, .7, .08, .7, 0, .04, 0, g); return g; }
   // ---------- narzędzia gracza (olbrzymie) — punkt pracy w (0,0,0), korpus wzdłuż +y, „przód” narzędzia (włosie, dysza, światło) w stronę −z;
   // gra obraca je tak, by +y szło do kamery i w prawo-dół ekranu (nie zasłaniają miejsca pracy)
@@ -163,5 +256,5 @@ const CREW = (() => {
     const c = new T.Group(); c.position.set(1.05, 6.1, -.35); h.add(c);                                   // mankiet z rolowanym brzegiem
     cyl(cuff, 1, .9, 0, .45, 0, c).scale.set(1.45, .9, .95); const rim = mesh(new T.TorusGeometry(1.45, .2, 8, 24), cuff, 0, .9, 0, c); rim.rotation.x = PI/2; rim.scale.set(1, .66, 1);
     g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
-  return { BS, SWING, HIT: .93, hook, bact, anim, mood, level, flag, chunk, truck, gummy, cone, brush, hammer, drill, syringe, uvLamp, finger, M };
+  return { BS, SWING, HIT: .93, bonbon, lollipop, chocolate, donut, floss, excavator, crane, borer, acid: acidTruck, hook, bact, anim, mood, level, flag, chunk, truck, gummy, cone, brush, hammer, drill, syringe, uvLamp, finger, M };
 })();

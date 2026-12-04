@@ -68,6 +68,9 @@ button:focus-visible{outline:4px solid #ffcf2a;outline-offset:2px}
 .scr .in{display:flex;flex-direction:column;align-items:center;gap:clamp(6px,2vh,14px);padding:10px}
 .title{font:400 clamp(36px,12vh,80px)/.95 var(--head);letter-spacing:2px;color:#fff;-webkit-text-stroke:5px var(--ink);paint-order:stroke fill;text-shadow:0 7px 0 var(--ink);text-align:center}
 .title small{display:block;font-size:.5em;color:#8ff0dc;letter-spacing:4px}
+#bMode{display:flex;border-radius:30px;overflow:hidden;border:3px solid #fff;box-shadow:0 4px 0 var(--mint-d),0 7px 12px rgba(0,0,0,.2);padding:0;margin-top:clamp(4px,1.5vh,10px)}
+#bMode span{padding:4px 16px;font:800 clamp(13px,3.6vh,19px)/1.2 var(--font);background:#e9f4f1;color:#6a8a86}
+#bMode span.on{background:linear-gradient(#8ef0d6,#2bb8a6);color:#fff;text-shadow:0 2px 0 #13786f}
 .tape{height:12px;width:min(70vw,520px);background:var(--hz);border-radius:3px;box-shadow:0 3px 0 rgba(0,0,0,.25)}
 .crew{display:flex;gap:0;align-items:flex-end;justify-content:center}
 .crew img{height:clamp(44px,14vh,96px);width:auto;filter:drop-shadow(0 5px 5px rgba(0,0,0,.35));animation:hop .55s ease-in-out infinite alternate}
@@ -81,8 +84,8 @@ button:focus-visible{outline:4px solid #ffcf2a;outline-offset:2px}
 .rb:active{transform:translateY(4px);box-shadow:0 1px 0 var(--mint-d)}
 .rb svg{width:56%;height:56%}
 .corner{position:absolute;top:calc(8px + var(--st));left:calc(8px + var(--sl));width:52px;height:52px;border-radius:16px}.corner.r{left:auto;right:calc(8px + var(--sr))}
-.levels{display:flex;gap:clamp(8px,2vw,18px);justify-content:center;flex-wrap:wrap;max-width:96vw}
-.lvl{position:relative;width:clamp(96px,17vw,150px);height:clamp(96px,30vh,150px);border-radius:22px;background:linear-gradient(#fff,#dff6f1);border:3px solid #fff;overflow:hidden;
+.levels{display:flex;gap:clamp(5px,1.1vw,14px);justify-content:center;flex-wrap:wrap;max-width:96vw}
+.lvl{position:relative;width:clamp(80px,12vw,136px);height:clamp(88px,28vh,146px);border-radius:22px;background:linear-gradient(#fff,#dff6f1);border:3px solid #fff;overflow:hidden;
   box-shadow:0 5px 0 var(--mint-d),0 9px 14px rgba(10,50,60,.3);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:4px}
 .lvl::before{content:"";position:absolute;left:0;right:0;top:0;height:8px;background:var(--hz)}
 .lvl:active{transform:translateY(4px);box-shadow:0 1px 0 var(--mint-d)}
@@ -124,6 +127,7 @@ button:focus-visible{outline:4px solid #ffcf2a;outline-offset:2px}
     <div class="crew" id="crew"></div>
     <div class="tape"></div>
     <div class="levels" id="levels"></div>
+    <button id="bMode" aria-label="Tempo gry: dziecko albo dorosły"></button>
   </div>
 </div>
 <div id="pause" class="scr" hidden>
@@ -167,6 +171,7 @@ button:focus-visible{outline:4px solid #ffcf2a;outline-offset:2px}
 <script src="mouth.js"></script>
 <script src="teeth.js"></script>
 <script src="crew.js"></script>
+<script src="machines.js"></script>
 <script src="game.js"></script>
 <script src="../lib/common/screen.js"></script>
 <script>obrotInit()</script>

@@ -1,6 +1,7 @@
 'use strict';
 // Mikro-Doktor: Dentysta — poziomy. Czas poziomu = droga lampy-słońca nad buzią (len, sekundy czasu scenariusza).
 // script: { t, say, spawn: rodzaj, n, gap, wait: warunek (czas scenariusza stoi, aż to się stanie — najwyżej WAIT_MAX s przy czekaniu na łobuzów; dig = łobuz wykopał pierwszą kostkę), hint, candy, cavity, banner }
+// candy: rodzaj słodyczy (mis, misZ, misY, cukierek, lizak, czekolada, paczek) albo lista; machine: excavator / crane / acid / borer (boss); gaps: szansa chowania się w szczelinach.
 // Rodzaje bakterii: climber (alpinista: hak i lina na czubek zęba), digger (kopacz z kilofem), builder (rusztowacz), barrow (taczkarz), jack (młot pneumatyczny), truck (wywrotka).
 // stars: [próg 2 gwiazdek, próg 3 gwiazdek] — zdrowie zębów na koniec (bez grania wychodzi 1 gwiazdka); tools: narzędzia dostępne od startu; carry: kopacze sami noszą kostki (bez taczkarzy); spread: brązowa próchnica się rozlewa.
 const LEVELS = [
@@ -35,7 +36,7 @@ const LEVELS = [
       { t: 34, spawn: 'barrow', n: 1, say: 'Taczkarz wywozi kawałki zęba. Stuknij kawałek, wróci na miejsce!' },
       { t: 42, spawn: 'builder', n: 2, gap: 3 },
       { t: 40, spawn: 'climber', n: 1, tut: 'rope' },
-      { t: 52, candy: 1, say: 'Ktoś zjadł żelka! Bakterie lubią cukier. Wyszoruj żelka!' },
+      { t: 52, candy: 'mis', say: 'Ktoś zjadł żelka! Bakterie lubią cukier. Wyszoruj żelka!' },
       { t: 62, spawn: 'digger', n: 6, gap: 1 },
       { t: 68, spawn: 'climber', n: 2, gap: 4 },
       { t: 75, spawn: 'builder', n: 1 }, { t: 76, spawn: 'barrow', n: 1 },
@@ -58,7 +59,7 @@ const LEVELS = [
       { t: 34, spawn: 'digger', n: 5, gap: 1 },
       { t: 44, spawn: 'truck', n: 1, say: 'Wywrotka! Walnij ją młotkiem, to wysypie kawałki!' },
       { t: 52, spawn: 'builder', n: 2, gap: 2.5 },
-      { t: 64, candy: 1, say: 'Znowu żelek! Szoruj go szczoteczką!' },
+      { t: 64, candy: ['lizak', 'cukierek'], say: 'Lizak i cukierek! Bakterie już biegną. Szoruj słodycze szczoteczką!' },
       { t: 58, spawn: 'climber', n: 2, gap: 3 },
       { t: 70, spawn: 'jack', n: 2, gap: 3 },
       { t: 82, spawn: 'digger', n: 6, gap: .9 }, { t: 84, spawn: 'barrow', n: 1 },
@@ -66,7 +67,68 @@ const LEVELS = [
       { t: 104, spawn: 'builder', n: 1 }, { t: 106, spawn: 'jack', n: 1 },
       { t: 116, spawn: 'digger', n: 8, gap: .8 },
     ] },
+  { name: 'Słodki napad', icon: 'sweets', len: 140, stars: [.85, .95], tools: ['finger', 'brush', 'hammer', 'drill', 'resin', 'lamp'], carry: false, towers: 2,
+    script: [
+      { t: 0, say: 'Ojej, urodziny! Do buzi lecą cukierki, lizaki i czekolada. Bakterie je uwielbiają — szoruj słodycze szczoteczką!', candy: 'cukierek' },
+      { t: 4, spawn: 'digger', n: 3, gap: 1.5 },
+      { t: 14, candy: 'lizak', say: 'Lizak! Z lizaka przychodzą alpiniści.' },
+      { t: 18, spawn: 'builder', n: 1 }, { t: 22, spawn: 'barrow', n: 1 },
+      { t: 30, candy: ['misZ', 'czekolada'], say: 'Zielony miś i czekolada! Szoruj, szoruj!' },
+      { t: 38, spawn: 'digger', n: 5, gap: 1.2 },
+      { t: 50, candy: 'paczek', say: 'Pączek z posypką! Z pączka wychodzą budowlańcy.' },
+      { t: 58, spawn: 'climber', n: 2, gap: 3 }, { t: 62, spawn: 'builder', n: 1 },
+      { t: 72, candy: ['cukierek', 'misY', 'lizak'], say: 'Deszcz cukierków!' },
+      { t: 80, spawn: 'digger', n: 6, gap: 1 }, { t: 84, spawn: 'truck', n: 1 },
+      { t: 96, candy: ['czekolada', 'mis'] },
+      { t: 104, spawn: 'jack', n: 1 }, { t: 108, spawn: 'digger', n: 5, gap: 1 },
+      { t: 116, candy: ['paczek', 'cukierek'], say: 'Ostatnie słodycze! Dasz radę!' },
+      { t: 122, spawn: 'digger', n: 6, gap: .8 },
+    ] },
+  { name: 'Między zębami', icon: 'floss', len: 140, stars: [.85, .95], tools: ['finger', 'brush', 'hammer', 'floss', 'drill', 'resin', 'lamp'], carry: false, towers: 2, gaps: .45,
+    script: [
+      { t: 0, say: 'Sprytne łobuzy chowają się w szczelinach między zębami. Tam palec nie sięga!' },
+      { t: 2, spawn: 'digger', n: 1 },
+      { t: 3, wait: 'floss', tut: 'floss' },
+      { t: 4, say: 'Super! Nitka wyciąga je ze szczelin.' },
+      { t: 8, spawn: 'digger', n: 4, gap: 1.4 }, { t: 12, spawn: 'barrow', n: 1 },
+      { t: 20, spawn: 'builder', n: 1 },
+      { t: 28, spawn: 'digger', n: 5, gap: 1.2 },
+      { t: 40, candy: 'czekolada', say: 'Czekolada! Bakterie już biegną.' },
+      { t: 46, spawn: 'climber', n: 2, gap: 3 },
+      { t: 58, spawn: 'digger', n: 6, gap: 1 }, { t: 62, spawn: 'builder', n: 1 },
+      { t: 74, spawn: 'jack', n: 1 }, { t: 78, candy: ['mis', 'cukierek'] },
+      { t: 88, spawn: 'digger', n: 7, gap: .9 }, { t: 92, spawn: 'truck', n: 1 },
+      { t: 104, spawn: 'builder', n: 2, gap: 2 }, { t: 108, spawn: 'climber', n: 1 },
+      { t: 116, spawn: 'digger', n: 7, gap: .8 },
+    ] },
+  { name: 'Dźwigi i koparki', icon: 'excavator', len: 150, stars: [.82, .93], tools: ['finger', 'brush', 'hammer', 'floss', 'drill', 'resin', 'lamp'], carry: false, towers: 2, gaps: .2,
+    script: [
+      { t: 0, say: 'Łobuzy przywiozły ciężki sprzęt! Koparki, dźwigi i kwasiarki.' },
+      { t: 3, machine: 'excavator' },
+      { t: 5, wait: 'machine', tut: 'machine' },
+      { t: 6, say: 'Brawo! Koparka zepsuta!' },
+      { t: 9, spawn: 'digger', n: 4, gap: 1.4 }, { t: 12, spawn: 'barrow', n: 1 },
+      { t: 24, machine: 'crane' },
+      { t: 32, spawn: 'digger', n: 4, gap: 1.2 },
+      { t: 44, machine: 'acid' },
+      { t: 50, spawn: 'builder', n: 1 }, { t: 56, candy: 'lizak' },
+      { t: 66, machine: 'excavator' }, { t: 70, spawn: 'digger', n: 5, gap: 1 },
+      { t: 84, machine: 'crane' }, { t: 88, spawn: 'truck', n: 1 },
+      { t: 100, machine: 'acid' }, { t: 104, spawn: 'digger', n: 6, gap: .9 },
+      { t: 118, machine: ['excavator', 'acid'] }, { t: 124, spawn: 'climber', n: 2, gap: 3 },
+    ] },
+  { name: 'Kombajn Próchnicy', icon: 'borer', len: 170, stars: [.78, .9], tools: ['finger', 'brush', 'hammer', 'floss', 'drill', 'resin', 'lamp'], carry: false, towers: 2, gaps: .25,
+    script: [
+      { t: 0, say: 'Ostatnia zmiana. Łobuzy szykują swoją największą maszynę...' },
+      { t: 3, spawn: 'digger', n: 4, gap: 1.3 }, { t: 6, spawn: 'barrow', n: 1 },
+      { t: 14, machine: 'acid' }, { t: 18, spawn: 'builder', n: 1 },
+      { t: 28, candy: ['cukierek', 'lizak'] }, { t: 32, spawn: 'digger', n: 4, gap: 1.2 },
+      { t: 42, machine: 'borer' },
+      { t: 60, spawn: 'digger', n: 5, gap: 1 }, { t: 66, machine: 'crane' },
+      { t: 80, candy: ['czekolada', 'paczek'] }, { t: 84, spawn: 'jack', n: 2, gap: 3 },
+      { t: 96, machine: 'excavator' }, { t: 100, spawn: 'digger', n: 6, gap: .9 },
+      { t: 114, machine: 'acid' }, { t: 118, spawn: 'climber', n: 2, gap: 3 }, { t: 120, spawn: 'truck', n: 1 },
+      { t: 132, candy: ['misZ', 'misY', 'mis'], say: 'Deszcz żelków na koniec!' },
+      { t: 136, spawn: 'digger', n: 8, gap: .8 }, { t: 144, machine: 'excavator' },
+    ] },
 ];
-// TEMPO: krótsze poziomy i gęściej łobuzów (czasy w skryptach wyżej są „przed skróceniem”)
-const PACE = .72;
-for (const L of LEVELS) { L.len = Math.round(L.len*PACE); for (const e of L.script) { e.t *= PACE; if (e.gap) e.gap *= PACE; } }
