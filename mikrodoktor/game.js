@@ -1,10 +1,10 @@
 'use strict';
 // Mikro-Doktor: Dentysta — zęby wielkie jak pagórki, z kostek cukru; bakterie-budowlańcy (kaski, kilofy, rusztowania, taczki, młot
 // pneumatyczny, wywrotka) przychodzą zewsząd (z boków i zza zębów) i chcą je rozkopać i wywieźć w kawałkach. Gracz: palec (pstryk do śliny), szczoteczka
-// (zmiata, czyści żółte plamki, rozkleja rusztowania), młotek (rusztowania, wywrotka, łobuzy), wiertarka budowlana (brązowa próchnica),
-// żywica (plomba jak beton) i lampa UV (utwardza). Lampa dentysty to słońce: wędruje po górze kadru przez cały poziom. Bez dymków — lektor i napisy.
+// (zmiata, czyści żółte plamki, rozkleja rusztowania), młotek (rusztowania, wywrotka, maszyny, łobuzy), wiertarka budowlana (brązowa próchnica),
+// żywica (plomba jak beton) i lampa UV (utwardza plomby, oszałamia łobuzów; w poziomie nocnym jest latarką). Nowe łobuzy wykluwają się ze słodyczy. Lampa dentysty to słońce: wędruje po górze kadru przez cały poziom. Bez dymków — lektor i napisy.
 // Bez przegranej: koniec zmiany („Fajrant!”) → gwiazdki za zdrowie zębów. Kawałek zęba na ziemi — stuknij, wróci na miejsce.
-// ?test — bez pętli rAF (TEST.step(s), TEST.render()); ?lite / ?hq; ?poziom=2; ?wszystkie — otwarte poziomy.
+// ?test — bez pętli rAF (TEST.step(s), TEST.render()); ?lite / ?hq; ?q=1..3 — stała jakość grafiki (bez automatu); ?poziom=2; ?wszystkie — otwarte poziomy.
 if (!window.THREE) { $('err').style.display = 'grid'; $('menu').hidden = true; throw new Error('brak three.js'); }
 const Q = new URLSearchParams(window.GAME_Q || location.search), IS_TEST = Q.has('test');
 const V3 = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -16,24 +16,55 @@ seed = 77;
    ===================================================================== */
 const GL_NAME = (() => { try { const g = document.createElement('canvas').getContext('webgl'), e = g && g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; } catch (e) { return ''; } })();
 const LITE = !Q.has('hq') && (Q.has('lite') || /swiftshader|llvmpipe|software/i.test(GL_NAME));
-const renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: LITE ? false : true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(LITE ? (IS_TEST ? 1 : .6) : Math.min(devicePixelRatio || 1, 1.75));
+// JAKOŚĆ: 0 = słaba (testy bez GPU, ?lite), 1–3 = z efektami ekranowymi (lib/3d/post.js: MSAA, poświata), coraz więcej pikseli i ostrzejsze cienie.
+// Gra startuje na najwyższej (?q=1..3 wymusza) i sama schodzi poziom niżej, gdy klatki trwają za długo (autoQuality w pętli).
+const QUAL = [{ pr: IS_TEST ? 1 : .6, sh: 0 }, { pr: 1.4, sh: 1024 }, { pr: 2, sh: 2048 }, { pr: 3, sh: 4096 }];
+let QT = LITE ? 0 : clamp(+Q.get('q') || 3, 1, 3);
+const renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
+const POST = LITE ? null : postInit(renderer, { bloom: .5, thresh: 2, tilt: .5, vig: .22 });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, QUAL[QT].pr));
 renderer.shadowMap.enabled = !LITE; renderer.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(30, 1, .5, 600); scene.add(camera);
 const hemi = new T.HemisphereLight(0xfff4ec, 0xc86a78, .62); scene.add(hemi);
-const sun = new T.DirectionalLight(0xfff6e0, .75); sun.castShadow = !LITE; sun.shadow.mapSize.set(2048, 2048);
+const sun = new T.DirectionalLight(0xfff6e0, .75); sun.castShadow = !LITE; sun.shadow.mapSize.set(QUAL[QT].sh || 512, QUAL[QT].sh || 512); sun.shadow.radius = 2;
 Object.assign(sun.shadow.camera, { left: -30, right: 34, top: 24, bottom: -20, near: 1, far: 160 }); sun.shadow.bias = -.0008; sun.shadow.normalBias = .02;
 sun.target.position.set(3, 0, 0); scene.add(sun, sun.target);
 const fill = new T.DirectionalLight(0xe6f4ff, .38); fill.position.set(4, 18, 40); scene.add(fill);
+// OTOCZENIE do odbić (szkliwo, mokre dziąsło, ślina): jasny gabinet z lampą nad głową i chłodnym oknem z boku, rozmyte przez PMREM
+if (!LITE) { const es = new T.Scene(), eg = new T.SphereGeometry(50, 24, 16), ep = eg.attributes.position, ec = new Float32Array(ep.count*3);
+  for (let i = 0; i < ep.count; i++) { const y = ep.getY(i)/50, k = y > 0 ? [.05 + .1*y, .045 + .09*y, .04 + .08*y] : [.05, .03, .03]; ec.set(k, i*3); }   /* ciemne tło: odbicia dają głównie lampa i okno, światło rozproszone zostaje od świateł sceny */
+  eg.setAttribute('color', new T.BufferAttribute(ec, 3)); es.add(new T.Mesh(eg, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })));
+  const lampE = new T.Mesh(new T.CircleGeometry(11, 24), new T.MeshBasicMaterial({ color: new T.Color(9, 8.4, 6.6) })); lampE.position.set(6, 36, 20); lampE.lookAt(0, 0, 0); es.add(lampE);
+  const winE = new T.Mesh(new T.PlaneGeometry(16, 22), new T.MeshBasicMaterial({ color: new T.Color(2.2, 2.8, 3.6) })); winE.position.set(-40, 12, 10); winE.lookAt(0, 0, 0); es.add(winE);
+  const pm = new T.PMREMGenerator(renderer); scene.environment = pm.fromScene(es, .03).texture; pm.dispose(); }
 const W = buildMouth(scene, LITE);
-particlesInit(scene, LITE ? 400 : 1000);
+// NOC (poziom z night: true): ciemna buzia, granatowe tło, łobuzom świecą oczy i latarki na kaskach; światło daje narzędzie gracza (toolLight)
+const toolLight = new T.PointLight(0xfff0d0, 0, 17, 1.4); toolLight.position.set(0, 6, 8); scene.add(toolLight);
+const BG_DAY = scene.background, BG_NIGHT = tex(4, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0c1030'); gr.addColorStop(.5, '#1a1740'); gr.addColorStop(1, '#3a2148'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+for (const [m, k] of [[CREW.M.uv, 3], [CREW.M.uvCone, 2.2], [CREW.M.lamp, 2.6], [CREW.M.eyeR, 2.4], [CREW.M.acidS, 1.7], [CREW.M.headGlow, 1.6]]) m.color.multiplyScalar(k);   // jaśniejsze niż biel: świecą w poświacie
+let NIGHT = false;
+function setNight(on) { NIGHT = on;
+  hemi.color.setHex(on ? 0x7f8fe8 : 0xfff4ec); hemi.groundColor.setHex(on ? 0x2a1c44 : 0xc86a78); hemi.intensity = on ? .36 : .62;
+  sun.color.setHex(on ? 0x8fa4ff : 0xfff6e0); fill.intensity = on ? .1 : .38; scene.background = on ? BG_NIGHT : BG_DAY; scene.fog.color.setHex(on ? 0x1a1840 : 0xffe3d6);
+  CREW.M.white.emissive.setHex(on ? 0xc8c890 : 0); CREW.M.hat.emissive.setHex(on ? 0x554400 : 0); CREW.M.headGlow.visible = on; W.glow.visible = !on;
+  if (TOOTH_MAT.envMapIntensity !== undefined) { TOOTH_MAT.envMapIntensity = on ? .22 : 1; W.gum.material.envMapIntensity = on ? .12 : .5; W.lake.material.envMapIntensity = on ? .3 : 1.1; } if (POST) { POST.bloom = on ? .9 : .55; POST.vig = on ? .4 : .22; } }
+
+particlesInit(scene, LITE ? 400 : 1600);
+// KŁĘBY: miękkie, rosnące obłoczki (dym z maszyn, piana, opary kwasu, błyski) — pula sprite'ów; cloud(x, y, z, vx, vy, vz, życie, rozmiar0, rozmiar1, kolor, alfa, addytywnie)
+const CLOUD_N = LITE ? 40 : 140, clouds = [], cloudTex = tex(64, 64, g => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 31); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.5, 'rgba(255,255,255,.8)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+for (let i = 0; i < CLOUD_N; i++) { const sp = new T.Sprite(new T.SpriteMaterial({ map: cloudTex, transparent: true, depthWrite: false, opacity: 0 })); sp.visible = false; scene.add(sp); clouds.push({ s: sp, life: 0 }); }
+let cloudI = 0;
+function cloud(x, y, z, vx, vy, vz, life, s0, s1, color, alpha, add) { const p = clouds[cloudI]; cloudI = (cloudI + 1) % CLOUD_N; Object.assign(p, { vx, vy, vz, life, life0: life, s0, s1, a: alpha });
+  p.s.position.set(x, y, z); p.s.material.color.setHex(color); p.s.material.blending = add ? T.AdditiveBlending : T.NormalBlending; p.s.visible = true; }
+function updateClouds(dt) { for (const p of clouds) { if (p.life <= 0) continue; p.life -= dt; if (p.life <= 0) { p.s.visible = false; continue; } const k = 1 - p.life/p.life0, d = 1 - dt*1.2;
+  p.s.position.x += p.vx*dt; p.s.position.y += p.vy*dt; p.s.position.z += p.vz*dt; p.vx *= d; p.vy *= d; p.vz *= d; p.s.scale.setScalar(lerp(p.s0, p.s1, Math.sqrt(k))); p.s.material.opacity = p.a*(1 - k)*Math.min(1, k*8); } }
 
 /* =====================================================================
    ZĘBY (4 do gry), PACHOŁKI
    ===================================================================== */
 const teeth = TOOTH_X.map((x, i) => { const t = makeTooth(i, x, true, LITE); scene.add(t.g); return t; });
-for (const [x, z] of [[-19.6, 6.4], [-9.6, 6.6], [0, 6.9], [9.6, 6.7], [19.6, 6.4]]) CREW.cone(scene, x, z).position.y = gumY(x, z);
+for (const [x, z] of [[-19.6, 6.4], [-9.6, 6.6], [0, 6.9], [9.6, 6.7], [19.6, 6.4]]) CREW.cone(scene, x, z + SHORE + .5).position.y = gumY(x, z + SHORE + .5);
 // wejścia bakterii: zza ekranu z boków i zza zębów (przez doliny dziąsła); wyjście — najbliższy bok
 const EDGE_X = 27, ENTRY = [{ x: -EDGE_X, z: LANE_Z }, { x: EDGE_X, z: LANE_Z }, { x: -21, z: -10 }, { x: 21, z: -10 }];   // zza zębów tylko z boków (szczeliny między zębami są za wąskie)
 const exitX = b => (b.x < 0 ? -1 : 1)*EDGE_X;
@@ -143,16 +174,23 @@ function workTarget(b) {
 const SPD = { digger: 2.4, builder: 2.2, barrow: 2.1, jack: 1.9, climber: 2.3 };   // ×MODE().spd
 function spawnBact(kind, o = {}) {
   if (kind === 'truck') return spawnTruck();
-  const e = o.x === undefined ? pick(ENTRY) : o, m = CREW.bact(kind), b = { kind, m, x: e.x, y: 0, z: e.z, ang: 0, st: 'walk', path: [], spd: SPD[kind]*MODE().spd, swingT: rnd(), wet: 0,
+  const e = o.from ? o.from : o.x === undefined ? pick(ENTRY) : o, m = CREW.bact(kind), b = { kind, m, x: e.x, y: 0, z: e.z, ang: 0, st: 'walk', path: [], spd: SPD[kind]*MODE().spd, swingT: rnd(), wet: 0,
     sugar: !!o.sugar, spot: null, tower: null, lvl: -1, carry: [], t0: rnd()*10, stT: 0 };
   b.y = gumY(b.x, b.z); scene.add(m.g); bacts.push(b);
   if (o.sugar) b.spd *= 1.3;
-  if (o.x === undefined && rnd() < .5) after(2, () => { if (bacts.includes(b)) { DS.hey(); } });
+  if (o.x === undefined && !o.from && rnd() < .5) after(2, () => { if (bacts.includes(b)) { DS.hey(); } });
+  if (o.from) {      // wykluwa się ze słodyczy: wyskakuje z niej łukiem i rośnie; słodycz podskakuje, sypie się cukier
+    const c = o.from, sd = rnd() < .5 ? -1 : 1, l = pushOut(c.x + sd*rr(1.9, 2.8), rr(5, 5.7), BACT_R); c.pulse = 1; b.y = c.y + 1.6*c.g.scale.y; b.grow = .2;
+    b.hatch = { x0: b.x, y0: b.y, z0: b.z + .6, x1: l.x, z1: l.z, t: 0 }; setSt(b, 'hatch'); DS.glop();
+    for (let i = 0; i < 12; i++) emit(c.x + rr(-.8, .8), b.y + rr(-.5, .5), c.z + .8, rr(-2.5, 2.5), rr(2, 5), rr(0, 2.5), .7, 1, rr(.5, .9), .85, 8);
+    cloud(c.x, b.y, c.z + .9, 0, 1, .4, .6, .8, 2.4, 0xffd0e6, .6);
+    if (!G.hatchSaid) { G.hatchSaid = true; say('Patrz! Z cukru wyskakują nowe bakterie. Wyszoruj słodycz szczoteczką!'); }
+    return b; }
   pickJob(b);
   return b;
 }
 function removeBact(b) { dropRope(b); releaseJob(b); dropLoad(b); scene.remove(b.m.g); const i = bacts.indexOf(b); if (i >= 0) bacts.splice(i, 1); }
-function releaseJob(b) { if (b.spot && b.spot.who === b) b.spot.who = null; b.spot = null; if (b.tower) { const tw = b.tower; tw.slots = tw.slots.map(s => s === b ? null : s); if (tw.builder === b) tw.builder = null; } b.tower = null; b.lvl = -1; b.top = null; b.tg = null; b.leave = false; b.walking = false; b.gap = null; }
+function releaseJob(b) { if (b.spot && b.spot.who === b) b.spot.who = null; b.spot = null; if (b.tower) { const tw = b.tower; tw.slots = tw.slots.map(s => s === b ? null : s); if (tw.builder === b) tw.builder = null; } b.tower = null; b.lvl = -1; b.top = null; b.tg = null; b.leave = false; b.walking = false; }
 function setSt(b, st) { b.st = st; b.stT = 0; }
 function walkTo(b, pts, then) { b.path = pts; b.onArrive = then; setSt(b, b.carry.length ? 'carry' : 'walk'); }
 const carrySpd = b => b.st === 'carry' ? .6 : 1;   // z kawałkiem idą wolniej (czas, żeby go odebrać)
@@ -170,7 +208,6 @@ function pickJob(b) {
   if (b.kind === 'barrow') return jobBarrow(b);
   if (b.kind === 'builder' && jobBuild(b)) return;
   if (b.kind === 'climber' && !b.top && jobClimb(b)) return;
-  if (b.kind === 'digger' && LV().gaps && (G.wait === 'floss' || rnd() < LV().gaps) && jobGap(b)) return;   /* chowa się w szczelinie między zębami */
   if (LV().carry && b.carry.length) return goPile(b);
   const ts = towers.filter(tw => !tw.dead && tw.levels > 0);
   if (ts.length && (b.kind === 'jack' || b.kind === 'builder' || rnd() < .5)) { if (jobTower(b, pick(ts))) return; }
@@ -278,7 +315,6 @@ function dropLoad(b) { for (const ch of b.carry) { const p = new T.Vector3(); ch
 /* ---------- reakcje na gracza ---------- */
 function flick(b, fromX, fromZ, power = 1) {
   if (['fly', 'swim', 'gone'].includes(b.st)) return false;
-  if (inGap(b) && b.z < TDW/2 && !b.flossed && LV().tools.includes('floss')) { if (G.clock - (G.gapSayT || 0) > 4) { G.gapSayT = G.clock; say('Schował się między zębami! Palec tam nie sięga — weź nitkę!', true); tut('floss'); } return false; }
   releaseJob(b); dropLoad(b); dropRope(b); b.climb = null;
   const L = landSpot(b);
   b.fly = { x0: b.x, y0: b.y, z0: b.z, x1: L.x, z1: L.z, t: 0, dur: .75 + .1*power, h: 4 + b.y*.3 };
@@ -296,7 +332,7 @@ function landSpot(b) {
 function bonk(b) {
   if (['fly', 'swim', 'gone', 'dizzy'].includes(b.st)) return false;
   releaseJob(b); dropLoad(b); dropRope(b); b.climb = null; setSt(b, 'dizzy'); b.dizzyT = 2.2; b.bonked = true; b.squash = 1; DS.bonk();
-  if (b.y > .9) { b.fall = true; }
+  b.fall = true; if (b.y <= .9) { b.vy = 4.5; b.vx = rr(-1, 1); b.vz = rr(0, .8); }   // podskok po uderzeniu młotkiem
   return true;
 }
 function scare(b) { if (['fly', 'swim', 'gone', 'dizzy', 'flee'].includes(b.st) || b.y > 1.2) return; releaseJob(b); dropLoad(b); CREW.mood(b.m, 'scared'); b.spd *= 1.6;
@@ -322,7 +358,7 @@ function removeCell(t, a, bb, c, by) {
 }
 // wyrzut kostki łukiem PRZED ząb (nigdy do środka): z czubka wyżej i dalej, ze ściany niżej
 function tossChunk(ch, p) {
-  const top = p.y > TOP_Y - 1.2, l = pushOut(p.x + rr(-1.6, 1.6), rr(TDW/2 + .9, LANE_Z + 1.6), .35);
+  const top = p.y > TOP_Y - 1.2, l = pushOut(p.x + rr(-1.6, 1.6), rr(TDW/2 + .9, ROAD_Z - 1.9), .35);      // przed ząb, ale nie na drogę pojazdów
   Object.assign(ch, { st: 'toss', x0: p.x, y0: p.y, z0: p.z, x1: l.x, z1: l.z, y1: gumY(l.x, l.z) + .24, tt: 0, td: top ? .8 : .55, th: top ? 2.2 : 1.1 });
 }
 function killChunk(ch) { if (ch.mesh.parent) ch.mesh.parent.remove(ch.mesh); const i = chunks.indexOf(ch); if (i >= 0) chunks.splice(i, 1); }
@@ -375,10 +411,16 @@ function updateTowers(dt) {
       if (tw.prog >= 1) { tw.prog = 0; addLevel(tw); if (tw.levels >= 4) { tw.builder = null; b.tower = null; releaseJob(b); if (!jobTop(b, tw)) pickJob(b); } } }   /* zbudował — wchodzi na czubek */
   }
   for (const d of debris.slice()) { d.t += dt; d.vy -= 18*dt; d.o.position.x += d.vx*dt; d.o.position.y += d.vy*dt; d.o.position.z += d.vz*dt; d.o.rotation.x += d.rx*dt; d.o.rotation.z += d.rz*dt;
-    if (d.o.position.y < -2.5 || d.t > 1.8) { d.o.scale.multiplyScalar(.9); } if (d.t > 2.4) { scene.remove(d.o); debris.splice(debris.indexOf(d), 1); } }
+    if (d.bounce > 0 && d.vy < 0) { const gy = gumY(d.o.position.x, d.o.position.z) + .3; if (d.o.position.y < gy) { d.o.position.y = gy; d.vy *= -.42; d.vx *= .6; d.vz *= .6; d.rx *= .5; d.rz *= .5; d.bounce--; if (d.vy > 2) DS.tink(); } }   // części maszyn odbijają się od dziąsła
+    const life = d.bounce !== undefined ? 3.4 : 2.4;
+    if (d.o.position.y < -2.5 || d.t > life - .6) { d.o.scale.multiplyScalar(.9); } if (d.t > life) { scene.remove(d.o); debris.splice(debris.indexOf(d), 1); } }
 }
-function spawnTruck() {
-  const sd = pick([-1, 1]), m = CREW.truck(), tr = { m, x: sd*(EDGE_X + 2), home: sd*(EDGE_X + 3), z: LANE_Z + 1.4, st: 'out', hp: 3, load: [], tx: 0, t: 0, tip: 0 };
+function spawnTruck(tries = 0) {      // wywrotka jeździ po tej samej drodze co maszyny: wjeżdża tylko wtedy, gdy ma wolny dojazd do kawałków
+  const gc = chunks.filter(c => c.st === 'ground' && !c.claim && c.z > 2).map(c => clamp(c.x, -18, 18)); for (let i = 0; i < 4; i++) gc.push(rr(-14, 14));
+  let sd = 0, goal = 0;
+  out: for (const sx of rnd() < .5 ? [-1, 1] : [1, -1]) for (const x of gc) if (roadFree({ kind: 'truck', x: sx*(EDGE_X + 3) }, sx*(EDGE_X + 3), x)) { sd = sx; goal = x; break out; }
+  if (!sd) { if (tries < 10) after(3, () => { if (!G.ending && G.run) spawnTruck(tries + 1); }); return null; }
+  const m = CREW.truck(), tr = { kind: 'truck', m, x: sd*(EDGE_X + 3), z: ROAD_Z, st: 'out', hp: 3, load: [], goal, gx: goal, exit: null, t: 0, tip: 0 };
   m.g.position.set(tr.x, 0, tr.z); m.g.rotation.y = PI; scene.add(m.g); trucks.push(tr); return tr;
 }
 function updateTrucks(dt) {
@@ -386,15 +428,16 @@ function updateTrucks(dt) {
   for (const tr of trucks.slice()) {
     tr.t += dt; const g = tr.m.g;
     if (tr.st === 'out' || tr.st === 'home') {
-      if (tr.st === 'out' && !tr.goal) { const gc = chunks.filter(c => c.st === 'ground' && !c.claim && c.z > 2); tr.goal = gc.length ? clamp(pick(gc).x, -18, 18) : rr(-14, 14); }
-      const tx = tr.st === 'home' ? tr.home : tr.goal, d = tx - tr.x, s = 3.2*dt; eng = Math.max(eng, .8);
-      g.rotation.y = d < 0 ? PI : 0; tr.m.wheels.forEach(w => w.rotation.y += d*dt);
-      if (Math.abs(d) <= s) { tr.x = tx; if (tr.st === 'home') { for (const ch of tr.load) { killChunk(ch); G.stolen++; } if (tr.load.length) { DS.drop(); hudStolen(); } tr.load = []; scene.remove(g); trucks.splice(trucks.indexOf(tr), 1); continue; } else { tr.st = 'load'; tr.t = 0; } }
-      else tr.x += Math.sign(d)*s;
+      if (tr.st === 'home' && tr.exit == null) tr.exit = roadExit(tr);      // wyjazd zajęty — czeka z urobkiem (można ją walnąć młotkiem)
+      const tx = tr.st === 'home' ? tr.exit : tr.goal;
+      if (tx == null) eng = Math.max(eng, .3);
+      else { const d = tx - tr.x, s = 3.2*dt; eng = Math.max(eng, .8); g.rotation.y = d < 0 ? PI : 0; tr.m.wheels.forEach(w => w.rotation.y += d*dt);
+        if (Math.abs(d) <= s || Math.abs(tr.x) > EDGE_X + 3.5 && tr.st === 'home') { tr.x = tx; if (tr.st === 'home') { for (const ch of tr.load) { killChunk(ch); G.stolen++; } if (tr.load.length) { DS.drop(); hudStolen(); } tr.load = []; scene.remove(g); trucks.splice(trucks.indexOf(tr), 1); continue; } else { tr.st = 'load'; tr.t = 0; } }
+        else tr.x += Math.sign(d)*s; }
     } else if (tr.st === 'load') { eng = .3;
       if (tr.t > .5) { tr.t = 0; const ch = chunks.find(c => c.st === 'ground' && !c.claim && Math.abs(c.x - tr.x) < 4 && c.z > 2);
         if (ch && tr.load.length < 8) { ch.claim = tr; ch.st = 'carried'; tr.m.load.add(ch.mesh); ch.mesh.position.set((tr.load.length % 3 - 1)*.7, Math.floor(tr.load.length/3)*.6 + .4, ((tr.load.length >> 1) % 2 - .5)*.8); ch.mesh.scale.setScalar(1.4); tr.load.push(ch); DS.pick(); }
-        else if (tr.load.length >= 3 || !ch) { tr.loadTries = (tr.loadTries || 0) + 1; if (tr.loadTries > 3 || tr.load.length >= 8) { tr.st = 'home'; tr.goal = 0; } } } }
+        else if (tr.load.length >= 3 || !ch) { tr.loadTries = (tr.loadTries || 0) + 1; if (tr.loadTries > 3 || tr.load.length >= 8) { tr.st = 'home'; } } } }
     else if (tr.st === 'tipped') { tr.tip = Math.min(1, tr.tip + dt*3); tr.m.body.rotation.x = tr.tip*1.25; if (tr.t > 4) { tr.st = 'righting'; tr.t = 0; } }
     else if (tr.st === 'righting') { tr.tip = Math.max(0, tr.tip - dt*2); tr.m.body.rotation.x = tr.tip*1.25; if (!tr.tip) { tr.st = 'home'; tr.hp = 3; } }
     const yl = gumY(tr.x - 1.6, tr.z), yr = gumY(tr.x + 1.6, tr.z); g.position.set(tr.x, (yl + yr)/2, tr.z); g.rotation.z = Math.atan((yr - yl)/3.2)*(g.rotation.y ? -1 : 1); tr.m.body.position.y = tr.st === 'out' || tr.st === 'home' ? Math.abs(Math.sin(tr.t*14))*.05 : 0;
@@ -421,9 +464,9 @@ const SWEETS = {
 const SWEET_X = [-9.6, 0, 9.6, -19.2, 19.2];
 function dropCandy(kind) {
   kind = SWEETS[kind] ? kind : pick(Object.keys(SWEETS)); const S = SWEETS[kind];
-  const free = SWEET_X.filter(x => !candies.some(c => Math.abs(c.x - x) < 3)), mid = free.filter(x => Math.abs(x) < 15);   // najpierw szczeliny między zębami
+  const free = SWEET_X.filter(x => !candies.some(c => Math.abs(c.x - x) < 3) && !machines.some(m => m.kind === 'crane' && Math.abs(m.goal.piv - x) < 3)),   /* nie pod gondolę dźwigu */ mid = free.filter(x => Math.abs(x) < 15);   // najpierw szczeliny między zębami
   const x = mid.length ? pick(mid) : free.length ? pick(free) : pick(SWEET_X) + rr(-1.5, 1.5);
-  const g = S.make(), c = { g, kind, S, x, z: 6.3, y: 26, vy: 0, hp: S.hp, hp0: S.hp, spT: 2, landed: false };
+  const g = S.make(), c = { g, kind, S, x, z: 4.7, y: 26, vy: 0, hp: S.hp, hp0: S.hp, spT: 2, landed: false };
   g.position.set(x, c.y, c.z); g.rotation.y = rr(-.5, .5); scene.add(g); candies.push(c); return c;
 }
 function updateCandies(dt) {
@@ -431,9 +474,9 @@ function updateCandies(dt) {
     if (!c.landed) { c.vy -= 30*dt; c.y += c.vy*dt; const gy = gumY(c.x, c.z); if (c.y <= gy) { c.y = gy; c.landed = true; DS.candy(); 
       for (let i = 0; i < 30; i++) emit(c.x + rr(-2, 2), c.y + .5, c.z + rr(-2, 2), rr(-4, 4), rr(2, 6), rr(-4, 4), .8, 1, .4, .55, 9);
       for (const b of bacts) if (b.st !== 'fly' && b.st !== 'swim') { CREW.mood(b.m, 'angry'); } } }
-    else { c.spT -= dt; if (c.spT <= 0 && !G.ending && bacts.length < 18) { c.spT = c.S.every/MODE().tempo; const b = spawnBact(c.S.kind, { x: c.x + rr(-1.5, 1.5), z: c.z + 1.2, sugar: true }); } }
-    const s = .45 + .55*c.hp/c.hp0; c.g.scale.set(s*(1 + Math.sin(G.clock*8)*.02*(c.landed ? 1 : 0)), s, s); c.g.position.set(c.x, c.y, c.z);
-    if (c.hp <= 0) { scene.remove(c.g); candies.splice(candies.indexOf(c), 1); DS.cure(); G.candyDone = (G.candyDone || 0) + 1;
+    else { c.spT -= dt; if (c.spT <= 0 && !G.ending && bacts.length < 18) { c.spT = c.S.every/MODE().tempo; spawnBact(c.S.kind, { from: c, sugar: true }); } }
+    c.pulse = Math.max(0, (c.pulse || 0) - dt*2.5); const s = .45 + .55*c.hp/c.hp0, pu = Math.sin(c.pulse*PI*3)*c.pulse*.14; c.g.scale.set(s*(1 + Math.sin(G.clock*8)*.02*(c.landed ? 1 : 0) + pu), s*(1 - pu), s*(1 + pu)); c.g.position.set(c.x, c.y, c.z);
+    if (c.hp <= 0) { scene.remove(c.g); candies.splice(candies.indexOf(c), 1); DS.cure(); G.candyDone = (G.candyDone || 0) + 1; if (G.candyDone === 1) say('Brawo! Cukier zniknął — bakterie nie mają już skąd się brać.');
       for (let i = 0; i < 40; i++) emit(c.x + rr(-1.5, 1.5), rr(.5, 3), c.z + rr(-1, 1), rr(-3, 3), rr(1, 5), rr(-3, 3), 1, 1, .8, .9, 5); }
   }
 }
@@ -443,9 +486,16 @@ function updateCandies(dt) {
    ===================================================================== */
 function updateBact(b, dt) {
   b.stT += dt; const m = b.m;
+  if (b.stunT > 0) {      // oszołomiony lampą UV: stoi, drży i świeci fluorescencyjnie (łatwo go pstryknąć); nie dotyczy lecących, pływających, jadących
+    if (['fly', 'swim', 'ride', 'dizzy', 'hatch'].includes(b.st)) b.stunT = 0;
+    else { b.stunT -= dt; const k = Math.min(1, b.stunT*2); m.skin.emissive.setRGB(.15*k, .95*k, .6*k); m.g.position.set(b.x + Math.sin(G.clock*55)*.04, b.y, b.z); CREW.mood(m, 'scared');
+      if (rnd() < dt*5) emit(b.x + rr(-.6, .6), b.y + rr(.4, 2), b.z + rr(-.4, .6), 0, rr(.5, 1.5), 0, .6, .5, 1, .8, -.5);
+      if (b.stunT <= 0) m.skin.emissive.setRGB(0, 0, 0); return; } }
   switch (b.st) {
     case 'walk': case 'carry': case 'flee': if (stepPath(b, dt)) { const f = b.onArrive; b.onArrive = null; f && f(); } break;
     case 'idle': if ((b.idleT -= dt) <= 0) pickJob(b); break;
+    case 'hatch': { const h = b.hatch; h.t += dt/.65; const k = Math.min(1, h.t); b.x = lerp(h.x0, h.x1, k); b.z = lerp(h.z0, h.z1, k); b.y = lerp(h.y0, gumY(h.x1, h.z1), k) + Math.sin(k*PI)*1.8; b.grow = .2 + .8*k; b.ang = Math.atan2(h.x1 - h.x0, h.z1 - h.z0);
+      if (k >= 1) { b.grow = 1; b.hatch = null; b.squash = .35; pickJob(b); } break; }
     case 'throw': { const to = ropeTop(b), from = V3(b.x, b.y + 2.4, b.z), k = Math.min(1, b.stT/.8); m.hook && (m.hook.visible = k >= 1);
       setRope(b, V3(b.x, b.y + .2, b.z), from.clone().lerp(to, k).setY(lerp(from.y, to.y, k) + Math.sin(k*PI)*3));
       if (k >= 1) { DS.tink(); setSt(b, 'climb'); b.y0 = b.y; } break; }
@@ -460,7 +510,6 @@ function updateBact(b, dt) {
       const per = .1, base = b.kind === 'jack' ? .2 : 1.05;   // kilof: uderzenie w rytm animacji (2/s) — szkliwo zwykle 2 uderzenia, zębina 1
       if (b.tower && b.tower.dead && !b.top) { pickJob(b); break; }
       if (b.top) { topWork(b, dt, per, base); break; }
-      if (inGap(b)) { gapWork(b, dt); break; }
       if (!swingHit(b, dt, per)) break;
       const tg = workTarget(b); if (!tg) { pickJob(b); break; }
       hitCell(b, (b.tower ? b.tower.sp : b.spot).t, tg.a, tg.b, tg.c, base);
@@ -468,6 +517,7 @@ function updateBact(b, dt) {
     case 'fly': { const f = b.fly; f.t += dt/f.dur; const k = Math.min(1, f.t);
       b.x = lerp(f.x0, f.x1, k); b.z = lerp(f.z0, f.z1, k); b.y = lerp(f.y0, LAKE.y - .3, k) + Math.sin(k*PI)*f.h; m.body.rotation.x += dt*14;
       if (k >= 1) { m.body.rotation.x = 0; setSt(b, 'swim'); b.wet++; DS.splash(); 
+        cloud(b.x, LAKE.y + .4, b.z, 0, 1.6, 0, .5, .8, 3, 0xe8f8ff, .7);
         for (let i = 0; i < 26; i++) emit(b.x + rr(-.5, .5), LAKE.y + .2, b.z + rr(-.5, .5), rr(-3, 3), rr(3, 7), rr(-3, 3), .8, .75, .92, 1, 14);
         if (!b.ring) { b.ring = new T.Mesh(new T.TorusGeometry(.75, .25, 8, 18), CREW.M.cone); b.ring.rotation.x = PI/2; b.ring.position.y = .75; m.g.add(b.ring); }
         b.ring.visible = true; const gone = b.wet >= 2 || G.ending; if (gone) b.sink = true; b.path = gone ? [{ x: b.x, z: b.z + 1.2, y: LAKE.y - 2.2 }] : [{ x: clamp(b.x, -17, 17), z: LAKE.z0 - .6, y: LAKE.y - .4 }];
@@ -480,17 +530,18 @@ function updateBact(b, dt) {
       break; }
     case 'dizzy': {
       if (b.fall) { b.x += (b.vx || 0)*dt; b.z += (b.vz || 0)*dt; const gy = groundY(b.x, b.z); b.vy = (b.vy || 0) - 20*dt; b.y += b.vy*dt;
-        if (b.y <= gy && b.vy <= 0) { b.y = gy; b.vy = b.vx = b.vz = 0; b.fall = false; b.onTooth = gy > gumY(b.x, b.z) + .5 ? toothUnder(b.x, b.z) : null; DS.thud(); } }
+        if (b.y <= gy && b.vy <= 0 && b.vy < -3.5 && !b.bnc) { b.y = gy; b.vy *= -.4; b.vx = (b.vx || 0)*.5; b.vz = (b.vz || 0)*.5; b.bnc = 1; b.squash = .5; DS.thud(); }   /* jedno odbicie */
+        else if (b.y <= gy && b.vy <= 0) { b.y = gy; b.vy = b.vx = b.vz = 0; b.fall = false; b.bnc = 0; b.onTooth = gy > gumY(b.x, b.z) + .5 ? toothUnder(b.x, b.z) : null; DS.thud(); } }
       b.dizzyT -= dt; b.squash = Math.max(0, (b.squash || 0) - dt*.8);
       if (!b.stars) { b.stars = new T.Group(); for (let i = 0; i < 3; i++) mesh(new T.OctahedronGeometry(.16), new T.MeshBasicMaterial({ color: 0xffe14a }), 0, 0, 0, b.stars); b.stars.position.y = 2.1; m.g.add(b.stars); }
       b.stars.visible = true; b.stars.children.forEach((s, i) => { const a = G.clock*5 + i*TAU/3; s.position.set(Math.cos(a)*.5, Math.sin(a*2)*.05, Math.sin(a)*.5); });
       if (b.dizzyT <= 0 && !b.fall) { b.stars.visible = false; if (b.onTooth) { b.top = { t: b.onTooth }; b.leave = b.bonked ? 'bonk' : false; b.bonked = false; b.onTooth = null; setSt(b, 'work'); } else if (b.bonked) { b.bonked = false; CREW.mood(b.m, 'scared'); goHome(b); } else pickJob(b); }
       break; }
   }
-  if (b.st !== 'ride' && b.st !== 'fly' && b.st !== 'swim' && b.st !== 'climb' && !b.top && b.y < TOP_Y - .3 && !(b.y > TY + 1 && b.y >= groundY(b.x, b.z) - .3)) { const p = pushOut(b.x, b.z, BACT_R); if (p.x !== b.x || p.z !== b.z) { b.x = p.x; b.z = p.z; if (b.y < TY + .5 && !b.fall) b.y = gumY(b.x, b.z); } }
-  if (b.st !== 'ride' && b.st !== 'fly' && b.st !== 'swim' && b.st !== 'climb' && b.st !== 'dizzy' && !b.top && machines.length) pushMach(b);
+  if (b.st !== 'ride' && b.st !== 'hatch' && b.st !== 'fly' && b.st !== 'swim' && b.st !== 'climb' && !b.top && b.y < TOP_Y - .3 && !(b.y > TY + 1 && b.y >= groundY(b.x, b.z) - .3)) { const p = pushOut(b.x, b.z, BACT_R); if (p.x !== b.x || p.z !== b.z) { b.x = p.x; b.z = p.z; if (b.y < TY + .5 && !b.fall) b.y = gumY(b.x, b.z); } }
+  if (b.st !== 'ride' && b.st !== 'hatch' && b.st !== 'fly' && b.st !== 'swim' && b.st !== 'climb' && b.st !== 'dizzy' && !b.top && (machines.length || trucks.length)) pushMach(b, dt);
   m.g.position.set(b.x, b.y, b.z); m.g.rotation.y = b.ang;
-  const sq = b.squash || 0; const S = CREW.BS, SW = S*.78; m.g.scale.set(SW*(1 + sq*.5), S*(1 - sq*.65), SW*(1 + sq*.5));   // trochę chudsze — widać, co kopią
+  const sq = b.squash || 0; const S = CREW.BS, SW = S*.78; const gr = b.grow ?? 1; m.g.scale.set(SW*(1 + sq*.5)*gr, S*(1 - sq*.65)*gr, SW*(1 + sq*.5)*gr);   // trochę chudsze — widać, co kopią
   CREW.anim(m, G.clock + b.t0, b.st === 'work' && b.walking ? 'walk' : b.st === 'work' || b.st === 'build' ? 'work' : b.st, dt);
   if (m.hook) m.hook.visible = !b.rope && b.st !== 'work';
   if (b.sugar && rnd() < dt*6) emit(b.x + rr(-.5, .5), b.y + rr(.5, 1.8), b.z + rr(-.5, .5), 0, rr(.5, 1.5), 0, .6, 1, .55, .85, -1);
@@ -513,6 +564,8 @@ function updateTeeth(dt) {
       let miss = 0, n = 0; for (let a = 4; a <= 11; a++) for (let b = 6; b <= 11; b++) { const k = tIdx(a, b, TD - 1); if (t.orig[k]) { n++; if (!t.mat[k]) miss++; } }   // buzia znika, gdy pod nią wykopano
       t.face.material.opacity = clamp(1 - (miss/(n || 1))*4, 0, 1); t.face.visible = t.face.material.opacity > .05; }
     if (!t.pulpChecked) { t.pulpChecked = true; const o = pulpOpen(t); if (o && !t.pulp) { DS.ouch(); } t.pulp = o; }
+    if (!LITE && ((t.health ?? 1) > .97 || t.shine > 0) && t.idx && rnd() < dt*(t.shine > 0 ? 6 : .9)) { const k = t.idx[Math.floor(rnd()*t.mesh.count)], [a, bb, c] = kIdx(k);      // błysk na czystym szkliwie
+      if (t.mat[k] === MAT.ENAMEL && (c >= TD - 4 || bb >= TH - 4)) { const q = cellPos(t, a, bb, c); cloud(q.x, q.y + .2, q.z + .45, 0, 0, 0, rr(.35, .6), .2, rr(1.3, 2.2), 0xffffff, 1, true); } }
     const mood = t.shine > 0 ? 'shine' : t.pulp ? 'cry' : t.hurtT > 0 ? 'ouch' : t.blinkT < 0 ? 'blink' : t.attackT > 0 || t.health < .8 ? 'worry' : 'happy';
     if (t.blinkT < -.14) t.blinkT = rr(2, 5);
     setMood(t, mood);
@@ -523,14 +576,14 @@ function curedCell(t, k) { t.mat[k] = MAT.FILL; t.hp[k] = 1; t.cure[k] = 1; t.di
 /* =====================================================================
    NARZĘDZIA GRACZA
    ===================================================================== */
-const TOOLS = { finger: { name: 'Palec' }, brush: { name: 'Szczoteczka' }, hammer: { name: 'Młotek' }, drill: { name: 'Wiertarka' }, resin: { name: 'Żywica' }, lamp: { name: 'Lampa' }, floss: { name: 'Nitka' } };
-const TOOL3 = { finger: CREW.finger(), brush: CREW.brush(), hammer: CREW.hammer(), drill: (() => { const d = CREW.drill(); d.scale.setScalar(1.35); return d; })(), resin: CREW.syringe(), lamp: CREW.uvLamp(), floss: CREW.floss() };
+const TOOLS = { finger: { name: 'Palec' }, brush: { name: 'Szczoteczka' }, hammer: { name: 'Młotek' }, drill: { name: 'Wiertarka' }, resin: { name: 'Żywica' }, lamp: { name: 'Lampa' } };
+const TOOL3 = { finger: CREW.finger(), brush: CREW.brush(), hammer: CREW.hammer(), drill: (() => { const d = CREW.drill(); d.scale.setScalar(1.35); return d; })(), resin: CREW.syringe(), lamp: CREW.uvLamp() };
 for (const k in TOOL3) { TOOL3[k].visible = false; scene.add(TOOL3[k]); }
 // narzędzia przeciągane działają kawałek NAD palcem (palec dziecka nie zasłania), a korpus narzędzia idzie do kamery i w prawo-dół ekranu
-const DRAG_TOOLS = ['brush', 'drill', 'resin', 'lamp', 'floss'], toolOff = () => DRAG_TOOLS.includes(G.tool) ? Math.min(70, innerHeight*.13) : 0;
+const DRAG_TOOLS = ['brush', 'drill', 'resin', 'lamp'], toolOff = () => DRAG_TOOLS.includes(G.tool) ? Math.min(70, innerHeight*.13) : 0;
 const _bx = V3(), _by = V3(), _bz = V3(), _bm = new T.Matrix4();
 function poseTool(o, p) {
-  if (o === TOOL3.hammer || o === TOOL3.finger || o.userData.inGap) return;
+  if (o === TOOL3.hammer || o === TOOL3.finger) return;
   const toCam = camera.position.clone().sub(p).normalize(), right = V3(1, 0, 0).applyQuaternion(camera.quaternion), up = V3(0, 1, 0).applyQuaternion(camera.quaternion), fwd = V3(0, 0, -1).applyQuaternion(camera.quaternion);
   _by.copy(toCam).multiplyScalar(.6).addScaledVector(right, .75).addScaledVector(up, -.22).normalize();
   _bz.copy(fwd).addScaledVector(_by, -fwd.dot(_by)).normalize().negate(); _bx.crossVectors(_by, _bz);
@@ -582,6 +635,7 @@ function showTool(p, sec) { const o = TOOL3[G.tool]; o.visible = true; o.positio
 function swingHammer(sx, sy) {
   const o = TOOL3.hammer, p = ptr.hit.p; o.visible = true; o.position.copy(p); o.userData.swing = 0; ptr.showT = .5; DS.hammer();
   after(.12, () => {
+    G.shake = Math.max(G.shake || 0, .22);
     for (let i = 0; i < 14; i++) emit(p.x + rr(-.5, .5), p.y + .3, p.z + rr(-.5, .5), rr(-3, 3), rr(2, 5), rr(-3, 3), .5, 1, .9, .6, 12);
     const R = tapR(); let did = false;
     const mc = nearMachine(sx, sy, R); if (mc) { hitMachine(mc); did = true; }
@@ -596,6 +650,7 @@ function swingHammer(sx, sy) {
 function brushAt(hit, k) {
   const p = hit.p; G.brushOn = Math.max(G.brushOn || 0, k);
   for (let i = 0; i < 3; i++) emit(p.x + rr(-1.4, 1.4), p.y + rr(0, .6), p.z + rr(-.6, .6), rr(-1, 1), rr(.5, 2), rr(-1, 1), .9, 1, 1, 1, 1.5);
+  if (rnd() < .5) cloud(p.x + rr(-1.2, 1.2), p.y + rr(-.2, .7), p.z + rr(0, .6), rr(-.4, .4), rr(.2, .9), rr(0, .5), rr(.5, .9), .5, 1.5, 0xffffff, .75);   // piana
   for (const b of bacts) { if (Math.hypot(b.x - p.x, b.z - p.z) < 2.4 && Math.abs(b.y + .8 - p.y) < 2.6) { if (flick(b, p.x, p.z, .8)) { G.brushHits++; } } }
   for (const tw of towers) if (Math.hypot(tw.sp.x - p.x, tw.sp.z - p.z) < 2.6 && p.y < TY + 2*tw.levels + 1.5) hurtTower(tw, k*.45);
   for (const c of candies) if (c.landed && Math.hypot(c.x - p.x, c.z - p.z) < 3.2) { c.hp -= k*2.2; if (rnd() < k*2) emit(c.x + rr(-1, 1), rr(1, 3), c.z + rr(-1, 1), rr(-2, 2), rr(1, 3), rr(-2, 2), .7, 1, .4, .6, 6); }
@@ -615,7 +670,6 @@ function updateTools(dt) {
     if (G.tool === 'drill') { drillV = 1; o.userData.spin.rotation.y += dt*40; const r = drillAt(hit, dt); load = r ? 1 : .25; o.position.y += Math.sin(G.clock*60)*.04*load; }
     if (G.tool === 'resin') { resinAt(hit, dt); o.userData.goo.scale.y = o.userData.goo.userData.base*(.4 + .6*(.5 + .5*Math.sin(G.clock*2))); }
     if (G.tool === 'lamp') { uv = 1; lampAt(hit, dt); o.userData.cone.material.opacity = .22 + Math.sin(G.clock*20)*.05; }
-    if (G.tool === 'floss') { const gx = flossAt(hit, dt); o.userData.inGap = gx !== null; if (gx !== null) { o.position.set(gx, clamp(hit.p.y, TY + .6, TOP_Y - 1.4) + Math.sin(G.clock*16)*.55, .4); o.quaternion.identity(); G.brushOn = Math.max(G.brushOn, .5); } else poseTool(o, o.position); }   // nitka piłuje w górę i w dół w szczelinie
   } else o.visible = false;
   DS.drill(drillV, load); DS.uv(uv); DS.brush(G.brushOn*6);
   // młot pneumatyczny słychać, gdy kuje
@@ -634,6 +688,7 @@ function drillAt(hit, dt) {
   for (const { k, q } of cand.slice(0, 3)) { const col = cellColor(t, k); t.mat[k] = 0; t.hp[k] = 0; t.dirty = true; t.pulpChecked = false; did = true;      // 3 małe kostki na raz
     for (let i = 0; i < 4; i++) emit(q.x, q.y + .2, q.z + .3, rr(-3, 3), rr(2, 6), rr(-1, 3), .5, col.r, col.g, col.b, 14);
     G.drilled = (G.drilled || 0) + 1; }
+  if (did) cloud(p.x + rr(-.3, .3), p.y + rr(0, .4), p.z + .5, rr(-.5, .5), rr(.5, 1.2), rr(.3, 1), rr(.5, .9), .5, 1.9, 0xc9a274, .5);   // pył z wiercenia
   if (!best && rnd() < .25) emit(p.x, p.y + .3, p.z + .3, rr(-2, 2), rr(1, 3), rr(-1, 2), .3, 1, .9, .5, 6);
   if (best) G.drillIdle = 0; else G.drillIdle = (G.drillIdle || 0) + .09;
   if (!best && G.drillIdle > 1.2 && G.clock - (G.hardT || 0) > 3 && t) { G.hardT = G.clock; }
@@ -650,9 +705,10 @@ function resinAt(hit, dt) {
     for (let i = 0; i < 3; i++) emit(best.q.x, best.q.y + .3, best.q.z + .3, rr(-1, 1), rr(.5, 2), rr(-1, 1), .5, .45, .85, 1, 6); }
 }
 function lampAt(hit, dt) {
+  for (const b of bacts) if (!['fly', 'swim', 'ride', 'dizzy', 'hatch'].includes(b.st) && Math.hypot(b.x - hit.p.x, b.z - hit.p.z) < 3.8 && Math.abs(b.y + 1 - hit.p.y) < 4.5) { if (!(b.stunT > 0)) { G.stunned = (G.stunned || 0) + 1; DS.tink(); } b.stunT = 2.6; }   // światło UV oszałamia łobuzów
   const t = hit.t || toothNear(hit.p); if (!t) return;
   cellsNear(t, hit.p, 3.4, (k, a, bb, c, q) => { if (t.mat[k] !== MAT.SOFT) return; t.cure[k] = Math.min(1, t.cure[k] + dt*1.1); t.dirty = true;
-    if (t.cure[k] >= 1) { curedCell(t, k); t.shine = 2.5; if (G.clock - (G.cureT || 0) > .35) { G.cureT = G.clock; DS.cure(); } for (let i = 0; i < 8; i++) emit(q.x, q.y + .5, q.z + .5, rr(-2, 2), rr(1, 3), rr(-1, 2), .7, 1, 1, .7, 0); } });
+    if (t.cure[k] >= 1) { curedCell(t, k); t.shine = 2.5; if (G.clock - (G.cureT || 0) > .35) { G.cureT = G.clock; DS.cure(); } for (let i = 0; i < 8; i++) emit(q.x, q.y + .5, q.z + .5, rr(-2, 2), rr(1, 3), rr(-1, 2), .7, 2.2, 2.2, 1.4, 0); cloud(q.x, q.y, q.z + .6, 0, .3, .2, .45, .3, 1.8, 0xffffff, .9, true); } });
 }
 
 /* =====================================================================
@@ -686,9 +742,9 @@ const softLeft = () => teeth.reduce((s, t) => { for (let k = 0; k < TN; k++) if 
 const busy = b => !['fly', 'swim', 'gone'].includes(b.st) && !(b.wet >= 2);
 const WAIT_NEED = { dig: () => bacts.some(busy) || 'digger', flick: () => bacts.some(busy) || 'digger', brush: () => bacts.some(busy) || 'digger',
   tower: () => towers.some(tw => !tw.dead && tw.levels > 0) || bacts.some(b => b.kind === 'builder' && busy(b)) || 'builder',
-  floss: () => bacts.some(b => inGap(b) && b.st !== 'fly' && b.st !== 'swim') || 'digger', machine: () => true };
+  uv: () => bacts.some(busy) || 'digger', machine: () => true };
 const WAIT_MAX = 25;
-const WAITS = { floss: () => (G.flossed || 0) > 0, machine: () => (G.machDown || 0) > 0, dig: () => G.lost > 0, rope: () => (G.ropes || 0) > 0 || !bacts.some(b => b.kind === 'climber' && (b.st === 'climb' || b.st === 'throw' || b.st === 'walk')), flick: () => G.flicks > 0, brush: () => G.brushHits > 0, tower: () => G.towersDown > 0, drilled: () => brownLeft() === 0, filled: () => holesLeft() === 0, cured: () => softLeft() === 0 };
+const WAITS = { uv: () => (G.stunned || 0) > 0, machine: () => (G.machDown || 0) > 0, dig: () => G.lost > 0, rope: () => (G.ropes || 0) > 0 || !bacts.some(b => b.kind === 'climber' && (b.st === 'climb' || b.st === 'throw' || b.st === 'walk')), flick: () => G.flicks > 0, brush: () => G.brushHits > 0, tower: () => G.towersDown > 0, drilled: () => brownLeft() === 0, filled: () => holesLeft() === 0, cured: () => softLeft() === 0 };
 const TUT = {
   flick: { say: 'Stuknij łobuza palcem!', tool: 'finger', at: () => { const b = bacts.find(b => b.st === 'carry') || bacts.find(b => b.st === 'work' || b.st === 'walk'); return b && V3(b.x, b.y + 1.2, b.z); } },
   brush: { say: 'Dużo ich! Weź szczoteczkę i szoruj ząbki — w tę i we w tę!', tool: 'brush', drag: true, at: () => { const b = bacts.find(b => b.st === 'work'); return b && V3(b.x, b.y + 1, b.z); } },
@@ -697,7 +753,7 @@ const TUT = {
   drill: { say: 'Weź wiertarkę i wywierć brązowe kostki. Trzymaj palec na dziurze!', tool: 'drill', at: () => cavityAt() },
   resin: { say: 'Teraz żywica! Trzymaj palec na dziurze, aż się zapełni.', tool: 'resin', at: () => cavityAt() },
   lamp: { say: 'Lampa! Świeć na niebieską plombę, aż zrobi się biała.', tool: 'lamp', at: () => cavityAt() },
-  floss: { say: 'Łobuz schował się między zębami! Weź nitkę i przeciągnij ją w szczelinie, w górę i w dół!', tool: 'floss', drag: true, at: () => { const b = bacts.find(b => inGap(b) && b.st === 'work') || bacts.find(inGap); return b && V3(b.gap, b.y + 1.4, TDW/2); } },
+  uv: { say: 'Ciemno! Weź lampę i poświeć na łobuza. Zaświeci się i zamrze — wtedy go pstryknij!', tool: 'lamp', drag: true, at: () => { const b = bacts.find(b => b.st === 'work') || bacts.find(busy); return b && V3(b.x, b.y + 1, b.z); } },
   machine: { say: 'Maszynę zatrzyma tylko młotek! Walnij ją kilka razy!', tool: 'hammer', at: () => { const mc = machines.find(m => m.st !== 'out' && m.st !== 'broken'); return mc && V3(mc.x, mc.kind === 'borer' ? 3 : 2, mc.z); } },
 };
 function cavityAt() { const t = G.cavT || teeth[2]; let best = null; for (let k = 0; k < TN; k++) { const m = t.mat[k]; if ((m >= 1 && m <= 3 && t.hp[k] < .5) || m === MAT.SOFT || (t.orig[k] && !m)) { const q = cellPos(t, k % TW, Math.floor(k/(TW*TD)), Math.floor(k/TW) % TD); if (!best || q.z > best.z) best = q; } } return best && V3(best.x, best.y, best.z + .6); }
@@ -708,7 +764,8 @@ function runScript() {
     const e = S[G.script++];
     if (e.cavity !== undefined) makeCavity(G.cavT = teeth[e.cavity]);
     if (e.say) say(e.say);
-    if (e.spawn) { const n = e.n || 1; for (let i = 0; i < n; i++) after((e.gap || 1)*i/MODE().tempo + .01, () => { if (!G.ending) spawnBact(e.spawn); }); }
+    if (e.spawn) { const n = e.n || 1; for (let i = 0; i < n; i++) after((e.gap || 1)*i/MODE().tempo + .01, () => { if (G.ending) return; const cs = candies.filter(c => c.landed);      // gdy leżą słodycze, większość łobuzów wykluwa się z nich
+      spawnBact(e.spawn, cs.length && e.spawn !== 'truck' && rnd() < .7 ? { from: pick(cs) } : {}); }); }
     if (e.machine) { [].concat(e.machine).forEach((k, i) => after(.3 + i*2.5/MODE().tempo, () => { if (!G.ending) spawnMachine(k); })); }
     if (e.candy) { [].concat(e.candy).forEach((k, i) => after(.5 + i*1.4/MODE().tempo, () => dropCandy(k))); }   // candy: 'lizak' | ['cukierek', 'czekolada'] | 1 (losowy)
     if (e.tut) { if (e.tut === 'flick' || e.tut === 'brush') after(e.tut === 'flick' ? .8 : 3, () => tut(e.tut)); else if (e.tut === 'rope') G.ropeTut = 1; else if (e.tut !== 'hammer') tut(e.tut); }
@@ -739,7 +796,7 @@ function startShiftEnd() {
   for (const tr of trucks) if (tr.st === 'out' || tr.st === 'load') tr.st = 'home';
 }
 function finish() {
-  G.ended = true; G.run = false; DS.stop(); for (const t of teeth) { t.shine = 999; }
+  G.ended = true; G.run = false; G.finT = 0; DS.stop(); for (const t of teeth) { t.shine = 999; } if (NIGHT) setNight(false);      // finał: świt, kamera odjeżdża, konfetti
   const h = teeth.reduce((s, t) => s + toothHealth(t), 0)/teeth.length, stars = h >= LV().stars[1] ? 3 : h >= LV().stars[0] ? 2 : 1, last = G.lv === LEVELS.length - 1;
   PROG[G.lv] = Math.max(PROG[G.lv] || 0, stars); saveProg(); SFX.win && SFX.win();
   $('endStars').innerHTML = [0, 1, 2].map(i => SVG.star(i < stars).replace('<svg', `<svg class="${i < stars ? 'on' : ''}"`)).join('');
@@ -749,7 +806,7 @@ function finish() {
   $('bNext').hidden = last;
   updateTeeth(0);
   setTimeout(() => { $('end').hidden = false; $('hud').hidden = true; $('sub').hidden = true;
-    lektor(stars === 3 ? 'Brawo! Ząbki są całe i błyszczą. Jesteś super dentystą!' : stars === 2 ? 'Dobra robota! Ząbki są prawie całe.' : 'Koniec zmiany! Łobuzy trochę nakopały, ale ząbki dalej się uśmiechają. Spróbuj jeszcze raz!', { pilne: 1 }); }, IS_TEST ? 0 : 1400);
+    lektor(stars === 3 ? 'Brawo! Ząbki są całe i błyszczą. Jesteś super dentystą!' : stars === 2 ? 'Dobra robota! Ząbki są prawie całe.' : 'Koniec zmiany! Łobuzy trochę nakopały, ale ząbki dalej się uśmiechają. Spróbuj jeszcze raz!', { pilne: 1 }); }, IS_TEST ? 0 : 3000);
 }
 
 /* =====================================================================
@@ -770,7 +827,7 @@ const ICON = {};
 function buildIcons() {
   const t = CREW.chunk(0xfdfcf6); ICON.chunk = ikonaModelu(t, { rx: .5, ry: .6 });
   ICON.finger = ikonaModelu(CREW.finger(), { rx: .2, ry: .5 }); ICON.brush = ikonaModelu(CREW.brush(), { rx: .6, ry: .9 }); ICON.hammer = ikonaModelu(CREW.hammer(), { ry: 1.2 });
-  ICON.drill = ikonaModelu(CREW.drill(), { ry: -.9, rz: -.3 }); ICON.resin = ikonaModelu(CREW.syringe(), { ry: .4, rz: -.6 }); ICON.lamp = ikonaModelu(CREW.uvLamp(), { ry: .4, rz: -.5 }); ICON.floss = ikonaModelu(CREW.floss(), { ry: -1.25, rx: .25 });
+  ICON.drill = ikonaModelu(CREW.drill(), { ry: -.9, rz: -.3 }); ICON.resin = ikonaModelu(CREW.syringe(), { ry: .4, rz: -.6 }); ICON.lamp = ikonaModelu(CREW.uvLamp(), { ry: .4, rz: -.5 });
   ICON.sweets = ikonaModelu(CREW.lollipop(), { ry: .3 }); ICON.excavator = ikonaModelu(CREW.excavator().g, { ry: -.6, rx: .15 }); ICON.borer = ikonaModelu(CREW.borer().g, { ry: .7, rx: .15 }); ICON.acid = ikonaModelu(CREW.acid().g, { ry: -.6, rx: .15 });
   for (const k of ['digger', 'builder', 'barrow', 'jack']) { const b = CREW.bact(k); CREW.anim(b, .3, 'idle', 0); CREW.mood(b, 'angry'); ICON[k] = ikonaModelu(b.g, { ry: -.45, rx: .12 }); }
 }
@@ -804,23 +861,25 @@ function placeHint() {
 /* =====================================================================
    KAMERA: zęby na środku między kolumnami narzędzi
    ===================================================================== */
-const CAM = { el: +Q.get('el') || 40, az: +Q.get('az') || 16, fov: +Q.get('fov') || 30 };
+const CAM = { el: +Q.get('el') || 40, az: +Q.get('az') || 10, fov: +Q.get('fov') || 30 };
 const ROW = [-1, 1].flatMap(sx => [-3.5, 3.5].flatMap(z => [TY - .5, TOP_Y].map(y => V3(sx*(1.5*TOOTH_P + 4.2), y, z))));   // narożniki rzędu zębów
 // kamera z prawej-przodu (az): rząd zębów biegnie lekko w prawo w dół jak łuk dolnych zębów, z góry (el) widać czubki
-function fitCamera() {
-  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w/h; camera.fov = CAM.fov; camera.clearViewOffset();
-  const el = CAM.el*PI/180, az = CAM.az*PI/180, tgt = V3(0, TY + 1.2, 1.6), col = (Math.min(h*.155, 80) + 14)/w*2, padL = col, padR = G.run && LV().tools.some(k => DENTAL.includes(k)) ? col : .03;
+const CONFETTI = [[2.2, .5, .7], [2.2, 1.8, .4], [.5, 1.9, 1.3], [.6, 1.3, 2.4], [1.9, .8, 2.2]];
+let CAMK = 0;      // finał poziomu: 0..1 — kamera odjeżdża i lekko obiega szczękę
+function fitCamera(resize) {
+  const w = innerWidth, h = innerHeight; if (resize !== false) { renderer.setSize(w, h, false); if (POST) postSize(POST); } camera.aspect = w/h; camera.fov = CAM.fov; camera.clearViewOffset();
+  const el = (CAM.el - 9*CAMK)*PI/180, az = (CAM.az + 16*CAMK)*PI/180, tgt = V3(0, TY + 1.2, 1.6), col = (Math.min(h*.155, 80) + 14)/w*2, padL = col, padR = G.run && LV().tools.some(k => DENTAL.includes(k)) ? col : .03;
   const place = d => { camera.position.set(tgt.x + Math.sin(az)*Math.cos(el)*d, tgt.y + Math.sin(el)*d, tgt.z + Math.cos(az)*Math.cos(el)*d); camera.lookAt(tgt); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
   const span = () => { let l = 9, r = -9, t = -9; for (const p of ROW) { const v = p.clone().project(camera); l = Math.min(l, v.x); r = Math.max(r, v.x); t = Math.max(t, v.y); } return { l, r, t, lake: V3(0, LAKE.y, LAKE.z0).project(camera).y }; };
-  const TOPY = .78, LAKEY = -.72;   // czubki pod paskiem lampy, brzeg śliny nad dolną krawędzią (tam lądują pstryknięci)
+  const TOPY = .78, LAKEY = -.8;   // czubki pod paskiem lampy, brzeg śliny nad dolną krawędzią (tam lądują pstryknięci)
   const fits = d => { place(d); const s = span(); return s.r - s.l <= 2 - padL - padR - .02 && s.t - s.lake <= TOPY - LAKEY; };   // pionowo kadr się przesuwa — liczy się tylko rozpiętość
   let lo = 10, hi = 200; for (let i = 0; i < 30; i++) { const m = (lo + hi)/2; if (fits(m)) hi = m; else lo = m; }
-  place(hi);
+  place(hi*(1 + .2*CAMK));
   // przesuń kadr w poziomie: zęby na środku wolnego miejsca między kolumnami narzędzi
   const s = span(), dx = (s.l + s.r)/2 - (padL - padR)/2;
   camera.setViewOffset(w, h, dx*w/2, (TOPY - s.t)*h/2, w, h); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 }
-addEventListener('resize', fitCamera); fitCamera();
+addEventListener('resize', () => fitCamera()); fitCamera();
 
 /* =====================================================================
    PĘTLA
@@ -836,14 +895,32 @@ function update(dt) {
     if (!G.ending && G.st >= LV().len) startShiftEnd();
     if (G.ending && !G.ended && (G.clock - G.endT > 7 || (!bacts.length && !trucks.length && !machines.length))) finish();
     if (subT > 0 && (subT -= dt) <= 0) $('sub').hidden = true;
-  } else if (!G.run) { G.clock += dt; updateTeeth(dt); }
+  } else if (!G.run) { G.clock += dt; updateTeeth(dt);
+    if (G.ended && G.finT < 6) { G.finT += dt; CAMK = sstep(0, 2.6, G.finT); if (G.finT < 2.8) fitCamera(false);
+      if (G.finT < 3.2) for (let i = 0; i < 3; i++) { const c = pick(CONFETTI); emit(rr(-22, 22), rr(13, 19), rr(-3, 9), rr(-1.5, 1.5), rr(-3, -.5), rr(-1, 1), rr(2, 3.2), c[0], c[1], c[2], 2.5); } } }
   const k = G.run || G.ended ? clamp(G.st/LV().len, 0, 1) : .35;
-  updateMouth(W, dt, G.clock, k, camera, sun, !G.ending && !G.ended);
-  updateParticles(dt); hud(dt); placeHint();
+  updateMouth(W, dt, G.clock, k, camera, sun, (!G.ending || G.ended) && !NIGHT); if (NIGHT) sun.intensity = .16;
+  { const uvOn = G.tool === 'lamp' && ptr.down && G.run, h = ptr.hit;      // światło narzędzia: w nocy latarka przy palcu (lampa UV — mocne, fioletowe), w dzień tylko poświata lampy UV
+    if (h) toolLight.position.set(h.p.x, h.p.y + 3.2, h.p.z + 2.6); toolLight.color.setHex(uvOn ? 0xa890ff : 0xfff0d0);
+    const want = uvOn ? (NIGHT ? 2.6 : 1) : NIGHT && G.run ? 1.15 : 0; toolLight.intensity += (want - toolLight.intensity)*Math.min(1, dt*10); }
+  updateParticles(dt); updateClouds(dt); hud(dt); placeHint();
 }
-function frame(dt) { update(dt); renderer.render(scene, camera); }
-let last = performance.now();
-function loop(now) { const dt = Math.min(.05, (now - last)/1000); last = now; frame(G.paused ? 0 : dt); requestAnimationFrame(loop); }
+const _cam0 = V3();
+function draw() {      // drgnięcie kamery po mocnym uderzeniu (G.shake 0..1, gaśnie w ~¼ s)
+  const k = G.shake || 0; if (k > 0) { _cam0.copy(camera.position); camera.position.x += (Math.random() - .5)*k*.5; camera.position.y += (Math.random() - .5)*k*.5; }
+  if (POST) postRender(POST, scene, camera); else renderer.render(scene, camera); if (k > 0) camera.position.copy(_cam0);
+}
+function frame(dt) { update(dt); G.shake = Math.max(0, (G.shake || 0) - dt*4); draw(); }
+function setQuality(q) { QT = clamp(q, LITE ? 0 : 1, 3); const d = QUAL[QT]; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, d.pr));
+  if (d.sh) { sun.shadow.mapSize.set(d.sh, d.sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } fitCamera(); }
+// automat jakości: średnia z 90 klatek gry powyżej 1/42 s (po 2,5 s rozgrzewki) → poziom niżej; jedna zmiana na raz, w dół — nigdy w górę w trakcie gry
+let last = performance.now(), fpsN = 0, fpsS = 0, fpsWarm = 0;
+function autoQuality(raw) {
+  if (LITE || QT <= 1 || Q.has('q') || !G.run || G.paused || raw > .25) { fpsN = fpsS = 0; fpsWarm = 0; return; }
+  if ((fpsWarm += raw) < 2.5) return; fpsS += raw; if (++fpsN < 90) return;
+  if (fpsS/fpsN > 1/42) { setQuality(QT - 1); fpsWarm = 0; } fpsN = fpsS = 0;
+}
+function loop(now) { const raw = (now - last)/1000, dt = Math.min(.05, raw); last = now; autoQuality(raw); frame(G.paused ? 0 : dt); requestAnimationFrame(loop); }
 
 const cv = $('c');
 cv.addEventListener('pointerdown', e => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) {} onDown(e.clientX, e.clientY); });
@@ -858,9 +935,10 @@ function clearLevel() {
 }
 function startGame(lv) {
   critAudioInit(); goFS(); if (typeof lv === 'number') G.lv = lv;
-  clearLevel();
-  Object.assign(G, { flossed: 0, machDown: 0, bossDown: false, machTut: null, mEng: 0, boreOn: 0, st: 0, run: true, paused: false, ended: false, ending: false, script: 0, wait: null, waitT: 0, lost: 0, later: [], stolen: 0, back: 0, flicks: 0, brushHits: 0, towersDown: 0, hint: null, tut: null, firstTower: false, ropeTut: 0, ropes: 0, needT: 0, drilled: 0, candyDone: 0, tool: 'finger' });
+  clearLevel(); CAMK = 0;
+  Object.assign(G, { stunned: 0, machDown: 0, bossDown: false, shake: 0, mEng: 0, boreOn: 0, st: 0, run: true, paused: false, ended: false, ending: false, script: 0, wait: null, waitT: 0, lost: 0, later: [], stolen: 0, back: 0, flicks: 0, brushHits: 0, towersDown: 0, hint: null, tut: null, firstTower: false, ropeTut: 0, ropes: 0, needT: 0, drilled: 0, candyDone: 0, tool: 'finger' });
   $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; buildTools(); buildTeethBar(); hudStolen(); hudT = 0; fitCamera();
+  setNight(!!LV().night); G.hatchSaid = false;
   banner(`${G.lv + 1}. ${LV().name}`);
   if (G.lv === 1) G.towerTut = true;
 }
@@ -870,7 +948,7 @@ if (Q.has('wszystkie')) LEVELS.forEach((d, i) => PROG[i] = PROG[i] || 1);
 function saveProg() { try { localStorage.setItem('mikrodoktor-postep', JSON.stringify(PROG)); } catch (e) {} }
 const lvOpen = i => i === 0 || (PROG[i - 1] || 0) > 0;
 function showMenu() {
-  clearLevel(); G.run = false; G.ended = false; G.paused = false; G.st = 0; fitCamera(); $('end').hidden = $('pause').hidden = $('hud').hidden = true; $('menu').hidden = false; $('sub').hidden = true;
+  clearLevel(); setNight(false); CAMK = 0; G.run = false; G.ended = false; G.paused = false; G.st = 0; fitCamera(); $('end').hidden = $('pause').hidden = $('hud').hidden = true; $('menu').hidden = false; $('sub').hidden = true;
   if (window.speechSynthesis) speechSynthesis.cancel();
   $('crew').innerHTML = ['digger', 'builder', 'jack', 'barrow'].map(k => `<img src="${ICON[k]}" alt="">`).join('');
   $('levels').innerHTML = LEVELS.map((d, i) => `<button class="lvl${lvOpen(i) ? '' : ' locked'}" data-i="${i}" aria-label="Poziom ${i + 1}: ${d.name}"><img src="${ICON[d.icon]}" alt=""><b>${i + 1}</b><em>${d.name}</em>` +
@@ -892,8 +970,8 @@ $('bGames').innerHTML = $('bHome').innerHTML = $('bHome2').innerHTML = SVG_IKONY
 $('bAgain').innerHTML = $('bRestart').innerHTML = SVG.again; $('bNext').innerHTML = SVG_IKONY.dalej; $('finger').innerHTML = SVG.finger; sndIcons();
 if (Q.has('poziom') && !IS_TEST) startGame(G.lv);
 
-if (IS_TEST) { window.TEST = { acidAt, machines, spawnMachine, hitMachine, flossAt, GAPS, jobGap, tunnelCells, dropCandy, G, TOOL3, poseTool, bacts, cutRope, nearRope, chunks, towers, trucks, candies, teeth, LEVELS, startGame, spawnBact, flick, bonk, sendBack, setTool, onDown, onMove, onUp, toScreen, worldAt, brushAt, hurtTower, collapse, hitTruck, dropCandy, makeCavity,
+if (IS_TEST) { window.TEST = { acidAt, machines, spawnMachine, hitMachine, tunnelCells, vehicles, roadFree, cloud, dropCandy, G, TOOL3, poseTool, bacts, cutRope, nearRope, chunks, towers, trucks, candies, teeth, LEVELS, startGame, spawnBact, flick, bonk, sendBack, setTool, onDown, onMove, onUp, toScreen, worldAt, brushAt, hurtTower, collapse, hitTruck, dropCandy, makeCavity,
   brownLeft, holesLeft, softLeft, camera, scene, drillAt, resinAt, lampAt, toothHealth, cellPos, showMenu, finish, PROG,
   step(sec, dt = 1/30) { for (let t = 0; t < sec; t += dt) update(dt); hudT = 0; hud(1); },
-  render() { renderer.render(scene, camera); } }; renderer.render(scene, camera); }
+  render() { draw(); }, setQuality, POST, QUAL }; draw(); }
 else requestAnimationFrame(loop);

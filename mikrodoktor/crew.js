@@ -22,6 +22,7 @@ const CREW = (() => {
     floss: ph(0xffffff, { shininess: 160, specular: 0xffffff, emissive: 0x335555 }), pick: ph(0x6fd8ff, { shininess: 130, specular: 0xffffff }),
     exc: ph(0xffb81a, { shininess: 70 }), excD: ph(0xd78a0a, { shininess: 60 }), rust: ph(0x7a3a1e, { shininess: 30 }), borer: ph(0x5a2a6a, { shininess: 80 }), borerL: ph(0x8a4aa0, { shininess: 80 }),
     acid: ph(0x8cff3a, { transparent: true, opacity: .7, shininess: 150, specular: 0xffffff, emissive: 0x2a7a00 }), acidS: new T.MeshBasicMaterial({ color: 0xb4ff4a, transparent: true, opacity: .55, depthWrite: false }),
+    headGlow: new T.SpriteMaterial({ map: tex(64, 64, g => { const r = g.createRadialGradient(32, 32, 1, 32, 32, 31); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.3, 'rgba(255,255,255,.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }), color: 0xfff0b0, transparent: true, opacity: .5, depthWrite: false, blending: T.AdditiveBlending, visible: false }),
     blade: ph(0xc7ced4, { shininess: 150, specular: 0xffffff }), lamp: new T.MeshBasicMaterial({ color: 0xffe68a }), eyeR: new T.MeshBasicMaterial({ color: 0xff3a2a }) };
   const BS = 1.45, BODY = { digger: 0x86d65a, builder: 0xb48af0, barrow: 0xffa24a, jack: 0x4fb4f0, driver: 0xff6fb0, climber: 0xff6a6a };
   const G = { sph: new T.SphereGeometry(1, 18, 14), half: new T.SphereGeometry(1, 18, 10, 0, TAU, 0, PI/2), cyl: new T.CylinderGeometry(1, 1, 1, 12), box: new T.BoxGeometry(1, 1, 1) };
@@ -39,6 +40,7 @@ const CREW = (() => {
     cyl(M.stripe, .615, .07, 0, .76, 0, body).scale.set(.615, .07, .595);
     const hat = sph(M.hat, .5, 0, 1.46, 0, body, 1, .62, 1); hat.geometry = G.half; hat.scale.set(.5, .38, .5);
     cyl(M.hat, .62, .06, 0, 1.47, .06, body).scale.set(.62, .06, .58); bx(M.hat, .08, .14, .62, 0, 1.6, 0, body);
+    sph(M.lamp, .1, 0, 1.62, .44, body); const glow = new T.Sprite(M.headGlow); glow.scale.setScalar(3.2); glow.position.set(0, 1.5, .5); body.add(glow);   // latarka na kasku; poświata widoczna tylko w nocy (M.headGlow.visible)
     const eyes = new T.Group(); eyes.position.set(0, 1.12, .46); body.add(eyes);
     for (const s of [-1, 1]) { sph(M.white, .17, .19*s, 0, 0, eyes, 1, 1.15, .7); sph(M.pupil, .085, .2*s, -.01, .11, eyes); }
     const brows = new T.Group(); brows.position.set(0, 1.33, .52); body.add(brows);
@@ -46,7 +48,7 @@ const CREW = (() => {
     const mouth = sph(M.mouth, .2, 0, .9, .52, body, 1, .5, .4); bx(M.white, .2, .05, .05, 0, .96, .6, body);
     const leg = s => { const l = new T.Group(); l.position.set(.24*s, .42, 0); g.add(l); cyl(M.boot, .09, .3, 0, -.15, 0, l); sph(M.boot, .14, 0, -.34, .06, l, 1, .7, 1.3); return l; };
     const arm = s => { const a = new T.Group(); a.position.set(.58*s, 1.0, 0); body.add(a); const u = cyl(skin, .07, .5, 0, -.25, 0, a); sph(skin, .11, 0, -.5, 0, a); return a; };
-    const B = { g, body, eyes, brows, mouth, kind, legL: leg(-1), legR: leg(1), armL: arm(-1), armR: arm(1), tool: null };
+    const B = { g, body, eyes, brows, mouth, kind, skin, legL: leg(-1), legR: leg(1), armL: arm(-1), armR: arm(1), tool: null };
     if (kind === 'digger') { const p = new T.Group(); p.position.set(0, -.5, 0); B.armR.add(p); cyl(M.wood, .05, 1.25, 0, 0, .55, p).rotation.x = PI/2;
       const hd = bx(M.steel, .13, 1.05, .15, 0, 0, 1.15, p); hd.rotation.x = .15; sph(M.steel, .08, 0, .52, 1.2, p); B.tool = p; }
     if (kind === 'builder') { const p = new T.Group(); p.position.set(0, -.5, 0); B.armR.add(p); cyl(M.wood, .05, .7, 0, 0, .2, p).rotation.x = PI/2; bx(M.steel, .32, .16, .16, 0, 0, .55, p); B.tool = p;
@@ -67,6 +69,7 @@ const CREW = (() => {
   function anim(B, t, st, dt) {
     const w = st === 'walk' || st === 'carry' || st === 'swim', s = Math.sin(t*12);
     B.body.position.y = w ? Math.abs(s)*.1 : 0; B.body.rotation.z = w ? s*.06 : 0;
+    B.body.scale.y = w ? 1 + Math.abs(s)*.07 - .03 : 1 + Math.sin(t*3)*.015; B.eyes.scale.y = (t*.37) % 1 < .045 ? .12 : 1;   // sprężysty krok, oddech, mruganie
     B.legL.rotation.x = w ? s*.6 : 0; B.legR.rotation.x = w ? -s*.6 : 0;
     if (B.kind === 'digger' || B.kind === 'builder' || B.kind === 'climber' && st === 'work') {
       if (st === 'work') { const k = (t*SWING) % 1, sw = k < .7 ? -2.4 + k/.7*1.4 : -1 - (k - .7)/.3*1.6 + .2; B.armR.rotation.x = k < .7 ? -2.6*k/.7 : -2.6 + (k - .7)/.3*2.9; B.body.rotation.x = k < .7 ? -.08 : .18; }
@@ -139,13 +142,6 @@ const CREW = (() => {
     const cols = [M.lolA, M.lolB, M.lolC, M.white, M.green]; for (let i = 0; i < 26; i++) { const a = i*2.4, r = 1.4 + Math.sin(i*1.7)*.45;
       const s = cyl(cols[i % 5], .07, .32, Math.cos(a)*r, Math.sin(a)*r, .95, d); s.rotation.set(PI/2, 0, a*1.3); }
     g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
-  // ---------- nitka dentystyczna na plastikowym widelczyku: nić wzdłuż z w y = 0 (punkt pracy), widelczyk do góry, rączka do przodu-w górę ----------
-  function floss() { const g = new T.Group();
-    cyl(M.floss, .07, 3.6, 0, 0, 0, g).rotation.x = PI/2;                                            // nić (w szczelinie między zębami)
-    for (const z of [-1.8, 1.8]) { cyl(M.pick, .2, 1.7, 0, .8, z, g); sph(M.pick, .24, 0, 0, z, g); }  // dwa ząbki widelczyka
-    rbox(.5, .5, 4.2, M.pick, 0, 1.75, 0, g, .2);                                                     // mostek
-    const h = rbox(.6, .55, 6, M.pick, 0, 3.4, 4.4, g, .25); h.rotation.x = -.55;                      // rączka
-    g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
   // ---------- koparka gąsienicowa z bakterią w kabinie: arm.rotation.z (wysięgnik), stick.rotation.z (ramię), bucket.rotation.z (łyżka); przód = +x ----------
   function excavator() { const g = new T.Group(), body = new T.Group(); body.position.y = 1.1; g.add(body);
     for (const z of [-1.25, 1.25]) { rbox(4.4, 1, .9, M.tire, 0, .5, z, g, .45); for (const x of [-1.6, -.55, .55, 1.6]) cyl(M.steel, .32, .95, x, .5, z, g).rotation.x = PI/2; }
@@ -162,7 +158,7 @@ const CREW = (() => {
   function crane() { const g = new T.Group();
     rbox(6, 1.3, 2.6, M.red, 0, 1.2, 0, g, .2); rbox(1.8, 1.6, 2.4, M.red, 2.4, 2.5, 0, g, .2); rbox(.1, 1, 1.9, M.glass, 3.32, 2.7, 0, g);
     for (const x of [-2, -.6, 2.1]) for (const z of [-1.3, 1.3]) { const w = cyl(M.tire, .6, .5, x, .6, z, g); w.rotation.x = PI/2; }
-    for (const x of [-2.6, 1.6]) for (const z of [-1, 1]) { const l = rbox(.3, .3, 1.6, M.yellow, x, .9, z*1.9, g, .05); cyl(M.steel, .25, .5, x, .25, z*2.6, g); }   // podpory
+    for (const x of [-2.6, 1.6]) for (const z of [-1, 1]) { const l = rbox(.3, .3, 1.2, M.yellow, x, .9, z*1.6, g, .05); cyl(M.steel, .25, .5, x, .25, z*2.05, g); }   // podpory
     const drv = bact('builder'); drv.g.scale.setScalar(.5); drv.g.position.set(2.4, 1.9, .3); drv.g.rotation.y = PI/2; g.add(drv.g);
     const slew = new T.Group(); slew.position.set(-1, 2, 0); g.add(slew); rbox(2, 1, 2, M.yellow, 0, .4, 0, slew, .15);
     const boom = new T.Group(); boom.position.y = .8; slew.add(boom); const B = [];
@@ -256,5 +252,5 @@ const CREW = (() => {
     const c = new T.Group(); c.position.set(1.05, 6.1, -.35); h.add(c);                                   // mankiet z rolowanym brzegiem
     cyl(cuff, 1, .9, 0, .45, 0, c).scale.set(1.45, .9, .95); const rim = mesh(new T.TorusGeometry(1.45, .2, 8, 24), cuff, 0, .9, 0, c); rim.rotation.x = PI/2; rim.scale.set(1, .66, 1);
     g.traverse(o => { if (o.isMesh) o.castShadow = true; }); return g; }
-  return { BS, SWING, HIT: .93, bonbon, lollipop, chocolate, donut, floss, excavator, crane, borer, acid: acidTruck, hook, bact, anim, mood, level, flag, chunk, truck, gummy, cone, brush, hammer, drill, syringe, uvLamp, finger, M };
+  return { BS, SWING, HIT: .93, bonbon, lollipop, chocolate, donut, excavator, crane, borer, acid: acidTruck, hook, bact, anim, mood, level, flag, chunk, truck, gummy, cone, brush, hammer, drill, syringe, uvLamp, finger, M };
 })();

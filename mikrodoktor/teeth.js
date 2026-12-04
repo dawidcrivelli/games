@@ -43,7 +43,10 @@ function makeTooth(i, cx, playable, lite) {
     t.orig[k] = outer ? MAT.ENAMEL : (a >= 6 && a <= 9 && c >= 5 && c <= 8 && b >= 2 && b <= 7) ? MAT.PULP : MAT.DENTIN;
     t.mat[k] = t.orig[k]; t.hp[k] = 1; t.vr[k] = rr(-.035, .035); t.n0++;
   }
-  if (!TOOTH_MAT) TOOTH_MAT = new T.MeshPhongMaterial({ map: sugarTex, shininess: 70, specular: 0x8a8a8a });
+  // szkliwo: w pełnej grafice materiał fizyczny z odbiciem otoczenia — białe (zdrowe) kostki i plomby gładkie i lśniące, żółte, brązowe i zębina matowe
+  if (!TOOTH_MAT) { TOOTH_MAT = lite ? new T.MeshPhongMaterial({ map: sugarTex, shininess: 70, specular: 0x8a8a8a }) : new T.MeshStandardMaterial({ map: sugarTex, roughness: .2, metalness: 0, envMapIntensity: 1 });
+    if (!lite) TOOTH_MAT.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\n#ifdef USE_COLOR\n roughnessFactor = mix(.16, .9, clamp((1. - min(vColor.g, vColor.b)/max(vColor.r, .001))*3.5, 0., 1.));\n#endif'); }; }
   t.mesh = new T.InstancedMesh(cubeGeo(lite), TOOTH_MAT, t.n0); t.mesh.castShadow = !lite; t.mesh.receiveShadow = true; t.mesh.userData.tooth = t;
   t.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage); t.mesh.setColorAt(0, COL.enamel); t.mesh.frustumCulled = false;
   t.g.position.set(cx, TY, 0); t.g.add(t.mesh);
