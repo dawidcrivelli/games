@@ -55,7 +55,7 @@ try { const sv = JSON.parse(localStorage.getItem('brzuszek') || 'null'); if (sv)
 const saveSet = () => { try { localStorage.setItem('brzuszek', JSON.stringify({ ctrl: G.ctrl, muted: G.muted, cam: G.cam, adult: G.adult })); } catch (e) {} };
 AU.muted = () => G.muted;
 const SUB = mkSub(); scene.add(SUB.g);
-const SUBS = { s: 3, th: 0, thV: 0, v: 5, inv: 0, pos: SUB.g.position, fireT: 0 };
+const SUBS = { s: 3, th: 0, thV: 0, v: 5, inv: 0, pos: SUB.g.position, fireT: 0, lift: 0 };
 const IN = { st: 0, fwd: 0, back: false, fire: false, tilt: false, thT: 0 }, keys = {};
 const LV = () => LEVELS[G.lv];
 const angD = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -63,7 +63,7 @@ const angD = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 // ---------- napisy, lektor, baner ----------
 let subT = 0;
 // w płucach zamiast witaminek zbieramy bąbelki tlenu — wspólne komunikaty (złodziejka, koniec) mówią o nich
-const PATH_TXT = { 'Połknięty bąbel powietrza!': 'Wielki bąbel powietrza zatkał tchawicę!' };
+const PATH_TXT = { 'Połknięty bąbel powietrza!': 'Wielki bąbel powietrza zatkał drogę!', 'Wirus-Jeżozwierz strzela kolcami!': 'Wirus Grypy strzela kolcami!' };
 const pathTxt = t => PATH !== 'pluca' ? t : Object.keys(PATH_TXT).reduce((a, k) => a.split(k).join(PATH_TXT[k]), t).replace(/witaminek/g, 'bąbelków tlenu').replace(/witaminki/g, 'bąbelki tlenu');
 function say(txt, voice = true, pilne = false) { $('sub').textContent = pathTxt(txt); $('sub').hidden = false; subT = Math.max(3.5, txt.length*.075); if (voice) speak(txt, pilne); }
 // lektor: tylko w trybie Dziecko (dorosły czyta napisy); krótsza wersja zdania (napis zostaje pełny); każde zdanie raz na poziom;
@@ -182,10 +182,6 @@ function curveScrape(dt) { const S = SUBS; if (!S.drift || Math.abs(S.th) < 1.29
   S.v = Math.max(3, S.v - 14*dt); G.scrapeT = (G.scrapeT || 0) + dt; G.shake = Math.max(G.shake, .12);
   if ((G.scrapeFx = (G.scrapeFx || 0) - dt) <= 0) { G.scrapeFx = .25; sparks(S.pos, 3, [1, .7, .5], .4); BZ.squish(); }
   if (!G.said.curve) { G.said.curve = 1; say('Zakręt! Prąd znosi nas na ścianę — skręcaj w drugą stronę.'); } }
-// oddech (drogi oddechowe): cykl BREATH_T s — wdech (f > 0) pcha do przodu i poszerza ściany, wydech wieje pod prąd; wskaźnik w HUD
-const BREATH_T = 5;
-function breathHud(f) { const w = f > 0; $('breathI').style.transform = `scale(${1 + Math.max(0, f)*.35})`; if (G.brW !== w) { G.brW = w; BZ.breath(w); $('breathP').classList.toggle('out', !w);
-  if (!G.said.breath && w) { G.said.breath = 1; G.later.push({ t: G.t + 4, fn: () => say('Wdech — płyniemy z wiatrem! Wydech — trzymaj się, wieje pod prąd.') }); } } }
 function driveSub(dt) {
   const S = SUBS, D = LV(); readInput();
   // w poprzek: przechył ustawia kąt bezwzględnie (ile przechylisz, tak wysoko na ścianie); przyciski / strzałki — kąt względny, łódź zostaje tam,
@@ -197,7 +193,7 @@ function driveSub(dt) {
   // wzdłuż: płynie sama (perystaltyka), gaz / hamulec, turbo, fala z tyłu pcha
   let want = IN.back ? 1.6 : (G.adult ? 6.5 : 5) + IN.fwd*(G.adult ? 8.5 : 8); if (G.slowT > 0) want = Math.min(want, 2.8); if (G.pu.turbo > 0) want = 23;
   for (const w of GUT.waves) if (w < S.s && S.s - w < 8) want = Math.max(want, 14);
-  if (D.breath) { const f = Math.sin(G.t*TAU/BREATH_T); want = Math.max(1.6, want + (f > 0 ? f*4.5 : f*2.4)); GUT.breath = Math.max(0, f)*.045; breathHud(f); }      // wdech pcha, wydech hamuje
+  want = airWant(want, dt);      // drogi oddechowe: oddech, bańka, kaszel (airway.js)
   if (G.ending) want = 9;
   const prevS = S.s; S.v += clamp(want - S.v, -9*dt, (G.pu.turbo > 0 ? 14 : 5)*dt); S.s += S.v*dt;
   // granice: szef zagradza drogę, zamknięty zwieracz
@@ -205,12 +201,13 @@ function driveSub(dt) {
   foldSub(dt, prevS); forkUpdate(dt, prevS);
   if (GUT.gate && GUT.gate.open < .85) S.s = Math.min(S.s, GUT.gate.s - 3.5);
   if (GUT.carina) S.s = Math.min(S.s, GUT.carina.s - 8);       // ostroga tchawicy: łódź staje przed klinem
+  if (D.end === 'open') S.s = Math.min(S.s, GUT.L - 4);
   S.s = Math.max(1, S.s); S.inv = Math.max(0, S.inv - dt); S.fireT -= dt;
   // świat: łódź tuż nad ścianą pod kątem th, dziób wzdłuż jelita, dno łodzi do ściany (jak w rynnie)
-  const F = gutFrame(S.s, _F0), rad = Math.max(0, gutR(S.s) - SUB_R - .1); gutAt(S.s, S.th, SUB_R + .1, S.pos);
+  const F = gutFrame(S.s, _F0), rad = Math.max(0, gutR(S.s) - SUB_R - .1); gutAt(S.s, S.th, SUB_R + .1 + S.lift, S.pos);
   const inw = _a.copy(F.u).multiplyScalar(Math.cos(S.th)).addScaledVector(F.r, -Math.sin(S.th)), fwd = _b.copy(F.t), right = _c.crossVectors(fwd, inw).normalize();
   _qm.makeBasis(right, inw, fwd.clone().negate()); SUB.g.quaternion.setFromRotationMatrix(_qm); SUB.g.rotateY(-S.thV*.12); SUB.g.rotateZ(-S.thV*.08);
-  SUB.g.position.addScaledVector(inw, Math.sin(G.t*2.2)*.06); SUB.g.visible = (G.cam !== 0 || G.out) && !(S.inv > 0 && Math.sin(G.t*30) > .6 && G.cam !== 0);
+  SUB.g.position.addScaledVector(inw, Math.sin(G.t*2.2)*.06); SUB.g.visible = (G.cam !== 0 || G.out) && !(S.inv > 0 && !G.ride && G.cough.ph !== 2 && Math.sin(G.t*30) > .6 && G.cam !== 0);      // mruga tylko po trafieniu (nie w bańce ani w kaszlu)
   SUB.anim(G.t, dt, S.v);
   // światła
   spot.position.copy(S.pos).addScaledVector(inw, .4).addScaledVector(F.t, .6); spot.target.position.copy(gutAt(S.s + 18, S.th*.5, rad*.7)); glow.position.copy(S.pos).addScaledVector(inw, G.cam === 0 ? 2.5 : 1.2); if (G.cam === 0) glow.position.addScaledVector(F.t, 4);       // z kabiny lampka przed łodzią — mokre ściany błyszczą też w tym widoku (światło przy oku nie daje odblasków)
@@ -228,7 +225,7 @@ let camSnap = true; const _cu = new T.Vector3(0, 1, 0), _cl = new T.Vector3(), _
 function updateCamera(dt) {
   if (G.out) return outCamera(dt);
   const S = SUBS, R = gutR(S.s);
-  if (G.cam === 0) { const a = S.th*CAMK.pov, d = SUB_R + .1 + (1 - CAMK.pov)*Math.max(0, R - SUB_R)*.35;       // z kabiny: kamera stabilizowana — idzie za łodzią po obwodzie tylko częściowo, patrzy wzdłuż jelita (obraz się nie przekrzywia)
+  if (G.cam === 0) { const a = S.th*CAMK.pov, d = SUB_R + .1 + S.lift + (1 - CAMK.pov)*Math.max(0, R - SUB_R)*.35;       // z kabiny: kamera stabilizowana — idzie za łodzią po obwodzie tylko częściowo, patrzy wzdłuż jelita (obraz się nie przekrzywia)
     _cp.copy(gutAt(Math.max(0, S.s - .2), a, d)).addScaledVector(gutFrame(S.s, _F0).u, .35); _cl.copy(gutAt(S.s + 14, a, d + Math.min(1.2, R*.25))).addScaledVector(gutFrame(S.s + 14, _F1).u, .35); }
   else { const back = G.cam === 1 ? 6 : 12, up = G.cam === 1 ? .62 : .8, cb = G.boss && G.boss.phase === 'chase' ? G.boss.s + G.boss.r + 1.5 : -99, sb = Math.max(.5, cb, S.s - back); _cp.copy(gutAt(sb, S.th*CAMK.third, SUB_R + .1 + Math.max(0, gutR(sb) - SUB_R - .1)*up)); _cl.copy(gutAt(S.s + (G.cam === 1 ? 9 : 12), S.th*CAMK.third*.75, SUB_R + .1 + Math.max(0, gutR(S.s) - SUB_R)*.3)); }
   const F = gutFrame(Math.max(0, S.s - (G.cam ? 4 : 0)), _F0), a = camSnap ? 1 : 1 - Math.exp(-dt*(G.cam === 0 ? 22 : 7));
@@ -244,9 +241,9 @@ function startLevel(lv) {
   scene.fog = new T.FogExp2(D.fog, .022); scene.background = new T.Color(D.fog); hemi.color.set(D.sss).lerp(new T.Color(0xffffff), .5); hemi.groundColor.set(D.fog);
   Object.assign(G, { run: true, paused: false, ended: false, ending: false, out: false, t: 0, later: [], said: {}, sayQ: [], pu: {}, bombs: 0, kills: 0, vits: 0, streak: 0, vitT: 0, hits: 0, lost: 0, goodHit: 0, farts: 0, helpKills: 0,
     shots: 0, pen: 0, penMax: 0, shake: 0, chainId: 0, planI: 0, boss: null, mini: null, bossOn: false, waveT: 3, dropT: 2, bossS: GUT.L - 48, endT: 0, outT: 0,
-    heat: 0, hot: 0, firedT: 0, scrapeT: 0, scrapeFx: 0, spoken: new Set(), appx: null, appxStars: 0, overheats: 0, slowT: 0, acidT: 0, acidTime: 0, bumps: 0, helpArmy: 0, brW: null });
+    heat: 0, hot: 0, firedT: 0, scrapeT: 0, scrapeFx: 0, spoken: new Set(), appx: null, appxStars: 0, overheats: 0, slowT: 0, acidT: 0, acidTime: 0, bumps: 0, helpArmy: 0 }); airReset();
   $('fire').classList.remove('hot'); $('fireL').classList.remove('hot');
-  Object.assign(SUBS, { s: 3, th: 0, thV: 0, v: 5, inv: 0, fireT: 0 });
+  Object.assign(SUBS, { s: 3, th: 0, thV: 0, v: 5, inv: 0, fireT: 0, lift: 0 });
   planLevel(G.lv); forkInit(D); if (D.boss === 'tapeworm') spawnBoss({ boss: 'tapeworm', s: 0 }); if (D.chase && !D.chaseAt) spawnBoss({ boss: 'chase', s: -30 }); G.chased = false;
   $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; $('bossBar').hidden = true; $('breathP').hidden = !D.breath; $('vitIco').textContent = PATH === 'pluca' ? '🫧' : '💊'; if (!D.breath) GUT.breath = 0; $('glass').innerHTML = ''; ctrlUI(); setCamUI(); hudPower(); hudBump('vits'); hudBump('kills');
   camSnap = true; driveSub(0); updateCamera(0); warmShaders(); BZ.ambient(true, !D.breath); musicStart(D); banner(`${G.lv + 1}. ${D.name}`); if (D.breath) BZ.breath(true); else BZ.gulp(); if (D.id === 'zoladek') G.later.push({ t: G.t + 1.2, fn: () => SFX.burp() });
@@ -271,7 +268,9 @@ function update(dt) {
   const D0 = LV(); if (D0.chaseAt && !G.chased && !G.appx && SUBS.s > GUT.L*D0.chaseAt) { G.chased = true; spawnBoss({ boss: 'chase', s: SUBS.s - 40 }); if (D0.chaseSong && SONG.playing()) SONG.play(SONGS[D0.chaseSong]); }      // pościg dopiero w odbytnicy (końcówka poziomu)
   // koniec: zwieracz otwiera się, gdy łódź blisko i nie ma szefa
   if (GUT.carina && !G.ending && SUBS.s > GUT.carina.s - 20 && !G.boss) { G.ending = true; G.endT = 0; say('Rozwidlenie! Tu tchawica dzieli się na dwa oskrzela — do prawego i lewego płuca.'); }
-  const gate = GUT.gate; if (gate) { const near = SUBS.s > gate.s - 26 && !(G.boss && G.boss.boss !== 'chase'); if (near && gate.open === 0) { BZ.squish(); say(LV().end === 'out' ? 'Wyjście! Trzymaj się!' : 'Zwieracz się otwiera — płyniemy dalej!'); }
+  if (D0.end === 'open' && !G.ending && SUBS.s > GUT.L - 26 && !G.boss) { G.ending = true; G.endT = 0; if (D0.endSay) say(D0.endSay, true); }      // koniec bez bramy: rura płynie dalej (następny poziom)
+  airwayUpdate(dt);
+  const gate = GUT.gate; if (gate) { const near = SUBS.s > gate.s - 26 && !(G.boss && G.boss.boss !== 'chase'); if (near && gate.open === 0) { BZ.squish(); say(LV().gateSay || (LV().end === 'out' ? 'Wyjście! Trzymaj się!' : 'Zwieracz się otwiera — płyniemy dalej!')); }
     gate.open = clamp(gate.open + (near ? dt*.8 : -dt*.5), 0, 1); if (SUBS.s > gate.s + 2 && !G.ending) { G.ending = true; G.endT = 0; } }
   if (G.ending) { G.endT += dt; if (LV().end === 'out' && G.endT > .6 && !G.out) outStart(); else if (LV().end !== 'out' && G.endT > 1.2) finish(); }
   BZ.engine(clamp(SUBS.v/20, 0, 1)); BZ.tick(dt);
@@ -398,7 +397,7 @@ function drawMirror() {
 // kamera nie wjeżdża w obiekty: to, co jest tuż przy niej albo zasłania łódź od tyłu (złodziejka, łańcuszek), na czas głównego obrazu znika
 const _hid = [], _seg = new T.Line3(), _cq = new T.Vector3(), _cr = new T.Vector3();
 function hideNearCam() { _hid.length = 0; if (!G.run || G.out) return; _seg.set(camera.position, SUBS.pos);
-  for (const e of ents) { const g = e.m && e.m.g; if (!g || !g.visible || e.kind === 'fold' || e.kind === 'jet') continue; entPos(e, _cq); const r = e.r;
+  for (const e of ents) { const g = e.m && e.m.g; if (!g || !g.visible || e.kind === 'fold' || e.kind === 'jet' || G.ride && G.ride.e === e) continue; entPos(e, _cq); const r = e.r;      // bańka z łodzią w środku zostaje (kamera bywa w niej)
     const near = _cq.distanceTo(camera.position) < r + (G.cam === 0 ? .4 : 1.2) || G.cam !== 0 && e.s < SUBS.s + 1 && _seg.closestPointToPoint(_cq, true, _cr).distanceTo(_cq) < r + .3;
     if (near) { g.visible = false; _hid.push(g); } } }
 function draw() { hideNearCam(); if (POST) postRender(POST, scene, camera); else renderer.render(scene, camera); for (const g of _hid) g.visible = true; drawMirror(); }
@@ -426,7 +425,7 @@ if (Q.has('poziom') && !IS_TEST) startLevel(G.lv);
 // ---------- ?test ----------
 // bot: płynie po witaminki i kapsułki, strzela do najbliższej złej bakterii, omija dobre i wirusy; bot=null — nikt nie gra (łódź płynie sama)
 function botInput(skill = 1) {
-  const S = SUBS; let goal = null, gs = 1e9; for (const e of ents) { if (e.dead || e.s < S.s + 2 || e.s > S.s + 30) continue; if (e.kind === 'vit' || e.kind === 'star' || e.kind === 'power' || e.kind === 'gas' || e.good && !e.follow) { const sc = e.s - S.s; if (sc < gs) { gs = sc; goal = e; } } }
+  const S = SUBS; let goal = null, gs = 1e9; for (const e of ents) { if (e.dead || e.s < S.s + 2 || e.s > S.s + 30) continue; if (e.kind === 'ride' && !G.ride) { goal = e; break; } if (e.kind === 'vit' || e.kind === 'star' || e.kind === 'power' || e.kind === 'gas' || e.good && !e.follow) { const sc = e.s - S.s; if (sc < gs) { gs = sc; goal = e; } } }
   let avoid = null; for (const e of ents) if (!e.dead && (e.bad && e.kind !== 'thief' || e.kind === 'food' || e.kind === 'puddle' || e.kind === 'mucus') && e.s > S.s && e.s < S.s + 9 && Math.abs(angD(e.th, S.th)) < (e.kind === 'mucus' ? 1.1 : .7) && (e.d > gutR(e.s)*.4 || e.d < 1.6)) avoid = e;
   let want = goal ? clamp(angD(goal.th, 0), -1.25, 1.25) : 0; if (avoid) want = clamp(S.th + (angD(S.th, avoid.th) > 0 ? 1 : -1)*.9, -1.25, 1.25);
   const D = LV(); if (D.liquid && D.liquid.acid && Math.abs(want) < .6) want = (S.th >= 0 ? 1 : -1)*.7;        // żołądek: z dala od kwasu na dnie

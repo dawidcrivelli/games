@@ -352,3 +352,53 @@ function mkWormMom() { const M = mkWorm(), head = M.segs[9], bow = new T.Group()
   for (const sx of [-1, 1]) { const w = cone(.45, .05, .7, gloss(0xff4a8a), sx*.35, 0, 0, bow, 10); w.rotation.z = sx*PI/2; } sph(.16, gloss(0xff4a8a), 0, 0, 0, bow, true); return M; }
 const HOLE_M = new T.MeshStandardMaterial({ color: 0x1a0606, roughness: .9 }), HOLE_RIM = gloss(0x8a3a3a, { roughness: .5 });
 function mkHole() { const g = new T.Group(), d = mesh(new T.CircleGeometry(1.1, 24), HOLE_M, 0, .04, 0, g); d.rotation.x = -PI/2; const r = mesh(new T.TorusGeometry(1.1, .22, 8, 24), HOLE_RIM, 0, .02, 0, g); r.rotation.x = PI/2; return g; }
+// ---------- drogi oddechowe (trasa Płuca): wrogowie inni niż w jelitach — te same zachowania (skins w poziomie), nowe kształty ----------
+// wirus kataru: kanciasty kryształ (dwudziestościan, płaskie ścianki) z pomarańczowymi guziczkami na rogach; dwoinki zapalenia płuc: dwa ostre owale
+// w przezroczystym płaszczyku, każdy z oczami; roztocze: owalny tułów, 8 nóżek idących falą; chmurka dymu: kłęby szarego dymu ze złymi oczami
+const AIRM = { cold: gloss(0x8ad83a, { flatShading: true, roughness: .45, clearcoat: .5 }), knob: gloss(0xff9a2a, { emissive: 0x3a1800 }), pneumo: BUGBODY(0x8a5ae0), caps: new T.MeshPhysicalMaterial({ color: 0xe8dcff, transparent: true, opacity: .28, roughness: .1, clearcoat: 1, depthWrite: false }),
+  mite: BUGBODY(0xe0c090), miteL: gloss(0xb08a5a, { roughness: .6 }), smoke: gloss(0x55555e, { transparent: true, opacity: .82, roughness: 1, clearcoat: 0 }), smokeL: gloss(0x8a8a94, { transparent: true, opacity: .6, roughness: 1, clearcoat: 0 }) };
+const COLD_G = new T.IcosahedronGeometry(.72, 0), PNEUMO_G = lumpGeo(.32, .38, .15, 31, 1.6);
+function mkCold() {
+  const g = new T.Group(), core = new T.Mesh(COLD_G, AIRM.cold); core.castShadow = true; g.add(core); const v = COLD_G.attributes.position, seen = [];
+  for (let i = 0; i < v.count; i++) { const d = new T.Vector3().fromBufferAttribute(v, i); if (seen.some(o => o.distanceTo(d) < .05)) continue; seen.push(d.clone()); sph(.13, AIRM.knob, d.x*1.05, d.y*1.05, d.z*1.05, core, true); }
+  const E = addEyes(g, 0, .12, -.6, .17, .19, true); addMouth(g, 0, -.22, -.6, .14, false, true);
+  return { g, E, r: .95, anim(t) { core.rotation.set(t*.4, t*.55, 0); g.scale.setScalar(1 + Math.sin(t*4)*.05); } };
+}
+function mkPneumo() {
+  const g = new T.Group(), cells = [], E = []; for (const sx of [-1, 1]) { const c = new T.Mesh(PNEUMO_G, AIRM.pneumo); c.castShadow = true; c.rotation.z = sx*(PI/2 - .25); c.position.x = sx*.38; g.add(c); cells.push(c);
+    E.push(...addEyes(g, sx*.4, .1, -.3, .1, .11, false)); }
+  const cap = sph(1, AIRM.caps, 0, 0, 0, g); cap.scale.set(1.05, .62, .62); cap.renderOrder = 3; addMouth(g, 0, -.18, -.4, .1, true, false);
+  return { g, E, r: .85, anim(t, dt, o) { const j = o && o.jump || 0; cells.forEach((c, i) => { c.position.y = Math.sin(t*5 + i*PI)*.06 + j*.25; }); cap.scale.y = .62 + Math.sin(t*3)*.03 + j*.1; } };
+}
+function mkMite() {
+  const g = new T.Group(), body = mesh(LUMP_S[3], AIRM.mite, 0, 0, 0, g); body.scale.set(.62, .42, .78); body.castShadow = true; sph(.24, AIRM.mite, 0, .02, -.72, g, true).scale.multiply(new T.Vector3(1, .8, .9));
+  const legs = []; for (let i = 0; i < 8; i++) { const sx = i < 4 ? -1 : 1, k = i % 4, l = new T.Group(); l.position.set(sx*.45, -.08, -.42 + k*.28); g.add(l);
+    const a = mesh(new T.CylinderGeometry(.045, .035, .5, 5), AIRM.miteL, 0, 0, 0, l); a.rotation.z = sx*1.1; a.position.set(sx*.22, .08, 0); const b = mesh(new T.CylinderGeometry(.035, .025, .45, 5), AIRM.miteL, 0, 0, 0, l); b.position.set(sx*.48, -.15, 0); b.rotation.z = -sx*.35; legs.push(l); }
+  const E = addEyes(g, 0, .12, -.9, .1, .11, true);
+  return { g, E, r: .85, anim(t) { legs.forEach((l, i) => { l.rotation.y = Math.sin(t*9 + i*1.3)*.35; l.rotation.x = Math.cos(t*9 + i*1.3)*.15; }); body.position.y = Math.abs(Math.sin(t*9))*.03; } };
+}
+function mkSmoke() {
+  const g = new T.Group(), puffs = []; [[0, 0, 0, .62], [.5, .15, .1, .45], [-.48, .12, .05, .48], [.2, .45, .15, .4], [-.2, -.3, .2, .42], [.35, -.32, -.1, .36]].forEach(([x, y, z, r], i) => { const p = sph(r, i % 2 ? AIRM.smokeL : AIRM.smoke, x, y, z, g); p.renderOrder = 2; puffs.push([p, x, y, z, r]); });
+  const E = addEyes(g, 0, .14, -.6, .15, .17, true); addMouth(g, 0, -.18, -.64, .13, false, false);
+  return { g, E, r: .9, anim(t) { puffs.forEach(([p, x, y, z, r], i) => { const k = 1 + Math.sin(t*2 + i*1.7)*.12; p.scale.setScalar(r*k); p.position.set(x*(1 + Math.sin(t + i)*.08), y + Math.sin(t*1.5 + i)*.05, z); }); } };
+}
+// wirus grypy (szef w płucach): kanciasty fioletowy dwunastościan, na ściankach wypustki na przemian czerwone grzybki i żółte młoteczki
+const FLU_G = new T.DodecahedronGeometry(.8, 0), FLU_M = gloss(0x7a5ae0, { flatShading: true, roughness: .4, clearcoat: .5 }), FLU_A = gloss(0xff4a4a, { emissive: 0x3a0000 }), FLU_B = gloss(0xffd23a, { emissive: 0x3a2a00 });
+function mkFlu() {
+  const g = new T.Group(), core = new T.Mesh(FLU_G, FLU_M); core.castShadow = true; g.add(core); const v = FLU_G.attributes.position, seen = [], up = new T.Vector3(0, 1, 0);
+  for (let i = 0; i < v.count; i += 3) { const d = new T.Vector3().fromBufferAttribute(v, i).add(new T.Vector3().fromBufferAttribute(v, i + 1)).add(new T.Vector3().fromBufferAttribute(v, i + 2)).normalize(); if (seen.some(o => o.distanceTo(d) < .2)) continue; seen.push(d);
+    const k = seen.length % 2, st = new T.Group(); st.position.copy(d).multiplyScalar(.62); st.quaternion.setFromUnitVectors(up, d); core.add(st); mesh(new T.CylinderGeometry(.04, .05, .32, 5), k ? FLU_A : FLU_B, 0, .16, 0, st);
+    if (k) sph(.11, FLU_A, 0, .34, 0, st, true); else mesh(new T.BoxGeometry(.26, .07, .07), FLU_B, 0, .34, 0, st); }
+  const E = addEyes(g, 0, .14, -.68, .18, .22, true); addMouth(g, 0, -.24, -.7, .16, false, true);
+  return { g, E, r: 1, anim(t) { core.rotation.set(Math.sin(t*.5)*.4, t*.35, 0); } };
+}
+const SKIN_MK = { cold: mkCold, pneumo: mkPneumo, mite: mkMite, smoke: mkSmoke, flu: mkFlu };
+// bańka do jazdy (oskrzeliki): wielki bąbel powietrza — łódź wpływa do środka, wydech niesie ją do następnego rozwidlenia;
+// jak bańka mydlana: środek prawie przezroczysty, krawędź jasna i tęczowa (widać ją na jasnej ścianie i od środka, z kabiny)
+const RIDE_M = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uT: { value: 0 } },
+  vertexShader: 'varying vec3 vN; varying vec3 vV; void main() { vec4 mv = modelViewMatrix*vec4(position, 1.); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
+  fragmentShader: 'uniform float uT; varying vec3 vN; varying vec3 vV; void main() { float f = 1. - abs(dot(normalize(vN), normalize(vV))); float a = .05 + .8*pow(f, 2.4), h = pow(max(dot(normalize(vN), normalize(vec3(-.45, .55, .7))), 0.), 60.);\n'
+    + '  vec3 c = mix(vec3(.62, .9, 1.), vec3(1., .72, .95), .5 + .5*sin(f*8. + uT*1.3)); gl_FragColor = vec4(c + h, min(1., a + h*.8)); }' });      // h: odblask światła
+function mkRide() { const g = new T.Group(), b = sph(1.9, RIDE_M, 0, 0, 0, g); b.renderOrder = 4;
+  const glow = new T.Sprite(new T.SpriteMaterial({ map: GLOW_TEX(), color: 0x9ad8ff, transparent: true, opacity: .14, depthWrite: false, blending: T.AdditiveBlending })); glow.scale.setScalar(5); g.add(glow);
+  return { g, r: 1.9, anim(t) { RIDE_M.uniforms.uT.value = t; b.scale.set(1.9*(1 + Math.sin(t*3)*.04), 1.9*(1 + Math.sin(t*3 + 1.6)*.04), 1.9*(1 + Math.sin(t*2.4)*.03)); } }; }

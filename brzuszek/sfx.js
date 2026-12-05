@@ -2,7 +2,7 @@
 // Mikro-Doktor: Brzuszek — dźwięki (syntezowane na AU z lib/audio/synth.js; kontekst zakłada critAudioInit z lib/audio/critters.js).
 // BZ.engine(v) — szum śruby łodzi (0..1, co klatkę) · BZ.ambient(on, brzuch) — bicie serca (gdy nie gra muzyka — wtedy serce bije w niej) i burczenie w brzuchu w tle.
 // Jednorazowe: shot, laser, hit, pop(wysokość), splat, ding(seria), power, bump, gulp, squish, roar, splash, flush, win, ojej, slurp, sizzle, crack,
-// breath(wdech?) (płuca), click (puste działko), steam (przegrzanie), clank (strzał w tarczę), boing (unik skoczka).
+// breath(wdech?), cough (płuca), click (puste działko), steam (przegrzanie), clank (strzał w tarczę), boing (unik skoczka).
 // Pierdy i beknięcia: SFX.fart / SFX.burp (lib/audio/critters.js).
 const BZ = (() => {
   const ok = () => AU.ctx && AU.noiseBuf && !AU.muted(), now = d => AU.ctx.currentTime + (d || 0), R = (a, b) => a + Math.random()*(b - a);
@@ -38,6 +38,8 @@ const BZ = (() => {
     breath(inh) { if (!ok()) return; const c = AU.ctx, t = now(), d = inh ? 2.2 : 2.4, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = AU.noiseBuf; s.loop = true;
       fl.type = 'bandpass'; fl.Q.value = 1.4; fl.frequency.setValueAtTime(inh ? 500 : 1300, t); fl.frequency.exponentialRampToValueAtTime(inh ? 1400 : 450, t + d);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(inh ? .14 : .09, t + d*.55); g.gain.linearRampToValueAtTime(0, t + d); s.connect(fl); fl.connect(g); g.connect(AU.master); s.start(t); s.stop(t + d + .05); },
+    // kaszel: dwa ostre „khe” (szum z rezonansem krtani) i niski bas
+    cough() { if (!ok()) return; for (const [d, f] of [[0, 900], [.28, 760]]) { noise(.22, 'bandpass', f, 2.5, .5, f*.6, d); tone(150, .18, 'sawtooth', .07, 90, d); } },
     squish() { noise(.5, 'bandpass', 700, 3, .3, 200); if (ok()) tone(160, .4, 'sine', .15, 80); },
     roar() { if (!ok()) return; tone(90, .9, 'sawtooth', .2, 50); noise(.9, 'lowpass', 400, 2, .3, 120); tone(140, .7, 'square', .06, 70); },
     splash() { noise(.7, 'lowpass', 3000, 1, .45, 400); },

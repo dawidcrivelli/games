@@ -33,6 +33,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 @keyframes acidFizz{50%{filter:blur(2px) brightness(1.25)}}
 .splat.mucus{width:calc(40vh*var(--s));height:calc(30vh*var(--s));border-radius:30% 70% 40% 60%/60% 40% 60% 40%;background:repeating-linear-gradient(100deg,rgba(226,220,170,.1) 0 5%,rgba(226,220,170,.85) 5% 8%,rgba(226,220,170,.3) 8% 13%),radial-gradient(circle,rgba(214,208,160,.7),rgba(214,208,160,.35) 50%,rgba(214,208,160,0) 72%);-webkit-mask:radial-gradient(circle,#000 55%,transparent 72%);mask:radial-gradient(circle,#000 55%,transparent 72%)}
 .splat.mucus::after{background:rgba(230,226,190,.7);width:7%}
+.splat.soot{background:radial-gradient(circle at 45% 40%,rgba(60,60,66,.85),rgba(40,40,46,.6) 45%,rgba(30,30,36,.3) 66%,rgba(30,30,36,0) 70%)}
+#rideFx{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse 46% 52% at 50% 50%,rgba(190,230,255,0) 45%,rgba(170,225,255,.2) 68%,rgba(255,190,240,.38) 85%,rgba(200,240,255,.5) 100%)}
 .splat.wipe{transition:transform .5s,opacity .5s;transform:translateX(60vw) skewX(-30deg);opacity:0}
 @keyframes splatIn{from{transform:scale(.2)}}
 /* ---------- HUD ---------- */
@@ -169,6 +171,7 @@ body.pov #sub{bottom:calc(min(18vh,90px)*.72 + 10px + var(--sb))}
 <div id="glass"></div>
 <div id="fade"></div>
 <div id="hud" hidden>
+  <div id="rideFx" hidden></div>
   <div id="stats"><div class="stat panel"><i id="vitIco">💊</i><b id="vitsN">0</b></div><div class="stat panel"><i>🦠</i><b id="killsN">0</b></div><div class="stat panel" id="breathP" hidden aria-label="Oddech"><i id="breathI">🫁</i></div></div>
   <div id="pu"></div>
   <div id="mirror" hidden><span>👀</span></div>
@@ -247,6 +250,7 @@ body.pov #sub{bottom:calc(min(18vh,90px)*.72 + 10px + var(--sb))}
 <script src="ents.js"></script>
 <script src="bosses.js"></script>
 <script src="obstacles.js"></script>
+<script src="airway.js"></script>
 <script src="appendix.js"></script>
 <script src="game.js"></script>
 <script src="../lib/common/screen.js"></script>

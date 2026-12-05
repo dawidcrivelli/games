@@ -19,6 +19,9 @@ const KIND_SAY = {
   power: 'Kapsułka z niespodzianką! Wpłyń w nią.', mucus: 'Nitki śluzu! Omiń je bokiem — kleją się.', fold: 'Fałda z dziurą! Płyń do świecącej dziury.',
   armor: 'Pancernik ma tarczę! Płyń w bok i strzelaj z boku.', dodger: 'Skoczek robi uniki! Strzelaj kilka razy.', thief: 'Uwaga, z tyłu płynie złodziejka witaminek! Uciekaj w bok. Zestrzel ją, to odda witaminki.',
 };
+// skórki (skins w poziomie, trasa Płuca): ten sam rodzaj i zachowanie, inny model i podpowiedź
+const SKIN_SAY = { cold: 'Wirus kataru! Kanciasty, z pomarańczowymi guziczkami. Strzelaj!', pneumo: 'Dwoinki zapalenia płuc — dwie bakterie w płaszczyku. Robią uniki, strzelaj kilka razy!',
+  mite: 'Roztocze z kurzu! Osiem nóżek. Pływa wężykiem — strzelaj!', smoke: 'Chmurka dymu! Spada z sufitu i brudzi szybę. Rozwiej ją strzałem.' };
 const _wp = new T.Vector3(), _wq = new T.Vector3();
 function entPos(e, out) { return gutAt(e.s, e.th, e.d, out || e.m.g.position); }
 
@@ -50,7 +53,8 @@ function planLevel(lv) {
   if (D.gas) for (let s = 60; s < L - 30; s += rr(38, 60)) add({ s, kind: 'gas', th: rr(-.9, .9) });
   if (D.poop) for (let s = 120; s < end; s += rr(70, 100)) { add({ s, kind: 'poop', th: rr(-.5, .5) }); badN++; }
   if (D.jets) for (let s = 80; s < end; s += rr(70, 95)) add({ s, kind: 'jet', th: rr(.7, 1.3)*(rnd() < .5 ? -1 : 1) });
-  for (let s = 140; s < end; s += rr(150, 220)) if (clear(s)) add({ s, kind: 'mucus', th: rr(-.6, .6) });
+  if (D.webs !== false) for (let s = 140; s < end; s += rr(150, 220)) if (clear(s)) add({ s, kind: 'mucus', th: rr(-.6, .6) });
+  if (D.rides) for (let s = 38; s < end - 30; s += rr(D.rides[0], D.rides[1])) if (clear(s)) add({ s, kind: 'ride', th: rr(-.6, .6) });      // bańki do jazdy (airway.js)
   // fałdy z dziurą: przed każdą łuk witaminek prowadzi do dziury; wokół fałdy pusto (nic nie utknie w błonie)
   const foldS = []; if (D.folds) for (let s = 75; s < end - 20; s += rr(D.folds[0], D.folds[1])) { if (!clear(s) || Math.abs(s - midS) < 45 || D.fork && Math.abs(s - D.fork.s) < 24) continue; foldS.push(s); const th = D.liquid && D.liquid.acid ? (rnd() < .5 ? -1 : 1)*rr(.6, .95) : rr(-.9, .9); add({ s, kind: 'fold', th, lead: 1 });       // żołądek: dziura na ścianie, nie w kwasie na dnie
     for (let i = 0; i < 4; i++) { add({ s: s - 11 + i*2.2, kind: 'vit', th: th*(.4 + i*.2), v: i, lead: 1 }); vitN++; } }
@@ -59,7 +63,7 @@ function planLevel(lv) {
   // złodziejki: wypływają zza łodzi (kolejka po pozycji łodzi)
   G.thiefQ = []; for (let i = 0; i < (D.thieves || 0); i++) { G.thiefQ.push(Math.round(L*(.15 + (i + .5)*.6/D.thieves) + rr(-15, 15))); badN++; }
   if (D.mini) add({ s: midS, kind: 'boss', boss: D.mini, mini: true, gas: D.miniGas });
-  if (lv === 0) add({ s: 7, kind: 'uvula', th: PI });
+  if (D.start === 'throat') add({ s: 7, kind: 'uvula', th: PI });
   if (D.boss && D.boss !== 'tapeworm') add({ s: L - 48, kind: 'boss', boss: D.boss });     // tasiemiec startuje z łodzią (pościg)
   plan.sort((a, b) => a.s - b.s);
   G.badTotal = badN + (D.boss ? 1 : 0) + (D.mini ? 1 : 0); G.vitTotal = vitN;
@@ -67,20 +71,22 @@ function planLevel(lv) {
 // ---------- tworzenie ----------
 function spawnEnt(p) {
   const e = Object.assign({ hp: 1, d: 2, t: rnd()*10, vs: 0, solid: true, bad: false }, p); let M;
+  const sk = (LV().skins || {})[p.kind], mk = def => sk ? SKIN_MK[sk]() : def(); if (sk) e.skin = sk;
   switch (p.kind) {
-    case 'rod': M = mkRod(); Object.assign(e, { hp: BAD.rod, bad: true, d: rr(2, 3.6), vs: -rr(.5, 2) }); break;
+    case 'rod': M = mk(mkRod); Object.assign(e, { hp: BAD.rod, bad: true, d: rr(2, 3.6), vs: -rr(.5, 2) }); break;
     case 'staph': case 'staphMini': M = mkStaph(p.kind === 'staphMini'); Object.assign(e, { hp: BAD[p.kind], bad: true, d: p.d || rr(2.2, 3.4) }); break;
     case 'strep': M = mkStrep(!p.chainI); Object.assign(e, { hp: 1, bad: true, d: 2.6 }); break;
     case 'spiral': M = mkSpiral(); Object.assign(e, { hp: BAD.spiral, bad: true, d: 1.3 }); break;
-    case 'virus': M = mkVirus(); Object.assign(e, { hp: BAD.virus, bad: true, d: rr(1.6, 3) }); break;
-    case 'slime': M = mkSlime(); Object.assign(e, { hp: BAD.slime, bad: true, d: 1 }); break;
+    case 'virus': M = mk(mkVirus); Object.assign(e, { hp: BAD.virus, bad: true, d: rr(1.6, 3) }); break;
+    case 'slime': M = mk(mkSlime); Object.assign(e, { hp: BAD.slime, bad: true, d: 1 }); break;
     case 'worm': M = mkWorm(); Object.assign(e, { hp: 1, bad: true, d: .8, ext: 0 }); break;
     case 'good': M = mkGood(p.pink); Object.assign(e, { good: true, d: rr(2.2, 3.4) }); break;
     case 'vit': M = PATH === 'pluca' ? mkO2(p.v || 0) : mkVit(p.v || 0);      // w płucach bąbelki tlenu
       Object.assign(e, { solid: false, d: 1.6, pick: true }); break;
     case 'star': M = mkStar(); Object.assign(e, { solid: false, d: 1.6, pick: true }); break;
     case 'power': M = mkPower(p.pu); Object.assign(e, { solid: false, d: 1.9, pick: true }); break;
-    case 'food': M = mkFood(p.food); Object.assign(e, { hp: 2, d: p.food === 'phlegm' ? 1.1 : rr(1.6, 3), vs: p.food === 'phlegm' ? -rr(1.5, 2.5) : 0 }); break;      // flegma jedzie po rzęskach w stronę łodzi (ruchome schody do gardła)
+    case 'ride': M = mkRide(); Object.assign(e, { solid: false, d: 1.6 }); break;      // bańka do jazdy (airway.js)
+    case 'food': M = mkFood(p.food); Object.assign(e, { hp: 2, d: p.food === 'phlegm' ? 1.1 : rr(1.6, 3), vs: p.food === 'phlegm' ? (LV().phlegmV || -1)*rr(1.5, 2.5) : 0 }); break;      // flegma jedzie po rzęskach do gardła (phlegmV: -1 pod prąd łodzi, 1 z łodzią)
     case 'gas': { const sz = rr(.9, 1.4); M = mkGas(sz); Object.assign(e, { solid: false, d: sz + rr(.3, 2), pick: true }); break; }
     case 'poop': M = mkPoop(.75, rnd() < .5 ? 'happy' : 'angry'); Object.assign(e, { hp: 3, bad: true, d: 1.1, vs: -3 }); break;
     case 'drop': M = mkDrop(); Object.assign(e, { hp: 1, bad: true, d: .5, solid: true, drop: true }); break;
@@ -88,7 +94,7 @@ function spawnEnt(p) {
     case 'mucus': { const c = gutAt(p.s, p.th, SUB_R + .5), an = [gutAt(p.s - .8, p.th + 1.3, -.3), gutAt(p.s + .8, p.th - 1.3, -.3), gutAt(p.s + 1.5, p.th + .35, -.3), gutAt(p.s - 1.2, p.th - .45, -.3)];
       M = mkMucus(c, an, gutFrame(p.s).u.clone().negate()); Object.assign(e, { solid: false, d: 0, fixed: true }); break; }
     case 'armor': M = mkArmor(1); Object.assign(e, { hp: BAD.armor + (G.adult ? 1 : 0), bad: true, d: rr(1.8, 3), shieldTh: p.th }); break;
-    case 'dodger': M = mkDodger(); Object.assign(e, { hp: BAD.dodger + (G.adult ? 1 : 0), bad: true, d: rr(1.2, 2.6), dodges: G.adult ? 3 : 2, jump: 0 }); break;
+    case 'dodger': M = mk(mkDodger); Object.assign(e, { hp: BAD.dodger + (G.adult ? 1 : 0), bad: true, d: rr(1.2, 2.6), dodges: G.adult ? 3 : 2, jump: 0 }); break;
     case 'thief': M = mkThief(); Object.assign(e, { hp: BAD.thief, bad: true, d: SUB_R + .3, loot: 0, phase: 'sneak' }); break;
     case 'spike': M = mkSpike(); Object.assign(e, { hp: 1, bad: true, d: SUB_R + .1, solid: false }); break;
     case 'bub': { const sz = rr(.55, .8); M = mkGas(sz); Object.assign(e, { hp: 1, bad: true, d: 2 }); break; }
@@ -102,7 +108,7 @@ function spawnEnt(p) {
   if (e.wallUp) { if (e.kind === 'puddle') placeWallUp(M.g, e.s, e.th); else { const F = gutFrame(e.s); M.g.position.copy(gutAt(e.s, e.th, 0)); M.g.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(F.r, F.u, F.t.clone().negate())); } }
   if (e.kind === 'fold') e.m.g.rotateZ(e.th);
   if (p.kind === 'strep' && !p.chainI) { e.chain = ++G.chainId; let prev = e; for (let i = 1; i < (p.n || 5); i++) { const f = spawnEnt({ kind: 'strep', s: p.s + i*1.05, th: p.th, chainI: i }); f.chain = e.chain; f.lead = prev; prev = f; } }
-  if (KIND_SAY[e.kind] && e.kind !== 'vit' && !G.said[e.kind]) { G.said[e.kind] = 1; G.sayQ.push({ s: e.s - 30, txt: KIND_SAY[e.kind] }); }
+  const tip = e.skin ? SKIN_SAY[e.skin] : KIND_SAY[e.kind], tk = e.skin || e.kind; if (tip && e.kind !== 'vit' && !G.said[tk]) { G.said[tk] = 1; G.sayQ.push({ s: e.s - 30, txt: tip }); }
   return e;
 }
 function removeEnt(e) { e.dead = true; scene.remove(e.m.g); const i = ents.indexOf(e); if (i >= 0) ents.splice(i, 1); if (e.parts) e.parts.forEach(p => scene.remove(p)); if (e.holes) e.holes.forEach(h => scene.remove(h.g)); }
@@ -241,7 +247,7 @@ function onTouch(e) {
   if (e.kind === 'food') { hurtSub(.35, false); return; }
   if (e.kind === 'boss' && e.boss === 'chase') { hurtSub(1, true); SUBS.v = Math.max(SUBS.v, 14); return; }
   if (e.kind === 'thief') { if (G.pu.turbo > 0) { hitEnt(e, 99); return; } thiefSteal(e); return; }
-  if (e.kind === 'slime' && G.cam === 0) splatGlass();
+  if (e.kind === 'slime' && G.cam === 0) splatGlass(e.skin === 'smoke' ? 'soot' : undefined);
   if (e.kind === 'drop') acidHit(true);
   if (e.kind === 'bub') { bubPop(e); hurtSub(.3, false); return; }
   if (e.bad) { if (G.pu.turbo > 0) { hitEnt(e, 99); return; } hurtSub(1, true); if (e.kind === 'drop' || e.kind === 'slime' || e.kind === 'spike') removeEnt(e); }
@@ -273,7 +279,7 @@ function hitEnt(e, dmg, byOther) {
   if (e.dead) return;
   if (e.good) { if (!e.follow) { e.stun = 1.5; G.goodHit++; BZ.ojej(); say('Ojej! To dobra bakteria! Nie strzelaj do niej.'); } return; }
   if (e.kind === 'boss') { if (e.phase !== 'fight' || e.boss === 'chase' || e.boss === 'wormMom' && e.ext < .5) { BZ.bump(); return; } e.hp -= dmg; e.m.g.scale.setScalar(e.sc0*1.07); e.popT = .12; BZ.splat(); hudBoss(e); if (e.hp <= 0) bossDown(e); return; }
-  if (e.kind === 'vit' || e.kind === 'power' || e.kind === 'gas' || e.kind === 'jet' || e.kind === 'mucus' || e.kind === 'uvula') return;
+  if (e.kind === 'vit' || e.kind === 'power' || e.kind === 'gas' || e.kind === 'jet' || e.kind === 'mucus' || e.kind === 'uvula' || e.kind === 'ride') return;
   e.hp -= dmg; const p = entPos(e, _wp.clone());
   if (e.hp > 0) { BZ.splat(); sparks(p, 3, [1, 1, .6], .4); e.m.g.scale.setScalar(e.sc0*1.15); e.popT = .12; return; }
   const col = { rod: [.4, 1, .3], staph: [1, .75, .2], staphMini: [1, .75, .2], strep: [.75, .4, 1], spiral: [1, .4, .2], virus: [1, .35, .7], slime: [.6, 1, .2], worm: [1, 1, .9], poop: [.5, .3, .15], drop: [.7, 1, .2], food: [1, .8, .4] }[e.kind] || [1, 1, 1];
@@ -340,7 +346,7 @@ function warmShaders() {
   const g = new T.Group(), F = [() => mkRod(), () => mkStaph(false), () => mkStaph(true), () => mkStrep(true), () => mkStrep(false), () => mkSpiral(), () => mkVirus(), () => mkSlime(), () => mkWorm(),
     () => mkGood(false), () => mkGood(true), () => mkVit(0), () => mkStar(), () => mkGas(1), () => mkPoop(.75, 'happy'), () => mkDrop(), () => mkJet(), () => mkArmor(1), () => mkDodger(), () => mkThief(), () => mkSpike(),
     () => mkPuddle(), () => mkQueen(), () => mkBubbleBoss(false), () => mkBubbleBoss(true), () => mkTapeHead(), () => ({ g: mkTapeSeg(0) }), () => ({ g: mkTapeSeg(1) }), () => mkWormMom(), () => ({ g: mkHole() }),
-    ...Object.keys(PU).map(k => () => mkPower(k)), ...['pizza', 'broccoli', 'banana', 'pea', 'corn', 'dust', 'pollen', 'phlegm'].map(k => () => mkFood(k)), () => mkO2(0), () => ({ g: new T.Mesh(BUL_G, BUL_M) }), () => ({ g: new T.Mesh(BUL_G, BUL_GOOD) })];
+    ...Object.keys(PU).map(k => () => mkPower(k)), ...['pizza', 'broccoli', 'banana', 'pea', 'corn', 'dust', 'pollen', 'phlegm'].map(k => () => mkFood(k)), () => mkO2(0), mkRide, ...Object.values(SKIN_MK), () => ({ g: new T.Mesh(BUL_G, BUL_M) }), () => ({ g: new T.Mesh(BUL_G, BUL_GOOD) })];
   for (const f of F) { try { const M = f(); if (M && M.g) g.add(M.g); } catch (e) {} }
   camera.updateMatrixWorld(); g.position.copy(camera.position).addScaledVector(camera.getWorldDirection(_wq), camera.near*4); g.scale.setScalar(.002); scene.add(g); draw();
   if (POST) { const H = innerHeight; renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1); renderer.setViewport(0, 0, 1, 1); renderer.render(scene, camera);       // też wprost na ekran — tak rysuje lusterko wsteczne (inne shadery niż przez efekty ekranowe)

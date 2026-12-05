@@ -1,46 +1,33 @@
 # Mikro-Doktor: Płuca — plan
 
-Druga trasa łodzi podwodnej: drogi oddechowe. Ten sam silnik co Brzuszek (rura, łódź, bakterie, mapa, szefowie);
-inna lista poziomów, inne kolory, inna muzyka i własne mechaniki oddechu. Bez porażki, tryby Dziecko / Dorosły jak w Brzuszku.
+Druga trasa łodzi podwodnej: drogi oddechowe. Ten sam silnik co Brzuszek (rura, łódź, kolizje, mapa, szefowie);
+własne poziomy (`lungs.js`), mechaniki (`airway.js`), wrogowie (skórki w `models.js`), kolory i muzyka. Bez porażki, tryby Dziecko / Dorosły.
 
-## Założenia (do potwierdzenia)
+## Ustalenia
 
-- **Menu: dwa rzędy ścieżek.** Rząd 1 „Trawienie”: 🦷 Ząbki · 🦠 Brzuszek. Rząd 2 „Oddychanie”: 🫁 Płuca
-  (miejsce na 🫀 Serce później). W prośbie było „drugi rząd: jelita” — przyjmuję, że chodziło o oddychanie, bo jelita są w trawieniu.
-- **Gdzie kod:** płuca to druga trasa w grze `brzuszek/` (przełączana w menu bez przeładowania strony, ten sam artefakt do testów),
-  a nie osobna gra — inaczej trzeba by kopiować silnik albo przenosić go całego do `lib/`. Postęp (gwiazdki) zapisywany osobno.
-- **Start nie jest połączony z „złą dziurką”** przy jedzeniu: wjeżdżamy z wdechem przez nos.
-- **Zbierane:** w płucach zamiast witaminek bąbelki tlenu O₂ (niebieskie, świecące); na końcu oddajemy je krwinkom.
-
-## Kolory — „powietrze”, nie różowe jelito
-
-Chłodna paleta: perłowo-błękitna chrząstka (tchawica), lawendowe oskrzela, jasnobłękitne pęcherzyki z czerwoną siateczką naczyń.
-Mgła granatowa / morska zamiast bordowej. Na dnie nie ma strumienia płynu — cienka warstwa przezroczystego śluzu.
+- **Menu (Ząbki i Brzuszek):** dwa rzędy ścieżek — „Trawienie”: 🦷 Ząbki · 🦠 Brzuszek; „Oddychanie”: 🫁 Płuca (miejsce na 🫀 Serce).
+- **Kod:** płuca to druga trasa w grze `brzuszek/` (`setPath`, `?trasa=pluca`), przełączana w menu bez przeładowania; postęp osobno.
+- **Kierunek: od głębi do nosa.** Wpływamy z krwią do pęcherzyka; wydech, rzęski i kaszel pchają łódź do przodu (jak pierdy w jelicie grubym),
+  wdech wieje pod prąd. Finał: „Apsik!” — kichnięcie wyrzuca łódź z nosa do chusteczki.
+- **Zbierane:** bąbelki tlenu 🫧 zamiast witaminek.
+- **Wrogowie tylko z płuc** (nowe modele na sprawdzonych zachowaniach): wirus kataru (kanciasty, guziczki), dwoinki zapalenia płuc (para w płaszczyku),
+  roztocze kurzu (8 nóżek), chmurka dymu (brudzi szybę), Wirus Grypy (szef). Przeszkody: kurz, pyłki, flegma. Bez pajęczyn śluzu z jelit.
+- **Kolory:** chłodne — pęcherzyki białobłękitne z czerwonymi naczyniami, tchawica perłowo-lawendowa, mgła granatowa.
+- **Muzyka:** bez bicia serca; `breeze` (pęcherzyki: dzwoneczki jak na wietrze, flet, 72 BPM), `windpipe` (tchawica: flet staccato, dzwonki, 90 BPM);
+  jeden oddech w grze = 2 takty utworu.
 
 ## Poziomy
 
 | # | Odcinek | Wygląd | Atrakcje | Koniec |
 |---|---|---|---|---|
-| 1 | **Nos i tchawica** | pierścienie chrząstki (podkowy — tył gładki), dywan rzęsek | wdech w plecy / wydech pod wiatr (rytm oddechu), grudki śluzu jadą „ruchomymi schodami” rzęsek w naszą stronę, kurz i pyłki, wirusy kataru | mini-szef w połowie, rozwidlenie tchawicy (ostroga) |
-| 2 | **Oskrzela** | drzewo: co kawałek rozwidlenie, rura coraz węższa, boczne odgałęzienia | **jazda bąbelkami tlenu**: przy rozwidleniu czeka wielki bąbel O₂ — wjazd = łódź w bańce, wdech niesie ją szybko do następnego rozwidlenia (w środku bez obrażeń, można strzelać); dwoinki zapalenia płuc | szef: wielki wirus grypy |
-| 3 | **Pęcherzyki płucne** | kiście „winogron”, cienkie ściany, za nimi płyną czerwone krwinki | oddaj tlen: bąbelek w krwinkę → krwinka robi się jaskrawoczerwona i odpływa | **„Apsik!”** — kichnięcie wyrzuca łódź nosem do chusteczki (jak finał w sedesie) |
-
-## Oddech (wszystkie poziomy)
-
-Cykl ok. 5 s: wdech = prąd powietrza do przodu (szybciej), wydech = pod prąd (wolniej). Mały wskaźnik w HUD (płuca się nadymają).
-Muzyka oddycha razem z grą (narastanie przy wdechu).
-
-## Muzyka (lib/audio/songs.js)
-
-Bez bicia serca (to znak brzucha). Nowy instrument: flet (dmuchany, z szumem powietrza) i „oddech” — szum narastający i opadający w rytmie oddechu.
-- `breeze` — tchawica: flet, harfa, 90 BPM, D-dur lidyjski (jasno, przestronnie)
-- `bubbles` — oskrzela: kalimba + pizzicato, skocznie (runda 2)
-- `alveoli` — pęcherzyki i finał: dzwonki, flet, chór-pad (runda 3)
+| 1 | **Pęcherzyki** ✅ | kieszonki jak kiść winogron, naczynia, oskrzeliki zbiegają się (rura coraz szersza, wloty bocznych gałązek) | **jazda w bańkach**: wpływasz w bańkę, wydech niesie 60 jednostek, w środku nic nie rani, bańka taranuje małe bakterie; mini-szef Wirus Grypy | rura płynie dalej (duże oskrzele) |
+| 2 | **Oskrzela i tchawica** ✅ | podkowy chrząstki, dywan rzęsek | **kaszel** co ~10 s: „Uwaga, kaszel!”, ściany się zaciskają, wystrzał do przodu; flegma jedzie z nami; chmurki dymu; mini-szef bąbel | **krtań** — dwie struny głosowe się rozchylają |
+| 3 | **Gardło i nos** (następna runda) | nagłośnia, jama nosa z małżowinami | nagłośnia otwiera się i zamyka (przemknąć w porę), slalom między małżowinami, las włosków w nosie, gile | **„Apsik!”** — wystrzał z nosa do chusteczki |
 
 ## Rundy
 
-1. Menu z dwoma rzędami (Brzuszek i Ząbki), przełączanie trasy, mapa płuc na sylwetce, poziom 1 (pierścienie, kolory, rytm oddechu, śluz na rzęskach), muzyka `breeze`.
-2. Oskrzela: rozwidlenia, zwężanie, bąbelki-windy, bąbelki tlenu do zbierania, wirus grypy.
-3. Pęcherzyki: kiście, krwinki, oddawanie tlenu, finał „Apsik!”.
+1. ✅ Menu z rzędami, przełączanie trasy, mapa płuc, pierwsza tchawica (za bardzo jak przełyk — przerobiona w rundzie 2).
+2. ✅ Odwrócony kierunek, pęcherzyki z bańkami, oskrzela i tchawica z kaszlem i krtanią, nowi wrogowie, nowa muzyka.
+3. Gardło i nos: nagłośnia, małżowiny, włoski, gile, finał „Apsik!” do chusteczki.
 
 Każda runda: test bota i bez gracza, zero przenikań, zrzuty, artefakt.

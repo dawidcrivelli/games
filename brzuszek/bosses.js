@@ -17,7 +17,7 @@ const BOSS_INFO = {
 };
 const ADULT_HP = 1.4;
 function spawnBoss(p) {
-  const kind = p.boss, I = BOSS_INFO[kind], e = { kind: 'boss', boss: kind, mini: !!p.mini, s: p.s, th: 0, d: 2, t: 0, solid: true, bad: true, heavy: kind !== 'tapeworm', arena: true, phase: 'wait', name: I.name };
+  const kind = p.boss, I = BOSS_INFO[kind], e = { kind: 'boss', boss: kind, mini: !!p.mini, s: p.s, th: 0, d: 2, t: 0, solid: true, bad: true, heavy: kind !== 'tapeworm', arena: true, phase: 'wait', name: (LV().names || {})[kind] || I.name };      // names: inna nazwa szefa na poziomie (np. płuca)
   e.hp = e.hp0 = Math.round(I.hp*(G.adult && I.hp < 1e8 ? ADULT_HP : 1));
   if (kind === 'helico') { e.m = mkSpiral(3); e.d = 6; }
   else if (kind === 'tapeworm') { e.m = mkTapeHead(); e.m.g.scale.setScalar(1.7); e.m.r *= 1.7; e.s = -14; e.phase = 'chase'; e.d = gutR(0)*.6; e.parts = []; e.trail = [];
@@ -26,7 +26,7 @@ function spawnBoss(p) {
   else if (kind === 'chase') { e.m = mkPoop(2.6, 'grin'); e.s = p.s; e.d = 99; e.phase = 'chase'; e.bad = false; }
   else if (kind === 'queen') { e.m = mkQueen(); e.m.g.scale.setScalar(2.3); e.m.r *= 2.3; e.d = 3; }
   else if (kind === 'armor') { e.m = mkArmor(2.1); e.d = 3; e.shieldTh = 0; }
-  else if (kind === 'virusKing') { e.m = mkVirus(); e.m.g.scale.setScalar(2.5); e.m.r *= 2.5; e.d = 3; }
+  else if (kind === 'virusKing') { const sk = (LV().skins || {}).virusKing; e.m = sk ? SKIN_MK[sk]() : mkVirus(); e.m.g.scale.setScalar(2.5); e.m.r *= 2.5; e.d = 3; }
   else if (kind === 'wormMom') { e.m = mkWormMom(); e.m.g.scale.setScalar(2.4); e.m.r *= 2.4; e.d = 1; e.ext = 0; e.hole = 2; e.holes = []; e.cyc = 0; }
   else if (kind === 'bubble') { e.gas = !!p.gas; e.m = mkBubbleBoss(e.gas); e.m.g.scale.setScalar(2.3); e.m.r *= 2.3; e.d = 3; e.name = e.gas ? 'Bąbel gazów' : 'Bąbel powietrza'; }
   e.r = e.m.r; e.sc0 = e.m.g.scale.x; scene.add(e.m.g); ents.push(e); if (e.mini) G.mini = e; else G.boss = e; entPos(e); return e;

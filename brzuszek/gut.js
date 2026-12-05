@@ -67,8 +67,9 @@ function gutPath(D, lv) {
 const smooth = (a, b, x) => { const t = clamp((x - a)/(b - a), 0, 1); return t*t*(3 - 2*t); };
 // promień bazowy (bez fałd): poszerzenie żołądka, zwężenie przy zwieraczu na końcu
 function baseR(D, L, s) {
-  let R = D.R; if (D.bulge) { const [a, b, Rm] = D.bulge, f = s/L; R += (Rm - D.R)*smooth(a - .1, a + .08, f)*(1 - smooth(b - .08, b + .1, f)); }
-  const e = L - s; if (e < 30) R *= .55 + .45*smooth(4, 30, e);
+  let R = D.R + ((D.R1 || D.R) - D.R)*smooth(0, 1, s/L);      // R1: promień na końcu (oskrzeliki zbiegają się w coraz szersze rury)
+  if (D.bulge) { const [a, b, Rm] = D.bulge, f = s/L; R += (Rm - D.R)*smooth(a - .1, a + .08, f)*(1 - smooth(b - .08, b + .1, f)); }
+  const e = L - s; if (e < 30 && D.end !== 'open') R *= .55 + .45*smooth(4, 30, e);
   return R;
 }
 // fałdy: mnożnik promienia i „jasność grzbietu” (do kolorów wierzchołków: doliny ciemniejsze)
@@ -79,6 +80,8 @@ function foldAt(D, s, th) {
   else if (D.fold === 'plicae') { ridge = Math.pow(.5 + .5*Math.cos(s*TAU/3.4 + Math.sin(th*2 + s*.02)*.9), 7); k -= .2*ridge; }
   else if (D.fold === 'haustra') { const ph = s*TAU/10, sac = .5 - .5*Math.cos(ph); ridge = Math.pow(1 - sac, 6); const tn = Math.pow(.5 + .5*Math.cos(3*th + .5), 14);
     k += .14*sac - .2*ridge - .07*tn; ridge = Math.max(ridge, tn); }
+  else if (D.fold === 'sacs') { const n = Math.max(5, Math.round(TAU*D.R/4.2)), u = s/4.2 + Math.sin(th*3)*.3, v = th*n/TAU + Math.floor(u)*.5;      // pęcherzyki: kieszonki jak kiść winogron, cienkie przegrody
+    const cell = Math.pow((.5 - .5*Math.cos(u*TAU))*(.5 - .5*Math.cos(v*TAU)), .45); ridge = Math.pow(1 - cell, 3); k += .17*cell - .03; }
   else if (D.fold === 'rings') { const back = smooth(.55, .95, Math.abs(Math.cos(th*.5)));      // tchawica: podkowy chrząstki co 3,6, z tyłu (u góry) przerwa — gładka błona
     ridge = Math.pow(.5 + .5*Math.cos(s*TAU/3.6 + Math.sin(th*1.5)*.25), 5)*(1 - back); k -= .1*ridge - .02*back; }
   k += .025*Math.sin(th*13 + s*.7)*Math.sin(s*.31 + th*5);
@@ -149,15 +152,20 @@ function gutBuild(D, lv, lite) {
         dir.copy(U[i]).multiplyScalar(-Math.cos(th)).addScaledVector(Rt[i], Math.sin(th)); pp.copy(P[i]).addScaledVector(dir, R*.995);
         q.setFromUnitVectors(up, dir.clone().negate()); const z = rr(.75, 1.2); sc.set(z, z*rr(.8, 1.1), z); m4.compose(pp, q, sc); im.setMatrixAt(n++, m4); }
       im.count = n; im.instanceMatrix.needsUpdate = true; const c0 = P[Math.min(N, i0 + CH/2 | 0)]; im.frustumCulled = false; im.userData.c = c0; G.g.add(im); (G.villi = G.villi || []).push(im); } }
+  // --- wloty bocznych oskrzelików (branches: co ile): ciemna dziura z wałem w kolorze ściany, płasko na ścianie — tylko wygląd, nic nie zagradza
+  if (D.branches) { const hm = new T.MeshBasicMaterial({ color: new T.Color(D.fog).multiplyScalar(.6) }), rm = new T.MeshStandardMaterial({ color: new T.Color(D.wall[1]), roughness: .4 }), hg = new T.CircleGeometry(1, 24), rg = new T.TorusGeometry(1, .16, 8, 28), nz = new T.Vector3(0, 0, 1), dir = new T.Vector3();
+    for (let s = 30; s < L - 30; s += D.branches*rr(.8, 1.2)) { const i = Math.round(s/GUT_DS), th = rr(.75, 2.4)*(rnd() < .5 ? -1 : 1), [kf] = foldAt(D, s, th), R = RB[i]*kf*.985, sz = rr(.9, 1.4)*RB[i]/5;
+      dir.copy(U[i]).multiplyScalar(-Math.cos(th)).addScaledVector(Rt[i], Math.sin(th)); const grp = new T.Group(); grp.position.copy(P[i]).addScaledVector(dir, R); grp.quaternion.setFromUnitVectors(nz, dir.clone().negate());
+      const h = new T.Mesh(hg, hm); h.scale.set(sz, sz*1.3, 1); grp.add(h); const r = new T.Mesh(rg, rm); r.scale.set(sz, sz*1.3, sz); grp.add(r); G.g.add(grp); } }
   // --- ostroga tchawicy na końcu: klin dzieli rurę na dwa oskrzela (ciemne wloty po bokach)
   if (D.end === 'carina') { const sC = L - 5, F = gutFrame(sC), R = baseR(D, L, sC), grp = new T.Group(), pm = new T.MeshPhysicalMaterial({ color: new T.Color(D.wall[0]), roughness: .35, clearcoat: .6, clearcoatRoughness: .3 });
     const w = new T.Mesh(new T.SphereGeometry(1, 24, 16), pm); w.scale.set(R*.3, R*1.05, 4.5); w.position.z = 2.5; grp.add(w);
     const hm = new T.MeshBasicMaterial({ color: new T.Color(D.fog).multiplyScalar(.5) }); for (const sx of [-1, 1]) { const h = new T.Mesh(new T.CircleGeometry(R*.5, 28), hm); h.scale.y = 1.25; h.position.set(sx*R*.52, 0, -1.5); h.rotation.y = 0; grp.add(h); }
     grp.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(F.r, F.u, F.t.clone().negate())); grp.position.copy(F.p); G.g.add(grp); G.carina = { s: sC }; }
   // --- zwieracz na końcu: tęczówka z mięsistych płatków
-  if (D.end && D.end !== 'carina') { const sG = L - 13, F = gutFrame(sG), R = baseR(D, L, sG)*1.02, grp = new T.Group(), pm = new T.MeshPhysicalMaterial({ color: new T.Color(D.wall[1]).lerp(new T.Color(D.wall[0]), .4), roughness: .3, clearcoat: 1, clearcoatRoughness: .2 });
-    const petals = []; for (let k = 0; k < 9; k++) { const a = k/9*TAU, piv = new T.Group(); piv.rotation.z = a; const arm = new T.Group(); arm.position.y = R; piv.add(arm);
-      const pet = new T.Mesh(new T.SphereGeometry(1, 16, 12), pm); pet.scale.set(R*.42, R*.62, R*.28); pet.position.y = -R*.55; arm.add(pet); grp.add(piv); petals.push(arm); }
+  if (D.end === 'gate' || D.end === 'out') { const sG = L - 13, F = gutFrame(sG), R = baseR(D, L, sG)*1.02, grp = new T.Group(), pm = new T.MeshPhysicalMaterial({ color: new T.Color(D.wall[1]).lerp(new T.Color(D.wall[0]), .4), roughness: .3, clearcoat: 1, clearcoatRoughness: .2 });
+    const np = D.glottis ? 2 : 9, petals = []; for (let k = 0; k < np; k++) { const a = D.glottis ? PI/2 + k*PI : k/9*TAU, piv = new T.Group(); piv.rotation.z = a; const arm = new T.Group(); arm.position.y = R; piv.add(arm);      // glottis: krtań — dwie struny głosowe (fałdy z boków) zamiast tęczówki
+      const pet = new T.Mesh(new T.SphereGeometry(1, 16, 12), pm); if (D.glottis) { pet.scale.set(R*1.05, R*.56, R*.3); pet.position.y = -R*.5; } else { pet.scale.set(R*.42, R*.62, R*.28); pet.position.y = -R*.55; } arm.add(pet); grp.add(piv); petals.push(arm); }
     const m = new T.Matrix4().makeBasis(F.r, F.u, F.t.clone().negate()); grp.quaternion.setFromRotationMatrix(m); grp.position.copy(F.p); G.g.add(grp);
     G.gate = { s: sG, g: grp, petals, open: 0, R }; }
   return G;
@@ -217,7 +225,7 @@ function gutFrame(s, out) {
 // promień do zabawy: bazowy, ze średnim fałdem i z zaciśnięciem fal
 function gutSqueeze(s) { let q = 0; for (const w of GUT.waves) { const d = (s - w)/5.5; q += Math.exp(-d*d); } return q*.42; }
 // najbliższa możliwa ściana: najgłębszy fałd danego rodzaju (i kosmki) — nic nie wchodzi w ścianę
-const FOLD_MIN = { long: .845, rugae: .895, plicae: .775, haustra: .705, rings: .875 };
+const FOLD_MIN = { long: .845, rugae: .895, plicae: .775, haustra: .705, rings: .875, sacs: .96 };
 function gutR(s) { const x = clamp(s/GUT_DS, 0, GUT.N), i = Math.min(GUT.N - 1, Math.floor(x)); const R = GUT.RB[i] + (GUT.RB[i + 1] - GUT.RB[i])*(x - i);
   return R*((FOLD_MIN[GUT.D.fold] || .9) - gutSqueeze(s)) - (GUT.D.villi ? 1.15 : 0); }
 // punkt w rurze: s, kąt (0 = dno), odległość od ściany do środka (d) — out: Vector3
