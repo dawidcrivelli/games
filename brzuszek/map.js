@@ -38,7 +38,7 @@ function mapBg(w, h, big, crop) {
   g.fillStyle = '#ff9ab0'; g.strokeStyle = '#a84060'; sm(BODY.stomach); g.fill(); g.stroke();                       // żołądek
   g.fillStyle = '#ffd8cc'; g.strokeStyle = '#d89088'; sm(BODY.gut); g.fill(); g.stroke();                            // tło zwojów jelita cienkiego
   tube(ROUTE[2].pts, 3, '#ffb4a4', '#b05a60');                                                                       // jelito cienkie
-  const colon = ROUTE[3].pts.concat(ROUTE[4].pts); tube(colon, 6.2, '#e0a878', '#8a5030');                            // jelito grube + odbytnica
+  tube(ROUTE[3].pts, 6.2, '#e0a878', '#8a5030');                            // jelito grube + odbytnica
   g.strokeStyle = 'rgba(120,64,36,.6)'; g.lineWidth = lw; for (let i = 3; i < ROUTE[3].pts.length - 1; i += 3) { const [x0, y0] = ROUTE[3].pts[i - 1], [x1, y1] = ROUTE[3].pts[i + 1], dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, [x, y] = ROUTE[3].pts[i];
     g.beginPath(); g.moveTo(X(x - dy/L*3), Y(y + dx/L*3)); g.lineTo(X(x + dy/L*3), Y(y - dx/L*3)); g.stroke(); }       // hałstry: poprzeczne przewężenia
   g.globalAlpha = .92; g.fillStyle = '#b0503c'; g.strokeStyle = '#6a2a20'; sm(BODY.liver); g.fill(); g.stroke(); g.globalAlpha = 1;      // wątroba nachodzi na żołądek
@@ -60,7 +60,7 @@ function mapDraw(ctx, w, h, lv, f, o = {}) {
   for (let i = 0; i < lv; i++) line(ROUTE[i].pts, MAP_COL[i], Math.max(2, k*1.3));
   if (f > 0) { const r = ROUTE[lv], L = r.len[r.len.length - 1]*f, pts = r.pts.filter((p, j) => r.len[j] <= L); pts.push(routeAt(lv, f)); line(pts, MAP_COL[lv], Math.max(2, k*1.5)); }
   if (o.big) {      // przystanki poziomów: numer w kółku na początku odcinka, gwiazdki
-    LEVELS.forEach((d, i) => { const [x, y] = routeAt(i, .5), X = ox + x*k + (i === 2 ? 0 : i === 3 ? -8*k : 7*k), Y = oy + y*k;
+    LEVELS.forEach((d, i) => { const [x, y] = routeAt(i, i === 3 ? .72 : .5), X = ox + x*k + (i === 2 ? 0 : 7*k), Y = oy + y*k;
       ctx.fillStyle = MAP_COL[i]; ctx.strokeStyle = '#3a1428'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X, Y, 4.2*k, 0, TAU); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.font = `800 ${5*k}px "Lilita One","Baloo 2",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = '#3a1428'; ctx.lineWidth = 3; ctx.strokeText(i + 1, X, Y + .3*k); ctx.fillText(i + 1, X, Y + .3*k); });
   }

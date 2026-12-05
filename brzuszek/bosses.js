@@ -23,7 +23,7 @@ function spawnBoss(p) {
   else if (kind === 'tapeworm') { e.m = mkTapeHead(); e.m.g.scale.setScalar(1.7); e.m.r *= 1.7; e.s = -14; e.phase = 'chase'; e.d = gutR(0)*.6; e.parts = []; e.trail = [];
     for (let i = 0; i < 26; i++) { const sg = mkTapeSeg(i); scene.add(sg); e.parts.push(sg); } }
   else if (kind === 'plug') { e.m = mkPoop(2.7, 'angry'); e.d = 99; }
-  else if (kind === 'chase') { e.m = mkPoop(2.6, 'grin'); e.s = -30; e.d = 99; e.phase = 'chase'; e.bad = false; }
+  else if (kind === 'chase') { e.m = mkPoop(2.6, 'grin'); e.s = p.s; e.d = 99; e.phase = 'chase'; e.bad = false; }
   else if (kind === 'queen') { e.m = mkQueen(); e.m.g.scale.setScalar(2.3); e.m.r *= 2.3; e.d = 3; }
   else if (kind === 'armor') { e.m = mkArmor(2.1); e.d = 3; e.shieldTh = 0; }
   else if (kind === 'virusKing') { e.m = mkVirus(); e.m.g.scale.setScalar(2.5); e.m.r *= 2.5; e.d = 3; }
@@ -55,7 +55,7 @@ function bossUpdate(e, dt) {
   } else if (e.boss === 'plug') { e.d = 99; e.th = 0;
   } else if (e.boss === 'chase') {      // wielka kupa toczy się za łodzią (odbytnica)
     const want = sub.s - (chaserWait() ? 26 : sub.v > 10 ? 20 : 11), vv = clamp((want - e.s)*1.1, 0, 14); e.s = Math.max(e.s + vv*dt, -40); e.th = sub.th*.5; e.m.g.rotation.x -= vv*dt*.25;
-    if (!e.told && sub.s > 25) { e.told = 1; say('Wielka kupa toczy się za nami! Uciekaj do wyjścia!'); BZ.roar(); }
+    if (!e.told && sub.s > 25) { e.told = 1; say(LV().chaseSay || 'Wielka kupa toczy się za nami! Uciekaj do wyjścia!'); BZ.roar(); }
   } else if (e.boss === 'queen') {
     if (e.phase === 'fight') { e.th = Math.sin(t*.6)*.8; e.d = gutR(e.s)*.5 + Math.sin(t*1.1)*.6; e.s = e.s0 + Math.sin(t*.4)*2;
       if ((e.spit = (e.spit === undefined ? 1.5 : e.spit) - dt) <= 0) { e.spit = G.adult ? 1.6 : 2.4; const m = spawnEnt({ kind: 'staphMini', s: e.s - e.r - .6, th: e.th + rr(-.4, .4), d: e.d }); m.vs = -7; m.homing = true; BZ.pop(.8); }

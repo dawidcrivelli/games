@@ -238,7 +238,7 @@ function startLevel(lv) {
     heat: 0, hot: 0, firedT: 0, scrapeT: 0, scrapeFx: 0, spoken: new Set(), appx: null, appxStars: 0, overheats: 0, slowT: 0, acidT: 0, acidTime: 0, bumps: 0, helpArmy: 0 });
   $('fire').classList.remove('hot'); $('fireL').classList.remove('hot');
   Object.assign(SUBS, { s: 3, th: 0, thV: 0, v: 5, inv: 0, fireT: 0 });
-  planLevel(G.lv); forkInit(D); if (D.boss === 'tapeworm') spawnBoss({ boss: 'tapeworm', s: 0 }); if (D.chase) spawnBoss({ boss: 'chase', s: -30 });
+  planLevel(G.lv); forkInit(D); if (D.boss === 'tapeworm') spawnBoss({ boss: 'tapeworm', s: 0 }); if (D.chase && !D.chaseAt) spawnBoss({ boss: 'chase', s: -30 }); G.chased = false;
   $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; $('bossBar').hidden = true; $('glass').innerHTML = ''; ctrlUI(); setCamUI(); hudPower(); hudBump('vits'); hudBump('kills');
   camSnap = true; driveSub(0); updateCamera(0); warmShaders(); BZ.ambient(true); musicStart(D); banner(`${G.lv + 1}. ${D.name}`); BZ.gulp(); if (G.lv === 1) G.later.push({ t: G.t + 1.2, fn: () => SFX.burp() });
   G.later.push({ t: G.t + 1.6, fn: () => say(D.say, true, true) });
@@ -259,6 +259,7 @@ function update(dt) {
   for (const k in G.pu) if (G.pu[k] > 0) { G.pu[k] -= dt; if (G.pu[k] <= 0) { G.pu[k] = 0; hudPower(); } } if ((G.hudT = (G.hudT || 0) - dt) <= 0) { G.hudT = .5; hudPower(); }
   G.vitT -= dt; G.shake = Math.max(0, G.shake - dt*2.5);
   const fb = fightBoss(); if (fb && fb.arena) { G.bossT += dt; const lim = fb.mini ? (G.adult ? 60 : 40) : 75; if (G.bossT > lim && !G.helpArmy) { G.helpArmy = 1; say('Dobre bakterie przypłynęły na pomoc!'); for (let i = 0; i < 8; i++) G.later.push({ t: G.t + i*.6, fn: () => { const b = fightBoss(); if (b) hitEnt(b, Math.ceil(b.hp0/5), true); } }); } }
+  const D0 = LV(); if (D0.chaseAt && !G.chased && !G.appx && SUBS.s > GUT.L*D0.chaseAt) { G.chased = true; spawnBoss({ boss: 'chase', s: SUBS.s - 40 }); if (D0.chaseSong && SONG.playing()) SONG.play(SONGS[D0.chaseSong]); }      // pościg dopiero w odbytnicy (końcówka poziomu)
   // koniec: zwieracz otwiera się, gdy łódź blisko i nie ma szefa
   const gate = GUT.gate; if (gate) { const near = SUBS.s > gate.s - 26 && !(G.boss && G.boss.boss !== 'chase'); if (near && gate.open === 0) { BZ.squish(); say(LV().end === 'out' ? 'Wyjście! Trzymaj się!' : 'Zwieracz się otwiera — płyniemy dalej!'); }
     gate.open = clamp(gate.open + (near ? dt*.8 : -dt*.5), 0, 1); if (SUBS.s > gate.s + 2 && !G.ending) { G.ending = true; G.endT = 0; } }

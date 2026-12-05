@@ -8,7 +8,7 @@
 // fold: 'long' (podłużne fałdy przełyku), 'rugae' (pomarszczony żołądek), 'plicae' (okrągłe fałdy jelita cienkiego), 'haustra' (garby jelita grubego)
 // liquid: kolor i świecenie strumienia na dnie; fog: kolor mgły / tła; wall: kolory tkanki (jasny, ciemny, naczynia)
 // mix: wagi rodzajów bakterii; every: co ile jednostek trasy następna grupa; good: udział dobrych bakterii
-// song: utwór z lib/audio/songs.js (SONGS[song], muzyka poziomu); fork: złote drzwi do wyrostka (pokój bonusowy, appendix.js) — s, kąt; folds: [min, max] odstęp fałd z dziurą (obstacles.js; teraz w żadnym poziomie — nie do przejścia żyroskopem); thieves: ile złodziejek witaminek; mini: mini-szef w połowie (miniGas: bąbel gazów); boss: szef na końcu
+// chase: wielka kupa goni od tyłu (chaseAt — od jakiej części trasy, wtedy chaseSay i utwór chaseSong); song: utwór z lib/audio/songs.js (SONGS[song], muzyka poziomu); fork: złote drzwi do wyrostka (pokój bonusowy, appendix.js) — s, kąt; folds: [min, max] odstęp fałd z dziurą (obstacles.js; teraz w żadnym poziomie — nie do przejścia żyroskopem); thieves: ile złodziejek witaminek; mini: mini-szef w połowie (miniGas: bąbel gazów); boss: szef na końcu
 const LEVELS = [
   { id: 'przelyk', song: 'harp', name: 'Przełyk', len: 560, R: 5.4, fold: 'long', slope: -.3, wind: .25,
     wall: ['#f4a3a8', '#c8566a', '#9a2a52'], sss: 0xff6a80, fog: 0x3a0c1c, liquid: { c: 0xd8f0ff, a: .35, glow: .2 }, rough: .32,
@@ -25,16 +25,12 @@ const LEVELS = [
     mix: { rod: 2, staph: 2, strep: 3, virus: 1, slime: 1, dodger: 2, armor: 1 }, every: 38, good: .18, food: ['pea', 'corn'], jets: true, vitaminsX: 1.6, boss: 'tapeworm', end: 'gate',
     thieves: 3, mini: 'virusKing',
     say: 'Jelito cienkie: las kosmków! Tutaj ciało łapie witaminki — zbierz jak najwięcej.' },
-  { id: 'grube', song: 'pulse', name: 'Jelito grube', len: 660, R: 6.6, fold: 'haustra', slope: 0, wind: .5, corners: [.12, .55],
+  { id: 'grube', song: 'pulse', name: 'Jelito grube', len: 820, R: 6.6, fold: 'haustra', slope: -.03, wind: .45, corners: [.12, .5],
     wall: ['#d9a07a', '#a8604a', '#6e3a2a'], sss: 0xd07a50, fog: 0x22120a, liquid: { c: 0x8a5a26, a: .9, glow: 0 }, rough: .42,
-    mix: { rod: 2, staph: 1, strep: 1, worm: 3, slime: 2, armor: 1, dodger: 1 }, every: 40, good: .4, food: [], gas: true, poop: true, boss: 'plug', end: 'gate',
-    thieves: 2, mini: 'bubble', miniGas: true, fork: { s: 60, th: 1 },
+    mix: { rod: 2, staph: 1, strep: 1, worm: 3, slime: 2, armor: 1, dodger: 1, virus: 1 }, every: 40, good: .35, food: [], gas: true, poop: true, end: 'out',
+    thieves: 2, mini: 'wormMom', fork: { s: 60, th: 1 }, chase: 'poop', chaseAt: .62, chaseSong: 'finale',
+    chaseSay: 'Odbytnica! Coś wielkiego toczy się za nami… Szybko, do wyjścia!',
     say: 'Jelito grube! Tu mieszka mnóstwo dobrych bakterii — tych niebieskich i różowych nie strzelaj. Bańki gazu dają turbo!' },
-  { id: 'odbytnica', song: 'finale', name: 'Odbytnica', len: 420, R: 6, fold: 'haustra', slope: -.08, wind: .3,
-    wall: ['#d49a80', '#9c5848', '#64302a'], sss: 0xd07060, fog: 0x1c0c08, liquid: { c: 0x7a4a1e, a: .9, glow: 0 }, rough: .4,
-    mix: { rod: 1, worm: 2, slime: 2, virus: 1, dodger: 1 }, every: 44, good: .2, food: [], gas: true, chase: 'poop', end: 'out',
-    mini: 'wormMom',
-    say: 'Ostatni odcinek! Coś wielkiego toczy się za nami… Szybko, do wyjścia!' },
 ];
 
 // ---------- mapa: sylwetka i narządy (układ 100 × 170) ----------
@@ -64,8 +60,7 @@ const ROUTE_PARTS = (() => {
     { lv: 0, pts: [[50, 22.6], [50, 30], [50.5, 42], [52, 55], [55, 65]] },                                        // przełyk
     { lv: 1, pts: [[55, 65], [60, 63], [65.5, 66.5], [66.5, 76], [62.5, 84.5], [56, 88], [51, 88]] },                     // żołądek
     { lv: 2, pts: [[51, 88], [45.5, 88.5], [43, 94], [45.5, 99.5], [52.5, 100], [57, 98], [60, 100.5]].concat(coils, [[39, 129], [37, 130.5]]) },   // dwunastnica + zwoje
-    { lv: 3, pts: [[37, 130.5], [35, 124], [34.5, 110], [35, 97], [39, 91.5], [50, 96], [61, 92], [65.5, 92.5], [66, 104], [65.5, 119], [63.5, 127.5], [58, 132], [54, 130.5], [51, 134]] },   // okrężnica + esica
-    { lv: 4, pts: [[51, 134], [50, 141], [50, 149]] },                                                         // odbytnica → odbyt
+    { lv: 3, pts: [[37, 130.5], [35, 124], [34.5, 110], [35, 97], [39, 91.5], [50, 96], [61, 92], [65.5, 92.5], [66, 104], [65.5, 119], [63.5, 127.5], [58, 132], [54, 130.5], [51, 134], [50, 141], [50, 149]] },   // okrężnica + esica + odbytnica → odbyt
   ];
 })();
 function catmull2(pts, per) {
