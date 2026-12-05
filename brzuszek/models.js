@@ -192,7 +192,14 @@ function mkPoop(sz = 1, mood = 'happy') {
   return { g, E, r: 1.6*sz, parts, anim(t) { g.children.forEach((c, i) => { if (c.geometry && c.geometry.type === 'TorusGeometry') c.rotation.z = Math.sin(t*2 + i)*.08; }); } };
 }
 // ---------- jedzenie, witaminki, power-upy ----------
-const FOODM = { crust: gloss(0xe0a050, { roughness: .6 }), cheese: gloss(0xffd84a, { roughness: .4 }), pep: gloss(0xd8342a), green: gloss(0x3cb43a, { roughness: .5 }), greenL: gloss(0x7ad84a), stem: gloss(0x9ad87a), corn: gloss(0xffd23a), banana: gloss(0xfff2b8, { roughness: .5 }) };
+const FOODM = { crust: gloss(0xe0a050, { roughness: .6 }), cheese: gloss(0xffd84a, { roughness: .4 }), pep: gloss(0xd8342a), green: gloss(0x3cb43a, { roughness: .5 }), greenL: gloss(0x7ad84a), stem: gloss(0x9ad87a), corn: gloss(0xffd23a), banana: gloss(0xfff2b8, { roughness: .5 }),
+  dust: gloss(0x9a96a0, { roughness: .95, clearcoat: 0 }), dustF: gloss(0xc8c4cc, { roughness: 1, clearcoat: 0 }), pollen: gloss(0xffc21a, { roughness: .55, clearcoat: .3, emissive: 0x2a1800 }),
+  phlegm: gloss(0xc8d860, { roughness: .12, transparent: true, opacity: .78, emissive: 0x141a00 }) };
+// drogi oddechowe: kłaczek kurzu (szary, puchaty), ziarno pyłku (żółta kulka w kolcach), grudka flegmy (żółtozielona, szklista)
+const POLLEN_G = (() => { const ico = new T.IcosahedronGeometry(1, 1), v = ico.attributes.position, seen = new Set(), parts = [new T.SphereGeometry(.5, 16, 12).toNonIndexed()], up = new T.Vector3(0, 1, 0), d = new T.Vector3(), q = new T.Quaternion(), M4 = new T.Matrix4();
+  for (let i = 0; i < v.count; i++) { d.fromBufferAttribute(v, i).normalize(); const k = d.toArray().map(x => x.toFixed(3)).join(); if (seen.has(k)) continue; seen.add(k);
+    const c = new T.ConeGeometry(.09, .3, 5); c.translate(0, .6, 0); q.setFromUnitVectors(up, d); c.applyMatrix4(M4.makeRotationFromQuaternion(q)); parts.push(c.toNonIndexed()); }
+  return mergeGeos(parts); })(), PHLEGM_G = lumpGeo(.7, .2, .35, 21, 1.8);
 function mkFood(kind) {
   const g = new T.Group();
   if (kind === 'pizza') { const w = mesh(new T.CylinderGeometry(1.6, 1.6, .22, 3, 1, false, 0, .8), FOODM.cheese, 0, 0, 0, g); w.rotation.z = PI/2; mesh(new T.TorusGeometry(1.6, .14, 6, 8, .8), FOODM.crust, 0, 0, 0, w).rotation.x = PI/2;
@@ -200,9 +207,13 @@ function mkFood(kind) {
   else if (kind === 'broccoli') { mesh(new T.CylinderGeometry(.22, .3, 1, 10), FOODM.stem, 0, -.4, 0, g); [[0, .4, 0, .55], [.45, .2, .1, .4], [-.42, .22, .05, .42], [.1, .25, .42, .38], [-.1, .3, -.4, .4], [.2, .6, -.1, .35]].forEach(p => sph(p[3], FOODM.green, p[0], p[1], p[2], g, true)); }
   else if (kind === 'pea') { sph(.5, FOODM.greenL, 0, 0, 0, g); }
   else if (kind === 'corn') { const m = sph(.45, FOODM.corn, 0, 0, 0, g); m.scale.set(1, .8, .9); }
+  else if (kind === 'dust') { const c = new T.Mesh(LUMP_S[2], FOODM.dust); c.scale.set(.6, .45, .55); g.add(c); const f = new T.Mesh(FUZZ_S[2], FOODM.dustF); f.scale.set(.95, .75, .85); g.add(f);
+    for (let i = 0; i < 3; i++) { const s = new T.Mesh(FUZZ_S[i], FOODM.dustF); s.scale.setScalar(.45); s.position.set(Math.cos(i*2.1)*.55, (i - 1)*.22, Math.sin(i*2.1)*.45); g.add(s); } }      // bez rr(): model tworzony też przy rozgrzewaniu shaderów — nie może przesuwać losowania poziomu
+  else if (kind === 'pollen') g.add(new T.Mesh(POLLEN_G, FOODM.pollen));
+  else if (kind === 'phlegm') { const m = new T.Mesh(PHLEGM_G, FOODM.phlegm); m.scale.set(1.1, .8, 1); g.add(m); }
   else if (kind === 'banana') { const m = mesh(new T.CylinderGeometry(.8, .8, .4, 20), FOODM.banana, 0, 0, 0, g); m.rotation.x = PI/2; }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  return { g, r: kind === 'pizza' ? 1.4 : kind === 'broccoli' ? 1 : .6, anim(t) { g.rotation.y += .01; g.rotation.x = Math.sin(t*.8)*.3; } };
+  return { g, r: kind === 'pizza' ? 1.4 : kind === 'broccoli' || kind === 'dust' ? 1 : kind === 'phlegm' ? .85 : kind === 'pollen' ? .75 : .6, anim(t) { g.rotation.y += .01; g.rotation.x = Math.sin(t*.8)*.3; } };
 }
 const VIT = [{ k: 'A', c: 0xff6a2a }, { k: 'B', c: 0xffd23a }, { k: 'C', c: 0xff9a1a }, { k: 'D', c: 0x4aa8ff }];
 // witaminka: kapsułka pół kolorowa, pół biała, w poprzek widoku; obraca się jak wskazówka wokół osi patrzenia — z każdej strony widać kształt kapsułki
@@ -216,6 +227,12 @@ function mkVit(i) {
   const glow = new T.Sprite(new T.SpriteMaterial({ map: GLOW_TEX(), color: c, transparent: true, opacity: .18, depthWrite: false, blending: T.AdditiveBlending })); glow.scale.setScalar(1.6); glow.position.z = .35; g.add(glow);      // poświata za kapsułką
   return { g, r: .6, anim(t) { p.rotation.set(Math.sin(t*2 + ph)*.35, 0, ph + t*1.3); } };
 }
+// bąbelek tlenu (znajdźka w płucach zamiast witaminki): przezroczysta błękitna bańka z odblaskiem, w środku dwie złączone kulki (cząsteczka O₂)
+const O2_M = new T.MeshPhysicalMaterial({ color: 0x9ad8ff, emissive: 0x0a3a6a, transparent: true, opacity: .38, roughness: .05, clearcoat: 1, depthWrite: false }), O2_IN = gloss(0x3aa0ff, { emissive: 0x0a4a9a, roughness: .3 });
+function mkO2(i) { const g = new T.Group(), p = new T.Group(), ph = i*1.7, b = sph(.5, O2_M, 0, 0, 0, g); b.renderOrder = 3; sph(.1, MAT.lamp, -.2, .22, .38, g, true);
+  sph(.17, O2_IN, -.12, 0, 0, p, true); sph(.17, O2_IN, .12, 0, 0, p, true); g.add(p);
+  const glow = new T.Sprite(new T.SpriteMaterial({ map: GLOW_TEX(), color: 0x6ac0ff, transparent: true, opacity: .2, depthWrite: false, blending: T.AdditiveBlending })); glow.scale.setScalar(1.7); glow.position.z = -.3; g.add(glow);
+  return { g, r: .6, anim(t) { p.rotation.set(0, 0, ph + t*1.5); g.scale.setScalar(1 + Math.sin(t*3 + ph)*.05); } }; }
 let _glowTex = null;
 // złota gwiazdka (skarb w wyrostku): wypukła, świeci, kręci się; też jako znak nad drzwiami do wyrostka
 const STAR_M = gloss(0xffc83a, { emissive: 0x8a5200, roughness: .25, metalness: .3 });

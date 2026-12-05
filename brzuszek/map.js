@@ -1,14 +1,14 @@
 'use strict';
 // Mikro-Doktor: Brzuszek — mapa ciała na płótnie 2D jak w podręczniku: sylwetka, płuca, serce, przełyk, wątroba z pęcherzykiem, trzustka, żołądek, jelita, trasa (przebyta w kolorze) i kropka łodzi.
 // mapDraw(ctx, w, h, lv, f, o) — rysuje całość (o.big: duża mapa w menu z numerami poziomów, o.crop: kadr gry — tułów bez rąk, o.t: czas do pulsowania).
-// wymaga: BODY, ROUTE, LEVELS, routeAt (brzuszek/route.js), clamp (lib/common/math.js)
+// wymaga: BODY, ROUTE, LEVELS, PATH, PATHS, routeAt (brzuszek/route.js), clamp (lib/common/math.js)
 
-const MAP_COL = ['#ff8fa8', '#ff7a9a', '#ffc04a', '#c88a52', '#a86a3a'];      // kolor odcinka trasy (poziomu)
+const MAP_COL = PATHS.brzuch.col.slice();      // kolor odcinka trasy (poziomu) — bieżącej trasy (setPath)
 const _mapBgs = {};
 // kadr: cała sylwetka (menu, koniec poziomu) albo w grze tylko tułów od głowy do miednicy, bez rąk — trasa większa
 const MAP_VIEW = { full: { x: 0, y: 0, w: 100, h: 170 }, crop: { x: 22, y: 4, w: 56, h: 150 } };
 function mapBg(w, h, big, crop) {
-  const key = w + 'x' + h + big + crop; if (_mapBgs[key]) return _mapBgs[key];
+  const key = PATH + w + 'x' + h + big + crop; if (_mapBgs[key]) return _mapBgs[key];
   const V = MAP_VIEW[crop ? 'crop' : 'full'], c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), k = Math.min(w/V.w, h/V.h), ox = (w - V.w*k)/2 - V.x*k, oy = (h - V.h*k)/2 - V.y*k;
   const P = pts => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(ox + x*k, oy + y*k) : g.moveTo(ox + x*k, oy + y*k)); g.closePath(); };
   const sm = pts => { const q = catmull2(pts.concat([pts[0], pts[1]]), 6); P(q.slice(0, q.length - 8)); };
@@ -30,8 +30,9 @@ function mapBg(w, h, big, crop) {
   g.lineWidth = Math.max(1, k*.55); g.beginPath(); g.moveTo(ox + 50*k, oy + 16.5*k); g.lineTo(ox + 49.2*k, oy + 19.3*k); g.lineTo(ox + 50.4*k, oy + 19.5*k); g.stroke();
   g.fillStyle = '#9a3048'; g.beginPath(); g.moveTo(ox + 46.6*k, oy + 20.6*k); g.quadraticCurveTo(ox + 50*k, oy + 21.6*k, ox + 53.4*k, oy + 20.6*k); g.quadraticCurveTo(ox + 50*k, oy + 26*k, ox + 46.6*k, oy + 20.6*k); g.fill(); g.stroke();   // otwarta buzia: wejście trasy
   g.fillStyle = '#c88a7a'; g.beginPath(); g.ellipse(ox + 50*k, oy + 109*k, .9*k, 1.3*k, 0, 0, TAU); g.fill();
-  // narządy jak w podręczniku: płuca i serce w tle, przewód pokarmowy wypełniony, z obrysem
   const lw = Math.max(1, k*.5); g.lineWidth = lw;
+  if (PATHS[PATH].map) { PATHS[PATH].map({ g, k, X, Y, sm, tube, ell, path, lw }); return (_mapBgs[key] = { c, k, ox, oy }); }      // inna trasa rysuje swoje narządy
+  // narządy jak w podręczniku: płuca i serce w tle, przewód pokarmowy wypełniony, z obrysem
   g.globalAlpha = .45; g.fillStyle = '#ffa8b8'; sm(BODY.lungL); g.fill(); sm(BODY.lungR); g.fill(); g.fillStyle = '#d8404a'; sm(BODY.heart); g.fill(); g.globalAlpha = 1;
   tube(ROUTE[0].pts, 2.6, '#ffb0a0', '#a85060');                                                                     // przełyk
   g.fillStyle = '#f2c060'; g.strokeStyle = '#a07020'; sm(BODY.pancreas); g.fill(); g.stroke();                      // trzustka (za żołądkiem)
@@ -55,12 +56,12 @@ function mapDraw(ctx, w, h, lv, f, o = {}) {
   ctx.lineCap = ctx.lineJoin = 'round';
   // cała trasa przerywana, przebyta pełna (poprzednie poziomy + część bieżącego)
   ROUTE.forEach((r, i) => line(r.pts, 'rgba(90,30,50,.55)', Math.max(1, k*.7), [k*1.4, k*1.4]));
-  line(APPX_MAP, 'rgba(90,30,50,.55)', Math.max(1, k*.7), [k*1.4, k*1.4]);       // wyrostek: boczny tunel przy kątnicy
+  if (PATH === 'brzuch') line(APPX_MAP, 'rgba(90,30,50,.55)', Math.max(1, k*.7), [k*1.4, k*1.4]);       // wyrostek: boczny tunel przy kątnicy
   if (o.appx != null) line(APPX_MAP.slice(0, 1 + Math.ceil(o.appx*(APPX_MAP.length - 1))).concat([appxAt(o.appx)]), '#ffc83a', Math.max(2, k*1.3));
   for (let i = 0; i < lv; i++) line(ROUTE[i].pts, MAP_COL[i], Math.max(2, k*1.3));
   if (f > 0) { const r = ROUTE[lv], L = r.len[r.len.length - 1]*f, pts = r.pts.filter((p, j) => r.len[j] <= L); pts.push(routeAt(lv, f)); line(pts, MAP_COL[lv], Math.max(2, k*1.5)); }
   if (o.big) {      // przystanki poziomów: numer w kółku na początku odcinka, gwiazdki
-    LEVELS.forEach((d, i) => { const [x, y] = routeAt(i, i === 3 ? .72 : .5), X = ox + x*k + (i === 2 ? 0 : 7*k), Y = oy + y*k;
+    LEVELS.forEach((d, i) => { const lab = d.mapLab || [i === 3 ? .72 : .5, i === 2 ? 0 : 7], [x, y] = routeAt(i, lab[0]), X = ox + x*k + lab[1]*k, Y = oy + y*k;      // mapLab: [miejsce na odcinku, przesunięcie w bok]
       ctx.fillStyle = MAP_COL[i]; ctx.strokeStyle = '#3a1428'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X, Y, 4.2*k, 0, TAU); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.font = `800 ${5*k}px "Lilita One","Baloo 2",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.strokeStyle = '#3a1428'; ctx.lineWidth = 3; ctx.strokeText(i + 1, X, Y + .3*k); ctx.fillText(i + 1, X, Y + .3*k); });
   }

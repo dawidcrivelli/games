@@ -62,7 +62,10 @@ const angD = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 // ---------- napisy, lektor, baner ----------
 let subT = 0;
-function say(txt, voice = true, pilne = false) { $('sub').textContent = txt; $('sub').hidden = false; subT = Math.max(3.5, txt.length*.075); if (voice) speak(txt, pilne); }
+// w płucach zamiast witaminek zbieramy bąbelki tlenu — wspólne komunikaty (złodziejka, koniec) mówią o nich
+const PATH_TXT = { 'Połknięty bąbel powietrza!': 'Wielki bąbel powietrza zatkał tchawicę!' };
+const pathTxt = t => PATH !== 'pluca' ? t : Object.keys(PATH_TXT).reduce((a, k) => a.split(k).join(PATH_TXT[k]), t).replace(/witaminek/g, 'bąbelków tlenu').replace(/witaminki/g, 'bąbelki tlenu');
+function say(txt, voice = true, pilne = false) { $('sub').textContent = pathTxt(txt); $('sub').hidden = false; subT = Math.max(3.5, txt.length*.075); if (voice) speak(txt, pilne); }
 // lektor: tylko w trybie Dziecko (dorosły czyta napisy); krótsza wersja zdania (napis zostaje pełny); każde zdanie raz na poziom;
 // nie przerywa sam siebie — zwykły komunikat w trakcie mówienia zostaje tylko napisem; pilne (wstęp poziomu, szef, koniec) przerywa
 const VOICE = {
@@ -94,7 +97,7 @@ const VOICE = {
   'Wpływamy do wyrostka! Zbieraj złote gwiazdki.': 'Wyrostek! Zbieraj gwiazdki.', 'Ślepy zaułek — wracamy do jelita grubego!': 'Ślepy zaułek! Wracamy.',
   'Antybiotyk zabił złe bakterie… ale dobre też się przestraszyły! Dlatego antybiotyk bierzemy tylko, kiedy trzeba.': 'Antybiotyk! Dobre bakterie też się przestraszyły.',
 };
-function speak(txt, pilne) { if (G.adult || IS_TEST || !window.speechSynthesis) return; const v = VOICE[txt] || txt; if (G.spoken && G.spoken.has(v)) return;
+function speak(txt, pilne) { if (G.adult || IS_TEST || !window.speechSynthesis) return; const v = pathTxt(VOICE[txt] || txt); if (G.spoken && G.spoken.has(v)) return;
   if (!pilne && (speechSynthesis.speaking || speechSynthesis.pending)) return;
   if (G.spoken) G.spoken.add(v); lektor(v, { pilne: 1 }); }
 function banner(txt, cls) { const d = document.createElement('div'); d.className = 'banner ' + (cls || ''); d.textContent = txt; $('fx').append(d); G.later.push({ t: G.t + 2.6, fn: () => d.remove() }); }
@@ -179,6 +182,10 @@ function curveScrape(dt) { const S = SUBS; if (!S.drift || Math.abs(S.th) < 1.29
   S.v = Math.max(3, S.v - 14*dt); G.scrapeT = (G.scrapeT || 0) + dt; G.shake = Math.max(G.shake, .12);
   if ((G.scrapeFx = (G.scrapeFx || 0) - dt) <= 0) { G.scrapeFx = .25; sparks(S.pos, 3, [1, .7, .5], .4); BZ.squish(); }
   if (!G.said.curve) { G.said.curve = 1; say('Zakręt! Prąd znosi nas na ścianę — skręcaj w drugą stronę.'); } }
+// oddech (drogi oddechowe): cykl BREATH_T s — wdech (f > 0) pcha do przodu i poszerza ściany, wydech wieje pod prąd; wskaźnik w HUD
+const BREATH_T = 5;
+function breathHud(f) { const w = f > 0; $('breathI').style.transform = `scale(${1 + Math.max(0, f)*.35})`; if (G.brW !== w) { G.brW = w; BZ.breath(w); $('breathP').classList.toggle('out', !w);
+  if (!G.said.breath && w) { G.said.breath = 1; G.later.push({ t: G.t + 4, fn: () => say('Wdech — płyniemy z wiatrem! Wydech — trzymaj się, wieje pod prąd.') }); } } }
 function driveSub(dt) {
   const S = SUBS, D = LV(); readInput();
   // w poprzek: przechył ustawia kąt bezwzględnie (ile przechylisz, tak wysoko na ścianie); przyciski / strzałki — kąt względny, łódź zostaje tam,
@@ -190,12 +197,14 @@ function driveSub(dt) {
   // wzdłuż: płynie sama (perystaltyka), gaz / hamulec, turbo, fala z tyłu pcha
   let want = IN.back ? 1.6 : (G.adult ? 6.5 : 5) + IN.fwd*(G.adult ? 8.5 : 8); if (G.slowT > 0) want = Math.min(want, 2.8); if (G.pu.turbo > 0) want = 23;
   for (const w of GUT.waves) if (w < S.s && S.s - w < 8) want = Math.max(want, 14);
+  if (D.breath) { const f = Math.sin(G.t*TAU/BREATH_T); want = Math.max(1.6, want + (f > 0 ? f*4.5 : f*2.4)); GUT.breath = Math.max(0, f)*.045; breathHud(f); }      // wdech pcha, wydech hamuje
   if (G.ending) want = 9;
   const prevS = S.s; S.v += clamp(want - S.v, -9*dt, (G.pu.turbo > 0 ? 14 : 5)*dt); S.s += S.v*dt;
   // granice: szef zagradza drogę, zamknięty zwieracz
   const fb = fightBoss(); if (fb && fb.arena) S.s = Math.min(S.s, fb.s - fb.r - SUB_R - 9);       // arena: szef ~10 przed łodzią
   foldSub(dt, prevS); forkUpdate(dt, prevS);
   if (GUT.gate && GUT.gate.open < .85) S.s = Math.min(S.s, GUT.gate.s - 3.5);
+  if (GUT.carina) S.s = Math.min(S.s, GUT.carina.s - 8);       // ostroga tchawicy: łódź staje przed klinem
   S.s = Math.max(1, S.s); S.inv = Math.max(0, S.inv - dt); S.fireT -= dt;
   // świat: łódź tuż nad ścianą pod kątem th, dziób wzdłuż jelita, dno łodzi do ściany (jak w rynnie)
   const F = gutFrame(S.s, _F0), rad = Math.max(0, gutR(S.s) - SUB_R - .1); gutAt(S.s, S.th, SUB_R + .1, S.pos);
@@ -231,16 +240,16 @@ function updateCamera(dt) {
 // ---------- poziom ----------
 function startLevel(lv) {
   critAudioInit(); if (!IS_TEST) goFS(); G.lv = clamp(lv, 0, LEVELS.length - 1); const D = LV();
-  appxAbort(); clearEnts(); outClear(); const g = gutBuild(D, G.lv, LITE); scene.add(g.g); for (const k in g) if (k === 'waves') g.waves.fill(-99);
+  appxAbort(); clearEnts(); outClear(); const g = gutBuild(D, G.lv, LITE); g.path = PATH; scene.add(g.g); for (const k in g) if (k === 'waves') g.waves.fill(-99);
   scene.fog = new T.FogExp2(D.fog, .022); scene.background = new T.Color(D.fog); hemi.color.set(D.sss).lerp(new T.Color(0xffffff), .5); hemi.groundColor.set(D.fog);
   Object.assign(G, { run: true, paused: false, ended: false, ending: false, out: false, t: 0, later: [], said: {}, sayQ: [], pu: {}, bombs: 0, kills: 0, vits: 0, streak: 0, vitT: 0, hits: 0, lost: 0, goodHit: 0, farts: 0, helpKills: 0,
     shots: 0, pen: 0, penMax: 0, shake: 0, chainId: 0, planI: 0, boss: null, mini: null, bossOn: false, waveT: 3, dropT: 2, bossS: GUT.L - 48, endT: 0, outT: 0,
-    heat: 0, hot: 0, firedT: 0, scrapeT: 0, scrapeFx: 0, spoken: new Set(), appx: null, appxStars: 0, overheats: 0, slowT: 0, acidT: 0, acidTime: 0, bumps: 0, helpArmy: 0 });
+    heat: 0, hot: 0, firedT: 0, scrapeT: 0, scrapeFx: 0, spoken: new Set(), appx: null, appxStars: 0, overheats: 0, slowT: 0, acidT: 0, acidTime: 0, bumps: 0, helpArmy: 0, brW: null });
   $('fire').classList.remove('hot'); $('fireL').classList.remove('hot');
   Object.assign(SUBS, { s: 3, th: 0, thV: 0, v: 5, inv: 0, fireT: 0 });
   planLevel(G.lv); forkInit(D); if (D.boss === 'tapeworm') spawnBoss({ boss: 'tapeworm', s: 0 }); if (D.chase && !D.chaseAt) spawnBoss({ boss: 'chase', s: -30 }); G.chased = false;
-  $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; $('bossBar').hidden = true; $('glass').innerHTML = ''; ctrlUI(); setCamUI(); hudPower(); hudBump('vits'); hudBump('kills');
-  camSnap = true; driveSub(0); updateCamera(0); warmShaders(); BZ.ambient(true); musicStart(D); banner(`${G.lv + 1}. ${D.name}`); BZ.gulp(); if (G.lv === 1) G.later.push({ t: G.t + 1.2, fn: () => SFX.burp() });
+  $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; $('bossBar').hidden = true; $('breathP').hidden = !D.breath; $('vitIco').textContent = PATH === 'pluca' ? '🫧' : '💊'; if (!D.breath) GUT.breath = 0; $('glass').innerHTML = ''; ctrlUI(); setCamUI(); hudPower(); hudBump('vits'); hudBump('kills');
+  camSnap = true; driveSub(0); updateCamera(0); warmShaders(); BZ.ambient(true, !D.breath); musicStart(D); banner(`${G.lv + 1}. ${D.name}`); if (D.breath) BZ.breath(true); else BZ.gulp(); if (D.id === 'zoladek') G.later.push({ t: G.t + 1.2, fn: () => SFX.burp() });
   G.later.push({ t: G.t + 1.6, fn: () => say(D.say, true, true) });
   if (G.ctrl === 'tilt' && !IS_TEST) { tilt.cal = true; enableTilt(TILT_BASE).then(ok => { tilt.on = ok; if (!ok) { G.ctrl = 'buttons'; ctrlUI(); say('Przechylanie nie działa na tym urządzeniu. Włączam przyciski.'); } }); }
 }
@@ -261,6 +270,7 @@ function update(dt) {
   const fb = fightBoss(); if (fb && fb.arena) { G.bossT += dt; const lim = fb.mini ? (G.adult ? 60 : 40) : 75; if (G.bossT > lim && !G.helpArmy) { G.helpArmy = 1; say('Dobre bakterie przypłynęły na pomoc!'); for (let i = 0; i < 8; i++) G.later.push({ t: G.t + i*.6, fn: () => { const b = fightBoss(); if (b) hitEnt(b, Math.ceil(b.hp0/5), true); } }); } }
   const D0 = LV(); if (D0.chaseAt && !G.chased && !G.appx && SUBS.s > GUT.L*D0.chaseAt) { G.chased = true; spawnBoss({ boss: 'chase', s: SUBS.s - 40 }); if (D0.chaseSong && SONG.playing()) SONG.play(SONGS[D0.chaseSong]); }      // pościg dopiero w odbytnicy (końcówka poziomu)
   // koniec: zwieracz otwiera się, gdy łódź blisko i nie ma szefa
+  if (GUT.carina && !G.ending && SUBS.s > GUT.carina.s - 20 && !G.boss) { G.ending = true; G.endT = 0; say('Rozwidlenie! Tu tchawica dzieli się na dwa oskrzela — do prawego i lewego płuca.'); }
   const gate = GUT.gate; if (gate) { const near = SUBS.s > gate.s - 26 && !(G.boss && G.boss.boss !== 'chase'); if (near && gate.open === 0) { BZ.squish(); say(LV().end === 'out' ? 'Wyjście! Trzymaj się!' : 'Zwieracz się otwiera — płyniemy dalej!'); }
     gate.open = clamp(gate.open + (near ? dt*.8 : -dt*.5), 0, 1); if (SUBS.s > gate.s + 2 && !G.ending) { G.ending = true; G.endT = 0; } }
   if (G.ending) { G.endT += dt; if (LV().end === 'out' && G.endT > .6 && !G.out) outStart(); else if (LV().end !== 'out' && G.endT > 1.2) finish(); }
@@ -302,18 +312,24 @@ function outCamera() { const o = OUT.g.position; camera.position.set(o.x, o.y + 
 function outClear() { SUB.g.scale.setScalar(1); if (OUT) scene.remove(OUT.g); G.out = false; G.splashed = G.flushed = 0; G.helpArmy = 0; spot.intensity = LIGHT.spot; glow.intensity = LIGHT.glow; camLight.intensity = LIGHT.cam; }
 
 // ---------- gwiazdki i ekrany ----------
-const PROG = (() => { try { return JSON.parse(localStorage.getItem('brzuszek-postep')) || []; } catch (e) { return []; } })();
+const progLoad = () => { try { return JSON.parse(localStorage.getItem(PATHS[PATH].save)) || []; } catch (e) { return []; } };
+const PROG = progLoad();
 if (Q.has('wszystkie')) LEVELS.forEach((d, i) => PROG[i] = PROG[i] || 1);
+// trasa (ścieżka w menu): podmienia w miejscu poziomy, linię na mapie, kolory i postęp — reszta gry czyta je jak zawsze
+function setPath(id) { if (!PATHS[id]) return; PATH = id; const P = PATHS[id], sw = (a, b) => a.splice(0, a.length, ...b);
+  sw(LEVELS, P.levels); sw(ROUTE, P.route); sw(MAP_COL, P.col); sw(PROG, progLoad()); if (Q.has('wszystkie')) LEVELS.forEach((d, i) => PROG[i] = PROG[i] || 1);
+  G.lv = clamp(G.lv, 0, LEVELS.length - 1); document.body.dataset.path = id; $('pathName').textContent = P.title.toUpperCase();
+  document.querySelectorAll('[data-path]').forEach(b => b.setAttribute('aria-pressed', b.dataset.path === id)); }
 const lvOpen = i => i === 0 || (PROG[i - 1] || 0) > 0;
 function stars() { const kr = G.kills/Math.max(1, G.badTotal), vr = (G.vits + G.lost*.5)/Math.max(1, G.vitTotal), A = G.adult; return 1 + (kr >= (A ? .65 : .45) ? 1 : 0) + (vr >= (A ? .6 : .45) && G.goodHit <= (A ? 1 : 2) && (!A || G.hits <= 8) ? 1 : 0); }
 function finish() {
-  if (G.ended) return; G.ended = true; G.run = false; BZ.stop(); SONG.stop(1.5); BZ.win(); const st = stars(); PROG[G.lv] = Math.max(PROG[G.lv] || 0, st); try { localStorage.setItem('brzuszek-postep', JSON.stringify(PROG)); } catch (e) {}
+  if (G.ended) return; G.ended = true; G.run = false; BZ.stop(); SONG.stop(1.5); BZ.win(); const st = stars(); PROG[G.lv] = Math.max(PROG[G.lv] || 0, st); try { localStorage.setItem(PATHS[PATH].save, JSON.stringify(PROG)); } catch (e) {}
   $('hud').hidden = true; $('cockpit').hidden = true; $('end').hidden = false; LASER.visible = false;
   $('endTitle').textContent = G.lv === LEVELS.length - 1 ? 'Hurra! Cała trasa!' : `${LV().name} — zaliczone!`;
   $('endStars').innerHTML = [0, 1, 2].map(k => SVG.star(k < st, k < st ? 'on' : '')).join('');
-  $('endInfo').innerHTML = `🦠 ${G.kills} złych bakterii${G.helpKills ? ` (+${G.helpKills} zjadły pomocniki)` : ''} &nbsp; 💊 ${G.vits} witaminek &nbsp; 💨 ${G.farts} pierdów${G.goodHit ? ` &nbsp; 😢 ${G.goodHit}× dobra bakteria` : ''}`;
+  $('endInfo').innerHTML = `🦠 ${G.kills} złych bakterii${G.helpKills ? ` (+${G.helpKills} zjadły pomocniki)` : ''} &nbsp; ${PATH === 'pluca' ? `🫧 ${G.vits} bąbelków tlenu` : `💊 ${G.vits} witaminek &nbsp; 💨 ${G.farts} pierdów`}${G.goodHit ? ` &nbsp; 😢 ${G.goodHit}× dobra bakteria` : ''}`;
   $('bNext').hidden = G.lv >= LEVELS.length - 1; drawEndMap();
-  speak(st === 3 ? 'Trzy gwiazdki! Super doktor!' : st === 2 ? 'Dwie gwiazdki! Brawo!' : 'Udało się! Spróbuj zebrać więcej witaminek.', true);
+  speak(st === 3 ? 'Trzy gwiazdki! Super doktor!' : st === 2 ? 'Dwie gwiazdki! Brawo!' : pathTxt('Udało się! Spróbuj zebrać więcej witaminek.'), true);
 }
 function drawEndMap() { const c = $('endMap'), h = Math.round(Math.min(innerHeight*.62, 260)), w = Math.round(h*100/170); c.width = w*2; c.height = h*2; c.style.width = w + 'px'; c.style.height = h + 'px';
   mapDraw(c.getContext('2d'), w*2, h*2, Math.min(G.lv + 1, LEVELS.length - 1), G.lv + 1 >= LEVELS.length ? 1 : 0, { t: G.t }); }
@@ -334,7 +350,7 @@ function showMenu() {
 }
 function drawMenuMap() { const c = $('menuMap'), h = Math.round(innerHeight*.86), w = Math.round(h*100/170); c.width = w*2; c.height = h*2; c.style.width = w + 'px'; c.style.height = h + 'px';
   const last = Math.max(0, LEVELS.findIndex((d, i) => !lvOpen(i + 1))); mapDraw(c.getContext('2d'), w*2, h*2, last < 0 ? LEVELS.length - 1 : last, 0, { big: true, t: performance.now()/1000 }); }
-function menuBg() { if (!GUT) { const g = gutBuild(LEVELS[2], 2, LITE); scene.add(g.g); scene.fog = new T.FogExp2(LEVELS[2].fog, .03); scene.background = new T.Color(LEVELS[2].fog); } SUBS.s = 30; SUBS.th = 0; }
+function menuBg() { const i = Math.min(2, LEVELS.length - 1), D = LEVELS[i]; if (!GUT || GUT.path !== PATH) { const g = gutBuild(D, i, LITE); g.path = PATH; scene.add(g.g); scene.fog = new T.FogExp2(D.fog, .03); scene.background = new T.Color(D.fog); } SUBS.s = 30; SUBS.th = 0; }
 function ctrlUI() {
   document.querySelectorAll('[data-ctrl]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ctrl === G.ctrl)); document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.mode === 'adult') === G.adult));
   document.body.classList.toggle('adult', G.adult);       // pierścień przegrzania tylko u dorosłego
@@ -348,9 +364,9 @@ document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click'
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, () => { PAD.fire = 0; b.classList.remove('on'); })); }); }
 tap('bCam', nextCam); tap('bCal', () => { tilt.cal = true; say('Środek ustawiony.', false); }); tap('bBomb', useBomb);
 tap('bPause', () => { G.paused = true; $('pause').hidden = false; BZ.stop(); SONG.pause(true); if (window.speechSynthesis) speechSynthesis.cancel(); });
-tap('bResume', () => { G.paused = false; $('pause').hidden = true; BZ.ambient(true); SONG.pause(false); });
+tap('bResume', () => { G.paused = false; $('pause').hidden = true; BZ.ambient(true, !LV().breath); SONG.pause(false); });
 tap('bRestart', () => startLevel(G.lv)); tap('bAgain', () => startLevel(G.lv)); tap('bNext', () => startLevel(G.lv + 1));
-tap('bHome', showMenu); tap('bHome2', showMenu); tap('bGames', () => { location.href = '../'; }); tap('pathTeeth', () => { location.href = '../mikrodoktor/'; });
+tap('bHome', showMenu); tap('bHome2', showMenu); tap('bGames', () => { location.href = '../'; }); tap('pathTeeth', () => { location.href = '../mikrodoktor/'; }); document.querySelectorAll('[data-path]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); critAudioInit(); if (PATH !== b.dataset.path) { BZ.ding(0); setPath(b.dataset.path); showMenu(); } }));
 const sndIcons = () => { for (const id of ['bSnd', 'bSnd2']) $(id).innerHTML = G.muted ? SVG_IKONY.cisza : SVG_IKONY.glos; };
 const toggleSnd = () => { G.muted = !G.muted; saveSet(); lektorWl(!G.muted); if (AU.master) AU.master.gain.value = G.muted ? 0 : .8; sndIcons(); };
 tap('bSnd', toggleSnd); tap('bSnd2', toggleSnd); lektorWl(!G.muted);
@@ -403,6 +419,7 @@ let last = performance.now(), fpsN = 0, fpsS = 0, fpsW = 0;
 function autoQuality(raw) { if (LITE || QT <= 1 || Q.has('q') || !G.run || raw > .25) { fpsN = fpsS = fpsW = 0; return; } if ((fpsW += raw) < 3) return; fpsS += raw; if (++fpsN < 90) return;
   if (fpsS/fpsN > 1/40) { QT--; fit(); fpsW = 0; } fpsN = fpsS = 0; }
 function loop(now) { const raw = (now - last)/1000, dt = Math.min(.05, raw); last = now; autoQuality(raw); frame(G.paused ? 0 : dt); requestAnimationFrame(loop); }
+if (PATHS[Q.get('trasa')]) setPath(Q.get('trasa'));
 fit(); showMenu();
 if (Q.has('poziom') && !IS_TEST) startLevel(G.lv);
 

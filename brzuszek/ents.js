@@ -76,10 +76,11 @@ function spawnEnt(p) {
     case 'slime': M = mkSlime(); Object.assign(e, { hp: BAD.slime, bad: true, d: 1 }); break;
     case 'worm': M = mkWorm(); Object.assign(e, { hp: 1, bad: true, d: .8, ext: 0 }); break;
     case 'good': M = mkGood(p.pink); Object.assign(e, { good: true, d: rr(2.2, 3.4) }); break;
-    case 'vit': M = mkVit(p.v || 0); Object.assign(e, { solid: false, d: 1.6, pick: true }); break;
+    case 'vit': M = PATH === 'pluca' ? mkO2(p.v || 0) : mkVit(p.v || 0);      // w płucach bąbelki tlenu
+      Object.assign(e, { solid: false, d: 1.6, pick: true }); break;
     case 'star': M = mkStar(); Object.assign(e, { solid: false, d: 1.6, pick: true }); break;
     case 'power': M = mkPower(p.pu); Object.assign(e, { solid: false, d: 1.9, pick: true }); break;
-    case 'food': M = mkFood(p.food); Object.assign(e, { hp: 2, d: rr(1.6, 3) }); break;
+    case 'food': M = mkFood(p.food); Object.assign(e, { hp: 2, d: p.food === 'phlegm' ? 1.1 : rr(1.6, 3), vs: p.food === 'phlegm' ? -rr(1.5, 2.5) : 0 }); break;      // flegma jedzie po rzęskach w stronę łodzi (ruchome schody do gardła)
     case 'gas': { const sz = rr(.9, 1.4); M = mkGas(sz); Object.assign(e, { solid: false, d: sz + rr(.3, 2), pick: true }); break; }
     case 'poop': M = mkPoop(.75, rnd() < .5 ? 'happy' : 'angry'); Object.assign(e, { hp: 3, bad: true, d: 1.1, vs: -3 }); break;
     case 'drop': M = mkDrop(); Object.assign(e, { hp: 1, bad: true, d: .5, solid: true, drop: true }); break;
@@ -138,7 +139,7 @@ function updateEnts(dt) {
           const side = e.slot % 2 ? 1 : -1, a = G.t*1.6 + e.slot; e.s += (sub.s + .4 + (e.slot >> 1)*1.3 + Math.sin(a)*.3 - e.s)*dt*4; e.th += angD(sub.th + side*(1.05 + (e.slot >> 1)*.25), e.th)*dt*4; e.d += (SUB_R + .5 + Math.cos(a)*.3 - e.d)*dt*3;
           if ((e.eatT = (e.eatT || 0) - dt) <= 0) { const v = ents.find(o => o.bad && !o.dead && o.kind !== 'boss' && Math.abs(o.s - e.s) < 16 && o.kind !== 'drop' && o.kind !== 'poop'); if (v) { e.eatT = 2.6; shoot(e, v, true); } } }
         else { e.th += Math.sin(t*.8)*dt*.4; e.d += Math.cos(t*.9)*dt*.4; } break;
-      case 'food': e.th += Math.sin(t*.4)*dt*.2; break;
+      case 'food': e.th += Math.sin(t*.4)*dt*.2; e.s += e.vs*dt; break;
       case 'poop': e.s += e.vs*dt; e.m.g.rotation.x -= e.vs*dt*.6; if (e.fleeing) { e.th += Math.sin(t)*dt; if (GUT.gate && e.s > GUT.gate.s - 8) { removeEnt(e); continue; } } break;
       case 'drop': if (e.homing) { e.s += e.vs*dt; e.th += clamp(angD(sub.th, e.th), -1, 1)*dt*1.5; e.d += (SUB_R + .1 - e.d)*dt*1.2; if (e.t > 4) { removeEnt(e); continue; } }
         else { const down = Math.abs(e.th) < PI/2; e.dv = (e.dv || 0) + 18*dt; e.d += (down ? -1 : 1)*e.dv*dt; if (down && e.d < e.r + .3) { puff(entPos(e, _wq), .8, 0xb8ff3a, .6, 2); BZ.sizzle(); if (!folds().some(f => Math.abs(f.s - e.s) < 2.5)) spawnEnt({ kind: 'puddle', s: e.s, th: e.th }); removeEnt(e); continue; } } break;
@@ -339,7 +340,7 @@ function warmShaders() {
   const g = new T.Group(), F = [() => mkRod(), () => mkStaph(false), () => mkStaph(true), () => mkStrep(true), () => mkStrep(false), () => mkSpiral(), () => mkVirus(), () => mkSlime(), () => mkWorm(),
     () => mkGood(false), () => mkGood(true), () => mkVit(0), () => mkStar(), () => mkGas(1), () => mkPoop(.75, 'happy'), () => mkDrop(), () => mkJet(), () => mkArmor(1), () => mkDodger(), () => mkThief(), () => mkSpike(),
     () => mkPuddle(), () => mkQueen(), () => mkBubbleBoss(false), () => mkBubbleBoss(true), () => mkTapeHead(), () => ({ g: mkTapeSeg(0) }), () => ({ g: mkTapeSeg(1) }), () => mkWormMom(), () => ({ g: mkHole() }),
-    ...Object.keys(PU).map(k => () => mkPower(k)), ...['pizza', 'broccoli', 'banana', 'pea', 'corn'].map(k => () => mkFood(k)), () => ({ g: new T.Mesh(BUL_G, BUL_M) }), () => ({ g: new T.Mesh(BUL_G, BUL_GOOD) })];
+    ...Object.keys(PU).map(k => () => mkPower(k)), ...['pizza', 'broccoli', 'banana', 'pea', 'corn', 'dust', 'pollen', 'phlegm'].map(k => () => mkFood(k)), () => mkO2(0), () => ({ g: new T.Mesh(BUL_G, BUL_M) }), () => ({ g: new T.Mesh(BUL_G, BUL_GOOD) })];
   for (const f of F) { try { const M = f(); if (M && M.g) g.add(M.g); } catch (e) {} }
   camera.updateMatrixWorld(); g.position.copy(camera.position).addScaledVector(camera.getWorldDirection(_wq), camera.near*4); g.scale.setScalar(.002); scene.add(g); draw();
   if (POST) { const H = innerHeight; renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1); renderer.setViewport(0, 0, 1, 1); renderer.render(scene, camera);       // też wprost na ekran — tak rysuje lusterko wsteczne (inne shadery niż przez efekty ekranowe)

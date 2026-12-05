@@ -79,6 +79,8 @@ function foldAt(D, s, th) {
   else if (D.fold === 'plicae') { ridge = Math.pow(.5 + .5*Math.cos(s*TAU/3.4 + Math.sin(th*2 + s*.02)*.9), 7); k -= .2*ridge; }
   else if (D.fold === 'haustra') { const ph = s*TAU/10, sac = .5 - .5*Math.cos(ph); ridge = Math.pow(1 - sac, 6); const tn = Math.pow(.5 + .5*Math.cos(3*th + .5), 14);
     k += .14*sac - .2*ridge - .07*tn; ridge = Math.max(ridge, tn); }
+  else if (D.fold === 'rings') { const back = smooth(.55, .95, Math.abs(Math.cos(th*.5)));      // tchawica: podkowy chrząstki co 3,6, z tyłu (u góry) przerwa — gładka błona
+    ridge = Math.pow(.5 + .5*Math.cos(s*TAU/3.6 + Math.sin(th*1.5)*.25), 5)*(1 - back); k -= .1*ridge - .02*back; }
   k += .025*Math.sin(th*13 + s*.7)*Math.sin(s*.31 + th*5);
   return [k, ridge];
 }
@@ -139,8 +141,21 @@ function gutBuild(D, lv, lite) {
         m4.compose(pp, q, sc); im.setMatrixAt(n++, m4); }
       im.count = n; im.instanceMatrix.needsUpdate = true; im.geometry.computeBoundingSphere();
       const c0 = P[Math.min(N, i0 + CH/2 | 0)]; im.frustumCulled = false; im.userData.c = c0; G.g.add(im); (G.villi = G.villi || []).push(im); } }
+  // --- rzęski (drogi oddechowe): gęsty, niski dywan cienkich włosków; fala biegnie wzdłuż rury (ciliaShader)
+  if (D.cilia) { const cg = ciliumGeo(D, lite), cm = new T.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .6, metalness: 0 }); ciliaShader(cm);
+    const per = lite ? 900 : 4000, m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), up = new T.Vector3(0, 1, 0), pp = new T.Vector3(), dir = new T.Vector3();
+    for (let i0 = 10; i0 < N - 30; i0 += CH) { const im = new T.InstancedMesh(cg, cm, per); let n = 0;
+      for (let k = 0; k < per; k++) { const i = Math.min(N - 1, i0 + Math.floor(rnd()*CH)), th = rnd()*TAU, s = i*GUT_DS, [kf] = foldAt(D, s, th), R = RB[i]*kf;
+        dir.copy(U[i]).multiplyScalar(-Math.cos(th)).addScaledVector(Rt[i], Math.sin(th)); pp.copy(P[i]).addScaledVector(dir, R*.995);
+        q.setFromUnitVectors(up, dir.clone().negate()); const z = rr(.75, 1.2); sc.set(z, z*rr(.8, 1.1), z); m4.compose(pp, q, sc); im.setMatrixAt(n++, m4); }
+      im.count = n; im.instanceMatrix.needsUpdate = true; const c0 = P[Math.min(N, i0 + CH/2 | 0)]; im.frustumCulled = false; im.userData.c = c0; G.g.add(im); (G.villi = G.villi || []).push(im); } }
+  // --- ostroga tchawicy na końcu: klin dzieli rurę na dwa oskrzela (ciemne wloty po bokach)
+  if (D.end === 'carina') { const sC = L - 5, F = gutFrame(sC), R = baseR(D, L, sC), grp = new T.Group(), pm = new T.MeshPhysicalMaterial({ color: new T.Color(D.wall[0]), roughness: .35, clearcoat: .6, clearcoatRoughness: .3 });
+    const w = new T.Mesh(new T.SphereGeometry(1, 24, 16), pm); w.scale.set(R*.3, R*1.05, 4.5); w.position.z = 2.5; grp.add(w);
+    const hm = new T.MeshBasicMaterial({ color: new T.Color(D.fog).multiplyScalar(.5) }); for (const sx of [-1, 1]) { const h = new T.Mesh(new T.CircleGeometry(R*.5, 28), hm); h.scale.y = 1.25; h.position.set(sx*R*.52, 0, -1.5); h.rotation.y = 0; grp.add(h); }
+    grp.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(F.r, F.u, F.t.clone().negate())); grp.position.copy(F.p); G.g.add(grp); G.carina = { s: sC }; }
   // --- zwieracz na końcu: tęczówka z mięsistych płatków
-  if (D.end) { const sG = L - 13, F = gutFrame(sG), R = baseR(D, L, sG)*1.02, grp = new T.Group(), pm = new T.MeshPhysicalMaterial({ color: new T.Color(D.wall[1]).lerp(new T.Color(D.wall[0]), .4), roughness: .3, clearcoat: 1, clearcoatRoughness: .2 });
+  if (D.end && D.end !== 'carina') { const sG = L - 13, F = gutFrame(sG), R = baseR(D, L, sG)*1.02, grp = new T.Group(), pm = new T.MeshPhysicalMaterial({ color: new T.Color(D.wall[1]).lerp(new T.Color(D.wall[0]), .4), roughness: .3, clearcoat: 1, clearcoatRoughness: .2 });
     const petals = []; for (let k = 0; k < 9; k++) { const a = k/9*TAU, piv = new T.Group(); piv.rotation.z = a; const arm = new T.Group(); arm.position.y = R; piv.add(arm);
       const pet = new T.Mesh(new T.SphereGeometry(1, 16, 12), pm); pet.scale.set(R*.42, R*.62, R*.28); pet.position.y = -R*.55; arm.add(pet); grp.add(piv); petals.push(arm); }
     const m = new T.Matrix4().makeBasis(F.r, F.u, F.t.clone().negate()); grp.quaternion.setFromRotationMatrix(m); grp.position.copy(F.p); G.g.add(grp);
@@ -155,6 +170,22 @@ function villusGeo(lite) {
   for (let i = 0; i < p.count; i++) { k.copy(a).lerp(b, clamp(p.getY(i)/1.25, 0, 1)); col[i*3] = k.r; col[i*3 + 1] = k.g; col[i*3 + 2] = k.b; }
   g.setAttribute('color', new T.BufferAttribute(col, 3)); return g;
 }
+// rzęska: cienki włosek (u nasady kolor ściany, czubek jasny); ciliaShader — fala metachroniczna: wszystkie bije w stronę gardła, faza biegnie wzdłuż rury
+function ciliumGeo(D, lite) {
+  const g = new T.CylinderGeometry(.02, .045, .32, lite ? 3 : 4, 3, true); g.translate(0, .16, 0); const p = g.attributes.position, col = new Float32Array(p.count*3), a = new T.Color(D.wall[1]), b = new T.Color(0xffffff), k = new T.Color();
+  for (let i = 0; i < p.count; i++) { k.copy(a).lerp(b, clamp(p.getY(i)/.32, 0, 1)*.8); col[i*3] = k.r; col[i*3 + 1] = k.g; col[i*3 + 2] = k.b; }
+  g.setAttribute('color', new T.BufferAttribute(col, 3)); return g;
+}
+function ciliaShader(m) {
+  m.onBeforeCompile = sh => { sh.uniforms.uTime = { value: 0 }; m.userData.sh = sh;
+    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+      float ph = dot(instanceMatrix[3].xyz, vec3(.9, .5, .7));
+      #else
+      float ph = 0.;
+      #endif
+      float bend = position.y*position.y*3.; transformed.z += sin(uTime*5. + ph)*bend; transformed.x += cos(uTime*3.1 + ph*.7)*bend*.25;`); };
+}
 function villusShader(m) {
   m.onBeforeCompile = sh => { sh.uniforms.uTime = { value: 0 }; m.userData.sh = sh;
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -167,11 +198,11 @@ function villusShader(m) {
 }
 // ściana: pulsowanie, fale perystaltyki (zaciśnięcie), poświata podpowierzchniowa na krawędziach (jak przez skórę)
 function wallShader(m, D) {
-  m.onBeforeCompile = sh => { sh.uniforms.uTime = { value: 0 }; sh.uniforms.uWaves = { value: new T.Vector4(-99, -99, -99, -99) }; sh.uniforms.uSss = { value: new T.Color(D.sss) }; m.userData.sh = sh;
-    sh.vertexShader = 'uniform float uTime; uniform vec4 uWaves; attribute vec2 aSR;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  m.onBeforeCompile = sh => { sh.uniforms.uTime = { value: 0 }; sh.uniforms.uWaves = { value: new T.Vector4(-99, -99, -99, -99) }; sh.uniforms.uSss = { value: new T.Color(D.sss) }; sh.uniforms.uBreath = { value: 0 }; m.userData.sh = sh;
+    sh.vertexShader = 'uniform float uTime; uniform float uBreath; uniform vec4 uWaves; attribute vec2 aSR;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec4 dw = (vec4(aSR.x) - uWaves)/5.5; vec4 ew = exp(-dw*dw); float sq = (ew.x + ew.y + ew.z + ew.w)*.42;
       float wob = sin(aSR.x*.33 - uTime*1.7)*.035 + sin(aSR.x*.9 + uTime*2.6 + position.y*.2)*.012;
-      transformed += objectNormal*aSR.y*(sq + wob);`);
+      transformed += objectNormal*aSR.y*(sq + wob - uBreath);`);      // uBreath: drogi oddechowe poszerzają się przy wdechu
     sh.fragmentShader = 'uniform vec3 uSss;\n' + sh.fragmentShader.replace('#include <output_fragment>', `
       float fr = 1. - abs(dot(normalize(vViewPosition), normal)); outgoingLight += uSss*(pow(fr, 2.5)*.32 + .035);
       #include <output_fragment>`); };
@@ -186,7 +217,7 @@ function gutFrame(s, out) {
 // promień do zabawy: bazowy, ze średnim fałdem i z zaciśnięciem fal
 function gutSqueeze(s) { let q = 0; for (const w of GUT.waves) { const d = (s - w)/5.5; q += Math.exp(-d*d); } return q*.42; }
 // najbliższa możliwa ściana: najgłębszy fałd danego rodzaju (i kosmki) — nic nie wchodzi w ścianę
-const FOLD_MIN = { long: .845, rugae: .895, plicae: .775, haustra: .705 };
+const FOLD_MIN = { long: .845, rugae: .895, plicae: .775, haustra: .705, rings: .875 };
 function gutR(s) { const x = clamp(s/GUT_DS, 0, GUT.N), i = Math.min(GUT.N - 1, Math.floor(x)); const R = GUT.RB[i] + (GUT.RB[i + 1] - GUT.RB[i])*(x - i);
   return R*((FOLD_MIN[GUT.D.fold] || .9) - gutSqueeze(s)) - (GUT.D.villi ? 1.15 : 0); }
 // punkt w rurze: s, kąt (0 = dno), odległość od ściany do środka (d) — out: Vector3
@@ -198,7 +229,7 @@ function gutLocal(p, s0, out) { const F = _F3; let s = s0; for (let i = 0; i < 4
   gutFrame(s, F); _gq.copy(p).sub(F.p); const x = _gq.dot(F.r), y = -_gq.dot(F.u), o = out || {}; o.s = s; o.th = Math.atan2(x, y); o.d = gutR(s) - Math.hypot(x, y); return o; }
 function gutUpdate(time, dt) {
   const G = GUT; if (!G) return; G.time = time;
-  const sh = G.wallMat.userData.sh; if (sh) { sh.uniforms.uTime.value = time; sh.uniforms.uWaves.value.set(G.waves[0], G.waves[1], G.waves[2], G.waves[3]); }
+  const sh = G.wallMat.userData.sh; if (sh) { sh.uniforms.uTime.value = time; sh.uniforms.uWaves.value.set(G.waves[0], G.waves[1], G.waves[2], G.waves[3]); sh.uniforms.uBreath.value = G.breath || 0; }
   if (G.villi && G.villi[0].material.userData.sh) G.villi[0].material.userData.sh.uniforms.uTime.value = time;
   if (G.rip) { G.rip.offset.y -= dt*.35; G.rip.offset.x = Math.sin(time*.4)*.2; }
   if (G.gate) { const o = G.gate.open; for (const a of G.gate.petals) a.rotation.x = -o*1.45; G.gate.g.scale.setScalar(1 + Math.sin(time*3)*.02*(1 - o)); }

@@ -106,6 +106,13 @@ body.pov #sub{bottom:calc(min(18vh,90px)*.72 + 10px + var(--sb))}
 .paths{display:flex;border-radius:30px;overflow:hidden;border:3px solid #fff;box-shadow:0 4px 0 #b8486a}
 .paths button{padding:4px 16px;font:800 clamp(13px,3.6vh,18px)/1.2 var(--font);background:#ffe8ee;color:#9a6a7a}
 .paths button[aria-pressed=true]{background:linear-gradient(#ff9ab8,#e8486a);color:#fff;text-shadow:0 2px 0 #8a1a3a}
+.prows{display:flex;flex-direction:column;gap:clamp(3px,1vh,6px)}
+.prow{display:flex;align-items:center;gap:8px}
+.prow>span{width:6.4em;text-align:right;font:800 clamp(12px,3.3vh,16px)/1 var(--font);color:#fff;-webkit-text-stroke:3px var(--ink);paint-order:stroke fill}
+.paths button[data-path=pluca][aria-pressed=true]{background:linear-gradient(#9ad8ff,#3a7ae8);text-shadow:0 2px 0 #1a3a8a}
+[data-path=pluca] .title small{color:#9ad0ff}
+[data-path=pluca] .scr{background:radial-gradient(ellipse at 50% 40%,rgba(120,180,255,.18),rgba(6,16,44,.72))}
+#breathP{padding:0 8px}#breathP i{display:inline-block;transition:transform .2s,opacity .4s}#breathP.out i{opacity:.45}
 .levels{display:flex;gap:clamp(5px,1vw,12px);justify-content:center;flex-wrap:wrap;max-width:62vw}
 .lvl{position:relative;width:clamp(74px,11vw,120px);height:clamp(70px,21vh,112px);border-radius:20px;background:linear-gradient(#fff,var(--flesh));border:3px solid #fff;overflow:hidden;
   box-shadow:0 5px 0 #b8486a,0 9px 14px rgba(0,0,0,.3);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:4px}
@@ -162,7 +169,7 @@ body.pov #sub{bottom:calc(min(18vh,90px)*.72 + 10px + var(--sb))}
 <div id="glass"></div>
 <div id="fade"></div>
 <div id="hud" hidden>
-  <div id="stats"><div class="stat panel"><i>💊</i><b id="vitsN">0</b></div><div class="stat panel"><i>🦠</i><b id="killsN">0</b></div></div>
+  <div id="stats"><div class="stat panel"><i id="vitIco">💊</i><b id="vitsN">0</b></div><div class="stat panel"><i>🦠</i><b id="killsN">0</b></div><div class="stat panel" id="breathP" hidden aria-label="Oddech"><i id="breathI">🫁</i></div></div>
   <div id="pu"></div>
   <div id="mirror" hidden><span>👀</span></div>
   <div id="bossBar" hidden><span id="bossName"></span><div><i id="bossFill" style="display:block"></i></div></div>
@@ -188,8 +195,9 @@ body.pov #sub{bottom:calc(min(18vh,90px)*.72 + 10px + var(--sb))}
   <div class="wrap">
     <canvas id="menuMap"></canvas>
     <div class="in">
-      <div class="title">Mikro-Doktor<small>BRZUSZEK</small></div>
-      <div class="paths"><button id="pathTeeth" aria-pressed="false">🦷 Ząbki</button><button aria-pressed="true">🦠 Brzuszek</button></div>
+      <div class="title">Mikro-Doktor<small id="pathName">BRZUSZEK</small></div>
+      <div class="prows"><div class="prow"><span>Trawienie</span><div class="paths"><button id="pathTeeth" aria-pressed="false">🦷 Ząbki</button><button data-path="brzuch" aria-pressed="true">🦠 Brzuszek</button></div></div>
+        <div class="prow"><span>Oddychanie</span><div class="paths"><button data-path="pluca" aria-pressed="false">🫁 Płuca</button></div></div></div>
       <div class="levels" id="levels"></div>
       <div class="mrow"><div class="ctrl"><button data-ctrl="tilt">📱 Przechylanie</button><button data-ctrl="buttons">🎮 Przyciski</button></div>
         <div class="ctrl"><button data-mode="kid">🧒 Dziecko</button><button data-mode="adult">🧑 Dorosły</button></div></div>
@@ -231,6 +239,7 @@ body.pov #sub{bottom:calc(min(18vh,90px)*.72 + 10px + var(--sb))}
 <script src="../lib/audio/songs.js"></script>
 <script src="../lib/input/tilt.js"></script>
 <script src="route.js"></script>
+<script src="lungs.js"></script>
 <script src="gut.js"></script>
 <script src="models.js"></script>
 <script src="sfx.js"></script>
