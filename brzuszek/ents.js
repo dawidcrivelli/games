@@ -297,7 +297,7 @@ function shoot(from, target, helper, thOff) {
 function updateBullets(dt) {
   for (const b of bullets.slice()) {
     b.life -= dt; const tg = b.target && !b.target.dead ? b.target : null, A = b.aim;
-    if (tg) { const k = G.adult && !b.helper ? Math.min(1, dt*4.5) : 1; A.s = tg.s; A.th += angD(tg.th, A.th)*k; A.d += (tg.d - A.d)*k; }      // dorosły: cel śledzony z opóźnieniem — szybką bakterię da się chybić
+    if (tg) { A.s = tg.s; A.th = tg.th; A.d = tg.d; }      // FIRE celuje sam: pocisk śledzi cel
     const ps = b.s; b.s += b.v*dt; if (tg && b.s > tg.s + 1) b.s = tg.s + .5;
     const f = clamp((b.s - b.s0)/Math.max(.5, A.s - b.s0), 0, 1), Ra = gutR(A.s) - A.d, X = b.x1 + (Math.sin(A.th)*Ra - b.x1)*f, Y = b.y1 + (Math.cos(A.th)*Ra - b.y1)*f;      // prosto w przekroju rury (nie po łuku)
     b.th = Math.atan2(X, Y); b.d = gutR(b.s) - Math.hypot(X, Y);
@@ -314,7 +314,6 @@ function updateBullets(dt) {
 // cel dla FIRE: najbliższa zła bakteria przed łodzią, w kadrze
 function autoTarget(maxS) {
   let best = null, bs = 1e9; for (const e of ents) { if (e.dead || !(e.bad || e.kind === 'food') || e.kind === 'drop' && !e.homing || e.kind === 'spike' || e.kind === 'thief' && e.s < SUBS.s) continue; if ((e.kind === 'worm' || e.boss === 'wormMom') && e.ext < .3) continue;
-    if (G.adult && Math.abs(angD(e.th, SUBS.th)) > .6 && e.kind !== 'boss') continue;           // dorosły: celuje tylko przed dziobem
     const ds = e.s - SUBS.s; if (ds < 1 || ds > (maxS || 42)) continue; if (e.kind === 'boss' && e.phase !== 'fight') continue;
     const sc = ds + Math.abs(angD(e.th, SUBS.th))*gutR(e.s)*1.5 + (e.kind === 'food' ? 20 : 0); if (sc < bs) { bs = sc; best = e; } }
   return best;

@@ -107,7 +107,7 @@ function gutBuild(D, lv, lite) {
   { const o = (5*(SEG + 1))*3, c = P[5]; if (nrm[o]*(c.x - pos[o]) + nrm[o + 1]*(c.y - pos[o + 1]) + nrm[o + 2]*(c.z - pos[o + 2]) < 0) { for (let i = 0; i < nrm.length; i++) nrm[i] = -nrm[i]; for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } } }
   full.dispose();
   const wallMat = lite ? new T.MeshLambertMaterial({ map: tissueTex(D.wall, 256), vertexColors: true })
-    : new T.MeshPhysicalMaterial({ map: tissueTex(D.wall, 512), normalMap: bumpTex(128, 40), normalScale: new T.Vector2(.9, .9), roughness: D.rough, metalness: 0, clearcoat: 1, clearcoatRoughness: .22, vertexColors: true });
+    : new T.MeshPhysicalMaterial({ map: tissueTex(D.wall, 512), normalMap: bumpTex(128, 40), normalScale: new T.Vector2(.9, .9), roughness: D.rough, metalness: 0, clearcoat: .5, clearcoatRoughness: .35, vertexColors: true });
   wallShader(wallMat, D);
   for (let i0 = 0; i0 < N; i0 += CH) { const i1 = Math.min(N, i0 + CH), v0 = i0*(SEG + 1), v1 = (i1 + 1)*(SEG + 1), geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.BufferAttribute(pos.slice(v0*3, v1*3), 3)); geo.setAttribute('normal', new T.BufferAttribute(nrm.slice(v0*3, v1*3), 3));
@@ -129,8 +129,8 @@ function gutBuild(D, lv, lite) {
       sh.fragmentShader = 'varying float vEdge;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', 'gl_FragColor.a *= smoothstep(0.0, 0.55, vEdge);\n#include <dithering_fragment>'); };
     const liq = new T.Mesh(lg, lm); liq.renderOrder = 2; liq.frustumCulled = false; G.g.add(liq); G.liq = lm; G.rip = rip; }
   // --- kosmki (jelito cienkie): po jednej InstancedMesh na kawałek trasy
-  if (D.villi) { const vg = villusGeo(lite), vm = new T.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .3, metalness: 0, emissive: 0x2a0606 }); villusShader(vm);
-    const per = lite ? 500 : 2600, m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), up = new T.Vector3(0, 1, 0), pp = new T.Vector3(), dir = new T.Vector3();
+  if (D.villi) { const vg = villusGeo(lite), vm = new T.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .55, metalness: 0, emissive: 0x1a0404 }); villusShader(vm);
+    const per = lite ? 170 : 870, m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), up = new T.Vector3(0, 1, 0), pp = new T.Vector3(), dir = new T.Vector3();
     for (let i0 = 20; i0 < N - 40; i0 += CH) { const im = new T.InstancedMesh(vg, vm, per); let n = 0;
       for (let k = 0; k < per; k++) { const i = Math.min(N - 1, i0 + Math.floor(rnd()*CH)), th = rnd()*TAU, s = i*GUT_DS, [kf] = foldAt(D, s, th), R = RB[i]*kf;
         if (Math.abs(Math.cos(th)) > .93 && rnd() < .7) continue;          // dno pod cieczą — mniej

@@ -3,8 +3,8 @@
 // Łódź płynie sama wzdłuż jelita; sterowanie jak w Taxi: żyroskop (przechył lewo/prawo = w poprzek jelita, od siebie = gaz, do siebie = hamulec)
 // albo przyciski ◀ ▶ + BOOST (szybciej) / strzałki. Strzał: FIRE (samonaprowadzany na najbliższą złą bakterię) albo stuknięcie w bakterię. 3 widoki (📹 / C):
 // z kabiny (krawędzie przedniej szyby), zza łodzi, z daleka. Mapa ciała z kropką łodzi cały czas w rogu. Bez przegranej: uderzenie = wstrząs,
-// spowolnienie, zgubione witaminki; na końcu 1–3 gwiazdki. Lektor + napisy. Działko przegrzewa się przy długiej serii (krótkie serie!).
-// Tryb Dziecko / Dorosły (menu): dorosły — szybciej, gęściej, słabsze samonaprowadzanie, szybsze przegrzanie, mocniejsi szefowie, trudniejsze gwiazdki.
+// spowolnienie, zgubione witaminki; na końcu 1–3 gwiazdki. Lektor + napisy. Działko się nie przegrzewa (kod przegrzania wyłączony w HEAT).
+// Tryb Dziecko / Dorosły (menu): dorosły — szybciej, gęściej, mocniejsi szefowie, trudniejsze gwiazdki.
 // ?test — bez pętli rAF (TEST.start(lv), TEST.step(s, dt, bot), TEST.render()); ?lite / ?hq; ?q=1..3; ?poziom=N; ?wszystkie; ?ctrl=buttons; ?cam=0..2.
 if (!window.THREE) { $('err').style.display = 'grid'; $('menu').hidden = true; throw new Error('brak three.js'); }
 const Q = new URLSearchParams(window.GAME_Q || location.search), IS_TEST = Q.has('test');
@@ -15,15 +15,16 @@ let QT = LITE ? 0 : clamp(+Q.get('q') || 3, 1, 3);
 
 const renderer = new T.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
 renderer.outputEncoding = T.sRGBEncoding; renderer.shadowMap.enabled = !LITE; renderer.shadowMap.type = T.PCFSoftShadowMap;
-const POST = LITE ? null : postInit(renderer, { bloom: .55, thresh: 1.5, tilt: 0, vig: .42 });
+const POST = LITE ? null : postInit(renderer, { bloom: .3, thresh: 1.8, tilt: 0, vig: .42 });
 const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(70, 1, .05, 170); scene.add(camera);
 const hemi = new T.HemisphereLight(0xffd0d8, 0x401020, .55); scene.add(hemi);
-// światła łodzi: reflektor (z cieniem) + ciepła lampka wokół
-const spot = new T.SpotLight(0xfff2e0, 1.7, 75, .7, .6, 1.3); spot.castShadow = !LITE; spot.shadow.mapSize.set(QUAL[QT].sh || 512, QUAL[QT].sh || 512); spot.shadow.camera.near = .5; spot.shadow.bias = -.002;
+// światła łodzi: reflektor (z cieniem) + ciepła lampka wokół + lampka przy kamerze (LIGHT — natężenia, też po powrocie z sedesu)
+const LIGHT = { spot: 1.45, glow: .8, cam: .4 };
+const spot = new T.SpotLight(0xfff2e0, LIGHT.spot, 75, .7, .6, 1.3); spot.castShadow = !LITE; spot.shadow.mapSize.set(QUAL[QT].sh || 512, QUAL[QT].sh || 512); spot.shadow.camera.near = .5; spot.shadow.bias = -.002;
 scene.add(spot, spot.target);
-const glow = new T.PointLight(0xffd8b0, 1.1, 16, 1.6); scene.add(glow);
-const camLight = new T.PointLight(0xffe0e8, .55, 30, 1.5); camera.add(camLight);
+const glow = new T.PointLight(0xffd8b0, LIGHT.glow, 16, 1.6); scene.add(glow);
+const camLight = new T.PointLight(0xffe0e8, LIGHT.cam, 30, 1.5); camera.add(camLight);
 
 // ---------- efekty: iskry (punkty), kłęby (sprite'y), drobinki w płynie ----------
 const SPN = LITE ? 300 : 900, spPos = new Float32Array(SPN*3), spCol = new Float32Array(SPN*3), spVel = new Float32Array(SPN*3), spLife = new Float32Array(SPN); let spI = 0;
@@ -55,7 +56,7 @@ const saveSet = () => { try { localStorage.setItem('brzuszek', JSON.stringify({ 
 AU.muted = () => G.muted;
 const SUB = mkSub(); scene.add(SUB.g);
 const SUBS = { s: 3, th: 0, thV: 0, v: 5, inv: 0, pos: SUB.g.position, fireT: 0 };
-const IN = { st: 0, fwd: 0, back: false, fire: false, tilt: false }, keys = {};
+const IN = { st: 0, fwd: 0, back: false, fire: false, tilt: false, thT: 0 }, keys = {};
 const LV = () => LEVELS[G.lv];
 const angD = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
@@ -106,11 +107,11 @@ function splatGlass(kind) { if ($('glass').children.length > 6) return; const d 
   d.addEventListener('pointerdown', e => { e.stopPropagation(); d.classList.add('wipe'); BZ.slurp(); }); $('glass').append(d); BZ.splat(); G.later.push({ t: G.t + 4, fn: () => d.classList.add('wipe') }, { t: G.t + 4.6, fn: () => d.remove() }); }
 
 // ---------- sterowanie ----------
-const TILT_BASE = 30;
+const TILT_BASE = 30, TILT_ABS = { dead: 2, full: 24 };      // przechył ustawia miejsce na obwodzie wprost: 2° martwej strefy, 24° = najwyżej na ścianie (±1,3 rad)
 function readInput() {
   let st = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + (PAD.right ? 1 : 0) - (PAD.left ? 1 : 0), fwd = keys.fwd || PAD.fwd ? 1 : 0, back = !!(keys.back || PAD.back);
   IN.tilt = tilt.on && G.ctrl === 'tilt';
-  if (IN.tilt) { const tx = tiltCurve(tilt.x*TILT_BASE/14, .12, .95), ty = tiltCurve(tilt.y*TILT_BASE/14, .2, .95); st += tx; if (!fwd && !back) { if (ty > 0) fwd = ty; else if (ty < -.45) back = true; } }
+  if (IN.tilt) { const deg = tilt.x*TILT_BASE, ty = tiltCurve(tilt.y*TILT_BASE/14, .2, .95); IN.thT = Math.sign(deg)*clamp((Math.abs(deg) - TILT_ABS.dead)/(TILT_ABS.full - TILT_ABS.dead), 0, 1)*1.3; if (!fwd && !back) { if (ty > 0) fwd = ty; else if (ty < -.45) back = true; } }
   IN.st = clamp(st, -1, 1); IN.fwd = fwd; IN.back = back; IN.fire = !!(keys.fire || PAD.fire);
 }
 const KEYMAP = { ArrowUp: 'fwd', w: 'fwd', ArrowDown: 'back', s: 'back', ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ' ': 'fire' };
@@ -124,7 +125,7 @@ function nextCam() { G.cam = (G.cam + 1) % 3; saveSet(); camSnap = true; setCamU
 function setCamUI() { $('cockpit').hidden = !(G.cam === 0 && G.run); document.body.classList.toggle('pov', G.cam === 0 && G.run); camera.fov = [72, 62, 58][G.cam]; camera.updateProjectionMatrix(); SUB.g.visible = G.cam !== 0 || G.out; }
 
 // ---------- strzały gracza ----------
-const HEAT = () => G.adult ? { add: .1, cool: .45, lock: 2 } : { add: 0, cool: .55, lock: 1.3 };       // dziecko: działko się nie przegrzewa
+const HEAT = () => ({ add: 0, cool: .55, lock: 1.3 });       // działko się nie przegrzewa (żaden tryb); kod przegrzania zostaje na wypadek powrotu
 function fireOnce(target, aim) {
   if (SUBS.fireT > 0) return; if (G.hot > 0) { if ((G.clickT = (G.clickT || 0) - 1) <= 0) { G.clickT = 6; BZ.click(); } SUBS.fireT = .2; return; }
   SUBS.fireT = G.pu.triple > 0 ? .26 : .2; const from = { s: SUBS.s, th: SUBS.th };
@@ -180,9 +181,11 @@ function curveScrape(dt) { const S = SUBS; if (!S.drift || Math.abs(S.th) < 1.29
   if (!G.said.curve) { G.said.curve = 1; say('Zakręt! Prąd znosi nas na ścianę — skręcaj w drugą stronę.'); } }
 function driveSub(dt) {
   const S = SUBS, D = LV(); readInput();
-  // w poprzek: przechył — jak w rynnie (pcha w bok, bez sterowania łódź zsuwa się na dno); przyciski / strzałki — łódź zostaje tam,
+  // w poprzek: przechył ustawia kąt bezwzględnie (ile przechylisz, tak wysoko na ścianie); przyciski / strzałki — kąt względny, łódź zostaje tam,
   // gdzie ją puścisz (inaczej nie dałoby się zatrzymać w połowie ściany: przycisk to tylko „pełny skręt” albo „nic”)
-  const hold = !IN.tilt; S.thV += (IN.st*6 - (hold ? (IN.st ? 0 : S.thV*9) : Math.sin(S.th)*2.2) - S.thV*3.2 + curveDrift())*dt; S.th += S.thV*dt; if (Math.abs(S.th) > 1.3) { S.th = Math.sign(S.th)*1.3; S.thV *= -.2; }
+  if (IN.tilt) S.thV += ((IN.thT - S.th)*28 - S.thV*10.6 + curveDrift())*dt;      // przechył = kąt bezwzględny (sprężyna do celu, bez przestrzału)
+  else S.thV += (IN.st*6 - (IN.st ? 0 : S.thV*9) - S.thV*3.2 + curveDrift())*dt;      // przyciski / strzałki = kąt względny: łódź zostaje, gdzie ją puścisz
+  S.th += S.thV*dt; if (Math.abs(S.th) > 1.3) { S.th = Math.sign(S.th)*1.3; S.thV *= -.2; }
   curveScrape(dt);
   // wzdłuż: płynie sama (perystaltyka), gaz / hamulec, turbo, fala z tyłu pcha
   let want = IN.back ? 1.6 : (G.adult ? 6.5 : 5) + IN.fwd*(G.adult ? 8.5 : 8); if (G.slowT > 0) want = Math.min(want, 2.8); if (G.pu.turbo > 0) want = 23;
@@ -295,7 +298,7 @@ function outUpdate(dt) {
   if (t > 7 && !G.ended) finish();
 }
 function outCamera() { const o = OUT.g.position; camera.position.set(o.x, o.y + 15, o.z + 17); camera.up.set(0, 1, 0); camera.lookAt(o.x, o.y, o.z); camera.fov = 50; camera.updateProjectionMatrix(); }
-function outClear() { SUB.g.scale.setScalar(1); if (OUT) scene.remove(OUT.g); G.out = false; G.splashed = G.flushed = 0; G.helpArmy = 0; spot.intensity = 1.7; glow.intensity = 1.1; camLight.intensity = .55; }
+function outClear() { SUB.g.scale.setScalar(1); if (OUT) scene.remove(OUT.g); G.out = false; G.splashed = G.flushed = 0; G.helpArmy = 0; spot.intensity = LIGHT.spot; glow.intensity = LIGHT.glow; camLight.intensity = LIGHT.cam; }
 
 // ---------- gwiazdki i ekrany ----------
 const PROG = (() => { try { return JSON.parse(localStorage.getItem('brzuszek-postep')) || []; } catch (e) { return []; } })();
@@ -335,7 +338,7 @@ function ctrlUI() {
   document.querySelectorAll('[data-ctrl]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ctrl === G.ctrl)); document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.mode === 'adult') === G.adult));
   document.body.classList.toggle('adult', G.adult);       // pierścień przegrzania tylko u dorosłego
   $('pad').hidden = $('boost').hidden = G.ctrl !== 'buttons'; $('fireL').hidden = G.ctrl !== 'tilt'; $('bCal').hidden = G.ctrl !== 'tilt';
-  $('mFoot').textContent = G.ctrl === 'tilt' ? 'Przechylaj telefon: w lewo i w prawo — w poprzek jelita, od siebie — szybciej, do siebie — wolniej. Strzał: FIRE albo stuknij bakterię.' : 'Przyciski ◀ ▶ — w poprzek jelita, BOOST — szybciej (klawiatura: strzałki). Strzał: FIRE (spacja) albo stuknij bakterię.';
+  $('mFoot').textContent = G.ctrl === 'tilt' ? 'Przechylaj telefon: w lewo i w prawo — tak wysoko na ścianie, jak mocno przechylisz, od siebie — szybciej, do siebie — wolniej. Strzał: FIRE albo stuknij bakterię.' : 'Przyciski ◀ ▶ — w poprzek jelita, BOOST — szybciej (klawiatura: strzałki). Strzał: FIRE (spacja) albo stuknij bakterię.';
 }
 document.querySelectorAll('[data-ctrl]').forEach(b => b.addEventListener('click', () => { G.ctrl = b.dataset.ctrl; saveSet(); ctrlUI(); critAudioInit(); }));
 document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { G.adult = b.dataset.mode === 'adult'; saveSet(); ctrlUI(); critAudioInit(); BZ.ding(G.adult ? 4 : 0); }));

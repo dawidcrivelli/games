@@ -75,32 +75,49 @@ function mkSub() {
 }
 
 // ---------- bakterie ----------
+// ciała bakterii: nieregularne (lumpGeo), matowiejsze, ciemniej w zagłębieniach (kolory wierzchołków)
+const BUGBODY = (c, o) => gloss(c, Object.assign({ vertexColors: true, roughness: .5, clearcoat: .35, clearcoatRoughness: .4 }, o));
 const BUGM = {
-  rod: gloss(0x63d84a), rodD: gloss(0x2f9a2a), staph: gloss(0xffb432), strep: gloss(0xb062ff), spiral: gloss(0xff5a36), virus: gloss(0xff4fa4), spike: gloss(0x8ff0ff, { emissive: 0x2ab0c8 }),
-  slime: gloss(0x9cff3a, { transparent: true, opacity: .82, emissive: 0x1a4a00 }), worm: gloss(0xf6f0dc), good1: gloss(0x58c8ff), good2: gloss(0xff8fd0), flag: gloss(0xb6ffa0),
+  rod: BUGBODY(0x63d84a), rodD: gloss(0x2f9a2a), staph: BUGBODY(0xffb432), strep: gloss(0xb062ff), strepB: BUGBODY(0xb062ff), spiral: gloss(0xff5a36), virus: gloss(0xff4fa4), spike: gloss(0x8ff0ff, { emissive: 0x2ab0c8 }),
+  slime: gloss(0x9cff3a, { transparent: true, opacity: .82, emissive: 0x1a4a00 }), worm: gloss(0xf6f0dc), good1: BUGBODY(0x58c8ff), good2: BUGBODY(0xff8fd0), flag: gloss(0xb6ffa0),
   poop: gloss(0x7a4a22, { roughness: .45 }), poopD: gloss(0x5a3216, { roughness: .5 }), tape: gloss(0xe6d2a8, { roughness: .5, clearcoat: .4 }), tapeD: gloss(0xc8aa70, { roughness: .5, clearcoat: .4 }),
 };
-// pałeczka: zielona kapsułka z kropkami, wici z tyłu wirują
+// nieregularna bryła: kapsułka (oś z, len = długość części walcowej; 0 = kula) z wybrzuszeniami; kształt zależy tylko od seed (bez rnd() przy ładowaniu),
+// amt — wielkość wybrzuszeń względem r; kolor wierzchołków: w zagłębieniach ciemniej
+const _hs = (i, s) => { const x = Math.sin(i*12.9898 + s*78.233)*43758.5453; return x - Math.floor(x); };
+function lumpGeo(r, len, amt, seed, freq = 2.4) {
+  const pts = [], N = 10, M = len ? 6 : 0; for (let i = 0; i <= N; i++) { const a = -PI/2 + i/N*PI/2; pts.push(new T.Vector2(Math.max(1e-3, r*Math.cos(a)), -len/2 + r*Math.sin(a))); }
+  for (let k = 1; k < M; k++) pts.push(new T.Vector2(r, -len/2 + k/M*len)); for (let i = 0; i <= N; i++) { const a = i/N*PI/2; pts.push(new T.Vector2(Math.max(1e-3, r*Math.cos(a)), len/2 + r*Math.sin(a))); }
+  const g = new T.LatheGeometry(pts, 22); g.rotateX(PI/2);
+  const D = [], W = [.5, .3, .2, .14]; for (let k = 0; k < 4; k++) { const z = _hs(k, seed)*2 - 1, a = _hs(k + 9, seed)*TAU, q = Math.sqrt(1 - z*z); D.push([q*Math.cos(a), q*Math.sin(a), z, freq*(1 + k*.55), _hs(k + 19, seed)*TAU]); }
+  const P = g.attributes.position, col = new Float32Array(P.count*3), v = new T.Vector3(), d = new T.Vector3();
+  for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); d.set(v.x, v.y, v.z - clamp(v.z, -len/2, len/2)); if (d.lengthSq() < 1e-8) d.set(0, 0, Math.sign(v.z) || 1); d.normalize();
+    let f = 0; for (let k = 0; k < 4; k++) f += Math.sin((v.x*D[k][0] + v.y*D[k][1] + v.z*D[k][2])/r*D[k][3] + D[k][4])*W[k]; f /= 1.14;
+    v.addScaledVector(d, f*amt*r); P.setXYZ(i, v.x, v.y, v.z); const c = .8 + .2*(f*.5 + .5); col[i*3] = col[i*3 + 1] = col[i*3 + 2] = c; }
+  g.setAttribute('color', new T.BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+}
+const LUMP_S = [1, 2, 3, 4].map(k => lumpGeo(1, 0, .11, k)), STREP_G = lumpGeo(1, .18, .09, 7), ROD_G = lumpGeo(.55, 1.2, .08, 11), GOOD_G = lumpGeo(.6, .9, .05, 13), ARM_G = lumpGeo(.62, .9, .05, 17);
+// pałeczka: zielona, lekko powyginana pałeczka z kropkami, wici z tyłu wirują
 function mkRod() {
-  const g = new T.Group(), body = new T.Mesh(capsuleGeo(.55, 1.2), BUGM.rod); g.add(body); body.castShadow = true;
-  for (let i = 0; i < 7; i++) { const a = rnd()*TAU, z = rr(-.5, .8); const d = sph(rr(.1, .18), BUGM.rodD, Math.cos(a)*.52, Math.sin(a)*.52, z, g, true); d.scale.z = .4; d.lookAt(0, 0, z); }
+  const g = new T.Group(), body = new T.Mesh(ROD_G, BUGM.rod); g.add(body); body.castShadow = true;
+  for (let i = 0; i < 7; i++) { const a = rnd()*TAU, z = rr(-.5, .8); const d = sph(rr(.1, .18), BUGM.rodD, Math.cos(a)*.48, Math.sin(a)*.48, z, g, true); d.scale.z = .4; d.lookAt(0, 0, z); }
   const E = addEyes(g, 0, .2, -.95, .2, .2, true); addMouth(g, 0, -.15, -1.05, .16, false, true);
   const fl = new T.Group(); fl.position.z = 1.05; g.add(fl); for (let k = 0; k < 4; k++) { const f = flagellum(1.6, .05, .35, BUGM.flag); f.rotation.z = k*PI/2; fl.add(f); }
   return { g, E, r: .8, anim(t, dt) { fl.rotation.z += dt*9; body.scale.set(1 + Math.sin(t*6)*.04, 1 - Math.sin(t*6)*.04, 1); } };
 }
-// gronkowiec: kiść kulek (mini: jedna kulka)
+// gronkowiec: kiść nierównych kulek różnej wielkości (mini: jedna)
 function mkStaph(mini) {
   const g = new T.Group(), balls = [];
   const P = mini ? [[0, 0, 0]] : [[0, 0, 0], [.7, .25, .2], [-.65, .3, .15], [.15, .75, .25], [.3, -.6, .25], [-.4, -.55, .3], [0, .1, .65]];
-  for (const p of P) balls.push(sph(mini ? .55 : .5, BUGM.staph, p[0], p[1], p[2], g));
+  P.forEach((p, i) => { const b = mesh(LUMP_S[(i + (rnd()*4 | 0)) % 4], BUGM.staph, p[0], p[1], p[2], g); b.userData.k = (mini ? .55 : .5)*(i ? rr(.82, 1.08) : 1); b.scale.setScalar(b.userData.k); b.rotation.set(rnd()*TAU, rnd()*TAU, 0); balls.push(b); });
   const E = addEyes(g, 0, .12, -(mini ? .5 : .45), mini ? .17 : .2, mini ? .17 : .2, true); addMouth(g, 0, -.2, -(mini ? .52 : .48), .14, false, true);
-  return { g, E, r: mini ? .6 : 1.05, anim(t) { balls.forEach((b, i) => { b.position.y += Math.sin(t*5 + i)*.002; b.scale.setScalar((mini ? .55 : .5)*(1 + Math.sin(t*4 + i*1.7)*.05)); }); } };
+  return { g, E, r: mini ? .6 : 1.05, anim(t) { balls.forEach((b, i) => { b.position.y += Math.sin(t*5 + i)*.002; b.scale.setScalar(b.userData.k*(1 + Math.sin(t*4 + i*1.7)*.05)); }); } };
 }
 // paciorkowiec: jedna kulka łańcucha (głowa ma oczy)
 function mkStrep(head) {
-  const g = new T.Group(), b = sph(.5, BUGM.strep, 0, 0, 0, g); let E = null;
+  const g = new T.Group(), b = mesh(STREP_G, BUGM.strepB, 0, 0, 0, g); b.scale.setScalar(.47); b.rotation.set(rnd()*.6, rnd()*.6, rnd()*TAU); let E = null;
   if (head) { E = addEyes(g, 0, .14, -.42, .18, .18, true); addMouth(g, 0, -.18, -.47, .14, false, true); for (const sx of [-1, 1]) { const a = cone(.08, 0, .4, BUGM.strep, sx*.25, .5, -.1, g, 6); a.rotation.z = -sx*.4; } }
-  return { g, E, r: .55, anim(t) { b.scale.set(.5*(1 + Math.sin(t*5)*.05), .5, .5); } };
+  return { g, E, r: .55, anim(t) { b.scale.set(.47*(1 + Math.sin(t*5)*.05), .47, .47); } };
 }
 // spirala (Helikobakter): korkociąg z buzią z przodu i kępką wici z tyłu
 function mkSpiral(scale = 1) {
@@ -137,7 +154,7 @@ function mkWorm() {
 }
 // dobra bakteria (probiotyk): niebieska albo różowa kapsułka, wielkie oczy, uśmiech, rumieńce, aureolka
 function mkGood(pink) {
-  const g = new T.Group(), body = new T.Mesh(capsuleGeo(.6, .9), pink ? BUGM.good2 : BUGM.good1); body.rotation.x = PI/2; g.add(body); body.castShadow = true;
+  const g = new T.Group(), body = new T.Mesh(GOOD_G, pink ? BUGM.good2 : BUGM.good1); body.rotation.x = PI/2; g.add(body); body.castShadow = true;
   const E = addEyes(g, 0, .45, -.48, .24, .24, false); addMouth(g, 0, .05, -.58, .17, true, false);
   for (const sx of [-1, 1]) { const c = sph(.11, MAT.cheek, sx*.42, .15, -.45, g, true); c.scale.z = .3; }
   const halo = mesh(new T.TorusGeometry(.42, .05, 6, 24), MAT.halo, 0, 1.45, 0, g); halo.rotation.x = PI/2;
@@ -184,7 +201,7 @@ const VIT_TOP = vitHalf(true), VIT_BOT = vitHalf(false), VIT_WHITE = gloss(0xead
 function mkVit(i) {
   const v = VIT[i % 4], g = new T.Group(), p = new T.Group(), c = new T.Color(v.c), m1 = gloss(v.c, { emissive: c.clone().multiplyScalar(.25), roughness: .5 }), ph = i*1.7;
   p.add(new T.Mesh(VIT_TOP, m1), new T.Mesh(VIT_BOT, VIT_WHITE)); g.add(p);
-  const glow = new T.Sprite(new T.SpriteMaterial({ map: GLOW_TEX(), color: c, transparent: true, opacity: .28, depthWrite: false, blending: T.AdditiveBlending })); glow.scale.setScalar(1.6); glow.position.z = .35; g.add(glow);      // poświata za kapsułką
+  const glow = new T.Sprite(new T.SpriteMaterial({ map: GLOW_TEX(), color: c, transparent: true, opacity: .18, depthWrite: false, blending: T.AdditiveBlending })); glow.scale.setScalar(1.6); glow.position.z = .35; g.add(glow);      // poświata za kapsułką
   return { g, r: .6, anim(t) { p.rotation.set(Math.sin(t*2 + ph)*.35, 0, ph + t*1.3); } };
 }
 let _glowTex = null;
@@ -251,9 +268,9 @@ function mkPuddle() { const g = new T.Group(), d = mesh(new T.CylinderGeometry(1
 
 // ---------- bakterie ze sztuczkami ----------
 // pancernik: fioletowa kapsułka z okrągłą tarczą (tarcza obraca się w stronę łodzi z opóźnieniem — strzelaj z boku)
-const ARM_M = { body: gloss(0x7a5aff), plate: gloss(0x4a2ac8), shield: gloss(0xbfe8ff, { metalness: .5, roughness: .18 }), rim: gloss(0xffc83a, { metalness: .4, roughness: .25 }) };
+const ARM_M = { body: BUGBODY(0x7a5aff), plate: gloss(0x4a2ac8), shield: gloss(0xbfe8ff, { metalness: .5, roughness: .18 }), rim: gloss(0xffc83a, { metalness: .4, roughness: .25 }) };
 function mkArmor(sc = 1, crown) {
-  const g = new T.Group(), body = new T.Mesh(capsuleGeo(.62, .9), ARM_M.body); g.add(body); body.castShadow = true;
+  const g = new T.Group(), body = new T.Mesh(ARM_G, ARM_M.body); g.add(body); body.castShadow = true;
   for (let i = 0; i < 3; i++) { const b = mesh(new T.TorusGeometry(.64, .09, 8, 24), ARM_M.plate, 0, 0, -.3 + i*.4, g); }
   const E = addEyes(g, 0, .22, -.98, .2, .21, true); addMouth(g, 0, -.18, -1.08, .16, false, true);
   const shield = new T.Group(), sh = new T.Group(); g.add(shield); sh.rotation.y = PI; shield.add(sh);       // lookAt kieruje +z tarczy na łódź; wypukła płyta po stronie -z w sh → odwrócona do łodzi
@@ -267,7 +284,7 @@ function mkArmor(sc = 1, crown) {
 }
 // skoczek: mała turkusowa bakteria na sprężystych nóżkach — robi unik przed strzałem
 function mkDodger() {
-  const g = new T.Group(), body = sph(.55, gloss(0x2ad8c8), 0, 0, 0, g); body.scale.set(.55, .47, .6); body.castShadow = true;
+  const g = new T.Group(), body = mesh(LUMP_S[1], BUGBODY(0x2ad8c8), 0, 0, 0, g); body.scale.set(.55, .47, .6); body.castShadow = true;
   const E = addEyes(g, 0, .2, -.6, .21, .2, false); addMouth(g, 0, -.16, -.62, .13, true, false);
   const legs = []; for (let i = 0; i < 4; i++) { const a = (i + .5)/4*TAU, l = new T.Group(); l.position.set(Math.cos(a)*.35, -.35, Math.sin(a)*.35); g.add(l);
     mesh(new T.CylinderGeometry(.04, .04, .45, 6), MAT.steel, 0, -.2, 0, l); sph(.11, gloss(0xff5a8a), 0, -.45, 0, l, true).scale.z = 1.5; legs.push(l); }
@@ -275,7 +292,7 @@ function mkDodger() {
 }
 // złodziejka witaminek: szara kulka w czarnej masce, z workiem na plecach (worek rośnie z łupem)
 function mkThief() {
-  const g = new T.Group(), body = sph(.62, gloss(0x6a6888, { roughness: .45 }), 0, 0, 0, g); body.castShadow = true;
+  const g = new T.Group(), body = mesh(LUMP_S[2], BUGBODY(0x6a6888), 0, 0, 0, g); body.scale.setScalar(.62); body.castShadow = true;
   const mask = mesh(new T.TorusGeometry(.62, .12, 8, 28), gloss(0x16121a, { roughness: .5 }), 0, .18, 0, g); mask.rotation.x = PI/2; mask.scale.set(1, 1, 1);
   const E = addEyes(g, 0, .2, -.66, .17, .2, true); addMouth(g, 0, -.22, -.62, .14, true, false);
   for (const sx of [-1, 1]) { const tail = cone(.07, 0, .35, gloss(0x16121a), sx*.4, .18, .5, g, 6); tail.rotation.x = 1.2; }
@@ -289,7 +306,7 @@ function mkSpike() { const g = new T.Group(), c = cone(.22, 0, 1.1, SPIKE_M, 0, 
   return { g, r: .45, anim(t) { c.rotation.z = t*8; } }; }
 // królowa gronkowców: duża kiść z koroną; traci kulki, gdy słabnie
 function mkQueen() {
-  const M = mkStaph(false), qm = gloss(0xe8941c, { roughness: .45, clearcoat: .5 }); M.g.traverse(o => { if (o.isMesh && o.material === BUGM.staph) o.material = qm; }); const crown = new T.Group(); crown.position.set(0, 1.05, .1); M.g.add(crown);
+  const M = mkStaph(false), qm = BUGBODY(0xe8941c); M.g.traverse(o => { if (o.isMesh && o.material === BUGM.staph) o.material = qm; }); const crown = new T.Group(); crown.position.set(0, 1.05, .1); M.g.add(crown);
   mesh(new T.CylinderGeometry(.42, .38, .22, 18, 1, true), ARM_M.rim, 0, 0, 0, crown).material.side = T.DoubleSide;
   for (let i = 0; i < 6; i++) { const a = i/6*TAU; cone(.09, 0, .3, ARM_M.rim, Math.cos(a)*.4, .25, Math.sin(a)*.4, crown, 6); sph(.06, MAT.red, Math.cos(a)*.4, .42, Math.sin(a)*.4, crown, true); }
   M.balls = M.g.children.filter(c => c.isMesh && c.material === qm); return M;
