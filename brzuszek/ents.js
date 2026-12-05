@@ -147,7 +147,7 @@ function updateEnts(dt) {
         if (ph > 1.9 && ph < 2.5 && rnd() < .3) sparks(gutAt(e.s, e.th, .3), 1, [.9, .9, .2], .3); break; }      // przed wytryskiem bulgocze
       case 'boss': bossUpdate(e, dt); break;
     }
-    if (e.kind === 'vit' && G.pu.magnet > 0 && Math.abs(e.s - sub.s) < 14) { e.s += (sub.s - e.s)*dt*4; e.th += angD(sub.th, e.th)*dt*4; e.d += (SUB_R + .1 - e.d)*dt*4; }
+    if (e.kind === 'vit' && (e.home || G.pu.magnet > 0 && Math.abs(e.s - sub.s) < 14)) { e.s += (sub.s - e.s)*dt*4; e.th += angD(sub.th, e.th)*dt*4; e.d += (SUB_R + .1 - e.d)*dt*4; }      // magnes albo witaminki oddane przez złodziejkę: lecą do łodzi
     if (e.popT > 0 && (e.popT -= dt) <= 0) e.m.g.scale.setScalar(e.sc0);
     if (e.m.anim) e.m.anim(t, dt, e);
   }
@@ -187,7 +187,7 @@ function collideAll(dt) {
     for (const e of L) wallClamp(e);
     for (let i = 0; i < L.length; i++) { const a = L[i]; if (a.dead) continue; entPos(a, _pa);
       for (let j = i + 1; j < L.length; j++) { const b = L[j]; if (b.dead || a.dead) continue; if (a.chain && a.chain === b.chain) continue; if (Math.abs(a.s - b.s) > a.r + b.r + 1) continue;
-        if (foldFree(a) || foldFree(b)) { const c = foldFree(a) ? a : b, v = c === a ? b : a; if (entPos(v, _pb).distanceTo(entPos(c, _pa)) < a.r + b.r) { if (v.bad || v.kind === 'food') hitEnt(v, 99, true); else v.s = Math.max(v.s, c.s + c.r + v.r + .2); } entPos(a, _pa); continue; }      // pościg zgniata wszystko po drodze
+        if (foldFree(a) || foldFree(b)) { const c = foldFree(a) ? a : b, v = c === a ? b : a; if (entPos(v, _pb).distanceTo(entPos(c, _pa)) < a.r + b.r) { if (v.bad || v.kind === 'food') hitEnt(v, 99, true); else if (v.good) hideGood(v); else v.s = Math.max(v.s, c.s + c.r + v.r + .2); } if (a.dead) break; entPos(a, _pa); continue; }      // pościg zgniata wszystko po drodze; dobra bakteria chowa się w ścianę (nie wyskakuje przed szefa)
         entPos(b, _pb); _sep.subVectors(_pa, _pb); const dd = _sep.length(), need = a.r + b.r; if (dd >= need) continue;
         if (dd < 1e-4) _sep.set(rnd() - .5, rnd() - .5, rnd() - .5); _sep.normalize().multiplyScalar(need - dd + .02);
         const wa = b.heavy ? 1 : a.heavy ? 0 : .5; nudge(a, _sep, wa); nudge(b, _sep, -(1 - wa)); entPos(a, _pa); } }
@@ -225,6 +225,7 @@ function collideAll(dt) {
       const clear = () => { entPos(m, _pa); if (_pa.distanceTo(sp) < m.r + SUB_R) return false; for (const q of L) if (q !== m && !q.dead && !(m.chain && m.chain === q.chain) && Math.abs(q.s - m.s) < q.r + m.r + 1 && entPos(q, _pb).distanceTo(_pa) < q.r + m.r) return false; return true; };       // wolne od łodzi i od wszystkich sąsiadów
       for (let k = 0; k < 90 && !clear(); k++) m.s += sg*.12;
       if (!clear()) { m.s = s0; for (let k = 1; k <= 24 && !clear(); k++) { m.th = th0 + (k % 2 ? 1 : -1)*Math.ceil(k/2)*.09; } if (!clear()) m.th = th0; }
+      if (!clear() && m.good) { hideGood(m); if (a.dead) break; continue; }       // dobra bakteria ściśnięta bez wyjścia: chowa się w ścianę, nie przeskakuje
       if (!clear()) { const d = m.s >= SUBS.s ? -1 : 1; m.s = SUBS.s + d*(SUB_R + m.r + .3); for (let k = 0; k < 90 && !clear(); k++) m.s += d*.12; } } }       // ostatecznie: przeciśnięty na drugą stronę łodzi
   // przenikania po rozsunięciu (TEST: ma być 0)
   for (let i = 0; i < L.length; i++) { const a = L[i]; if (a.dead) continue; entPos(a, _pa); if (_pa.distanceTo(sp) < a.r + SUB_R - .15) { pen++; if (G.penLog && G.penLog.length < 30) G.penLog.push('sub~' + a.kind + (a.boss || '') + (a.phase || '') + ' ' + (_pa.distanceTo(sp) - a.r - SUB_R).toFixed(2)); }
@@ -232,6 +233,8 @@ function collideAll(dt) {
   for (const e of L) if (!e.dead && foldPen(e)) { pen++; if (G.penLog && G.penLog.length < 30) G.penLog.push(e.kind + '~fold'); }
   G.pen += pen; G.penMax = Math.max(G.penMax, pen);
 }
+// dobra bakteria bez miejsca (goni ją szef, ściśnięta): znika w ścianie z obłoczkiem zamiast skakać
+function hideGood(e) { puff(entPos(e, _wp), .8, 0xbfe8ff, 1, 4); removeEnt(e); }
 function onTouch(e) {
   if (e.good) { if (!e.follow) { const n = ents.filter(o => o.follow).length; if (n < 3) { e.follow = true; e.slot = n; e.solid = false; BZ.ding(5); say('Dobra bakteria płynie z nami! Będzie zjadać złe.', true); } } return; }
   if (e.kind === 'food') { hurtSub(.35, false); return; }
@@ -275,7 +278,7 @@ function hitEnt(e, dmg, byOther) {
   const col = { rod: [.4, 1, .3], staph: [1, .75, .2], staphMini: [1, .75, .2], strep: [.75, .4, 1], spiral: [1, .4, .2], virus: [1, .35, .7], slime: [.6, 1, .2], worm: [1, 1, .9], poop: [.5, .3, .15], drop: [.7, 1, .2], food: [1, .8, .4] }[e.kind] || [1, 1, 1];
   for (let i = 0; i < 14; i++) sparks(p, 5, col, .7); puff(p, .7, new T.Color(col[0], col[1], col[2]).getHex(), 1.4, 3);
   BZ.pop(e.kind === 'staphMini' ? 1.5 : e.kind === 'poop' ? .6 : 1); if (e.bad && !NOT_KILL[e.kind]) { if (byOther) G.helpKills++; else { G.kills++; hudBump('kills'); } }
-  if (e.kind === 'thief' && e.loot) { for (let i = 0; i < e.loot; i++) spawnEnt({ kind: 'vit', s: e.s - 1 - i*1.2, th: SUBS.th + rr(-.3, .3), v: i }); say('Złodziejka oddaje witaminki!', false); }
+  if (e.kind === 'thief' && e.loot) { for (let i = 0; i < e.loot; i++) { const v = spawnEnt({ kind: 'vit', s: e.s + rr(-.6, .6), th: e.th + rr(-.4, .4), v: i }); v.d = e.d; v.home = true; } say('Złodziejka oddaje witaminki!', false); }       // wysypują się z worka i lecą do łodzi
   if (e.kind === 'staph') for (let i = 0; i < 3; i++) { const m = spawnEnt({ kind: 'staphMini', s: e.s + rr(-.5, .5), th: e.th + (i - 1)*.5, d: e.d }); m.vs = rr(-2, 2); }
   if (e.kind === 'poop') for (let i = 0; i < 2; i++) { const q = spawnEnt({ kind: 'food', food: 'pea', s: e.s + rr(-1, 1), th: e.th + (i - .5) }); q.m.g.traverse(o => { if (o.isMesh) o.material = BUGM.poopD; }); q.hp = 1; }
   if (e.kind === 'food') { BZ.crack(); for (let i = 0; i < 6; i++) sparks(p, 4, [1, .85, .5], .8); }
@@ -330,3 +333,16 @@ function thiefUpdate(e, dt) { const sub = SUBS;
   else { e.s += (sub.v - 2.2)*dt; e.d += (2.4 - e.d)*dt; e.th += Math.sin(e.t*1.5)*dt*.5; if (e.s < sub.s - 8) removeEnt(e); } }
 function thiefSteal(e) { if (e.phase !== 'sneak') return; const n = Math.min(3, G.vits); G.vits -= n; e.loot += n; hudBump('vits'); e.phase = 'run'; e.t0 = e.t; e.m.sack.visible = true; e.m.sack.scale.setScalar(.6 + e.loot*.15);
   BZ.slurp(); SUBS.inv = Math.max(SUBS.inv, .5); say(n ? 'Złodziejka ukradła witaminki! Zestrzel ją, to je odda!' : 'Złodziejka nic nie ukradła — nie masz witaminek!'); }
+// shadery z góry: przy starcie poziomu jedna klatka z próbką każdego modelu, maleńką tuż przed kamerą (niewidoczną) — pierwsze pojawienie się
+// bakterii / szefa nie przycina gry na telefonie (kompilacja shadera w trakcie jazdy trwa tam dziesiątki–setki ms)
+function warmShaders() {
+  const g = new T.Group(), F = [() => mkRod(), () => mkStaph(false), () => mkStaph(true), () => mkStrep(true), () => mkStrep(false), () => mkSpiral(), () => mkVirus(), () => mkSlime(), () => mkWorm(),
+    () => mkGood(false), () => mkGood(true), () => mkVit(0), () => mkStar(), () => mkGas(1), () => mkPoop(.75, 'happy'), () => mkDrop(), () => mkJet(), () => mkArmor(1), () => mkDodger(), () => mkThief(), () => mkSpike(),
+    () => mkPuddle(), () => mkQueen(), () => mkBubbleBoss(false), () => mkBubbleBoss(true), () => mkTapeHead(), () => ({ g: mkTapeSeg(0) }), () => ({ g: mkTapeSeg(1) }), () => mkWormMom(), () => ({ g: mkHole() }),
+    ...Object.keys(PU).map(k => () => mkPower(k)), ...['pizza', 'broccoli', 'banana', 'pea', 'corn'].map(k => () => mkFood(k)), () => ({ g: new T.Mesh(BUL_G, BUL_M) }), () => ({ g: new T.Mesh(BUL_G, BUL_GOOD) })];
+  for (const f of F) { try { const M = f(); if (M && M.g) g.add(M.g); } catch (e) {} }
+  camera.updateMatrixWorld(); g.position.copy(camera.position).addScaledVector(camera.getWorldDirection(_wq), camera.near*4); g.scale.setScalar(.002); scene.add(g); draw();
+  if (POST) { const H = innerHeight; renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1); renderer.setViewport(0, 0, 1, 1); renderer.render(scene, camera);       // też wprost na ekran — tak rysuje lusterko wsteczne (inne shadery niż przez efekty ekranowe)
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, H); }
+  scene.remove(g);
+}

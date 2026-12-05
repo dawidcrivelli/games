@@ -122,7 +122,7 @@ const PAD = {};
 document.querySelectorAll('[data-pad]').forEach(b => { const k = b.dataset.pad, on = e => { e.preventDefault(); e.stopPropagation(); try { b.setPointerCapture(e.pointerId); } catch (_) {} PAD[k] = 1; b.classList.add('on'); critAudioInit(); },
   off = () => { PAD[k] = 0; b.classList.remove('on'); }; b.addEventListener('pointerdown', on); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, off)); });
 function nextCam() { G.cam = (G.cam + 1) % 3; saveSet(); camSnap = true; setCamUI(); BZ.ding(0); }
-function setCamUI() { $('cockpit').hidden = !(G.cam === 0 && G.run); document.body.classList.toggle('pov', G.cam === 0 && G.run); camera.fov = [72, 62, 58][G.cam]; camera.updateProjectionMatrix(); SUB.g.visible = G.cam !== 0 || G.out; }
+function setCamUI() { camLight.position.set(0, G.cam === 0 ? 1.5 : 0, G.cam === 0 ? 1.5 : 0); $('cockpit').hidden = !(G.cam === 0 && G.run); document.body.classList.toggle('pov', G.cam === 0 && G.run); camera.fov = [72, 62, 58][G.cam]; camera.updateProjectionMatrix(); SUB.g.visible = G.cam !== 0 || G.out; }
 
 // ---------- strzały gracza ----------
 const HEAT = () => ({ add: 0, cool: .55, lock: 1.3 });       // działko się nie przegrzewa (żaden tryb); kod przegrzania zostaje na wypadek powrotu
@@ -204,7 +204,7 @@ function driveSub(dt) {
   SUB.g.position.addScaledVector(inw, Math.sin(G.t*2.2)*.06); SUB.g.visible = (G.cam !== 0 || G.out) && !(S.inv > 0 && Math.sin(G.t*30) > .6 && G.cam !== 0);
   SUB.anim(G.t, dt, S.v);
   // światła
-  spot.position.copy(S.pos).addScaledVector(inw, .4).addScaledVector(F.t, .6); spot.target.position.copy(gutAt(S.s + 18, S.th*.5, rad*.7)); glow.position.copy(S.pos).addScaledVector(inw, 1.2);
+  spot.position.copy(S.pos).addScaledVector(inw, .4).addScaledVector(F.t, .6); spot.target.position.copy(gutAt(S.s + 18, S.th*.5, rad*.7)); glow.position.copy(S.pos).addScaledVector(inw, G.cam === 0 ? 2.5 : 1.2); if (G.cam === 0) glow.position.addScaledVector(F.t, 4);       // z kabiny lampka przed łodzią — mokre ściany błyszczą też w tym widoku (światło przy oku nie daje odblasków)
   // fale perystaltyki (przełyk): nowa co 8 s za łodzią, jadą do przodu
   if (D.waves) { G.waveT -= dt; if (G.waveT <= 0) { G.waveT = 8; const i = GUT.waves.findIndex(w => w < S.s - 30 || w > GUT.L); GUT.waves[i < 0 ? 0 : i] = S.s - 22; if (!G.said.wave) { G.said.wave = 1; say('Fala! Ściana się zaciska i pcha nas do przodu.'); } }
     for (let i = 0; i < 4; i++) if (GUT.waves[i] > -50) GUT.waves[i] += 7.5*dt; }
@@ -240,7 +240,7 @@ function startLevel(lv) {
   Object.assign(SUBS, { s: 3, th: 0, thV: 0, v: 5, inv: 0, fireT: 0 });
   planLevel(G.lv); forkInit(D); if (D.boss === 'tapeworm') spawnBoss({ boss: 'tapeworm', s: 0 }); if (D.chase) spawnBoss({ boss: 'chase', s: -30 });
   $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; $('bossBar').hidden = true; $('glass').innerHTML = ''; ctrlUI(); setCamUI(); hudPower(); hudBump('vits'); hudBump('kills');
-  camSnap = true; driveSub(0); updateCamera(0); BZ.ambient(true); musicStart(D); banner(`${G.lv + 1}. ${D.name}`); BZ.gulp(); if (G.lv === 1) G.later.push({ t: G.t + 1.2, fn: () => SFX.burp() });
+  camSnap = true; driveSub(0); updateCamera(0); warmShaders(); BZ.ambient(true); musicStart(D); banner(`${G.lv + 1}. ${D.name}`); BZ.gulp(); if (G.lv === 1) G.later.push({ t: G.t + 1.2, fn: () => SFX.burp() });
   G.later.push({ t: G.t + 1.6, fn: () => say(D.say, true, true) });
   if (G.ctrl === 'tilt' && !IS_TEST) { tilt.cal = true; enableTilt(TILT_BASE).then(ok => { tilt.on = ok; if (!ok) { G.ctrl = 'buttons'; ctrlUI(); say('Przechylanie nie działa na tym urządzeniu. Włączam przyciski.'); } }); }
 }
@@ -356,10 +356,10 @@ tap('bSnd', toggleSnd); tap('bSnd2', toggleSnd); lektorWl(!G.muted);
 $('bGames').innerHTML = $('bHome').innerHTML = $('bHome2').innerHTML = SVG_IKONY.dom; $('bPause').innerHTML = SVG.pause; $('bResume').innerHTML = SVG.play; $('bAgain').innerHTML = $('bRestart').innerHTML = SVG.again; $('bNext').innerHTML = SVG_IKONY.dalej; sndIcons();
 // mapa w rogu (co 2. klatkę)
 let mapN = 0; const MAPC = $('map'), MAPX = MAPC.getContext('2d');
-function drawMiniMap() { const h = Math.round(Math.min(innerHeight*.42, 170)), w = Math.round(h*100/170), dpr = Math.min(2, devicePixelRatio || 1);
+function drawMiniMap() { const h = Math.round(Math.min(innerHeight*.46, 190)), w = Math.round(h*MAP_VIEW.crop.w/MAP_VIEW.crop.h), dpr = Math.min(2, devicePixelRatio || 1);
   if (MAPC.width !== w*dpr) { MAPC.width = w*dpr; MAPC.height = h*dpr; MAPC.style.width = w + 'px'; MAPC.style.height = h + 'px'; }
   const A = G.appx && G.appx.phase === 'in' ? G.appx : null;
-  mapDraw(MAPX, MAPC.width, MAPC.height, G.lv, A ? A.prog : clamp(SUBS.s/(GUT.gate ? GUT.gate.s + 2 : GUT.L), 0, 1), { t: G.t, appx: A ? clamp(SUBS.s/GUT.L, 0, 1) : null }); $('mapName').textContent = A ? APPX.name : LV().name; }
+  mapDraw(MAPX, MAPC.width, MAPC.height, G.lv, A ? A.prog : clamp(SUBS.s/(GUT.gate ? GUT.gate.s + 2 : GUT.L), 0, 1), { t: G.t, crop: true, appx: A ? clamp(SUBS.s/GUT.L, 0, 1) : null }); $('mapName').textContent = A ? APPX.name : LV().name; }
 // prędkościomierz w kabinie
 function cockpitUI() { if (G.cam !== 0) return; $('needle').setAttribute('transform', `rotate(${-120 + clamp(SUBS.v/24, 0, 1)*240} 0 0)`); }
 

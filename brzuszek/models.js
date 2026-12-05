@@ -82,21 +82,33 @@ const BUGM = {
   slime: gloss(0x9cff3a, { transparent: true, opacity: .82, emissive: 0x1a4a00 }), worm: gloss(0xf6f0dc), good1: BUGBODY(0x58c8ff), good2: BUGBODY(0xff8fd0), flag: gloss(0xb6ffa0),
   poop: gloss(0x7a4a22, { roughness: .45 }), poopD: gloss(0x5a3216, { roughness: .5 }), tape: gloss(0xe6d2a8, { roughness: .5, clearcoat: .4 }), tapeD: gloss(0xc8aa70, { roughness: .5, clearcoat: .4 }),
 };
+// rzęski: ciemniejsze i matowe w kolorze ciała
+const FUZZM = { staph: gloss(0xc07a1c, { roughness: .7, clearcoat: 0 }), strep: gloss(0x7a3cc0, { roughness: .7, clearcoat: 0 }), dodger: gloss(0x1a9a90, { roughness: .7, clearcoat: 0 }), thief: gloss(0x4a4860, { roughness: .7, clearcoat: 0 }) };
 // nieregularna bryła: kapsułka (oś z, len = długość części walcowej; 0 = kula) z wybrzuszeniami; kształt zależy tylko od seed (bez rnd() przy ładowaniu),
 // amt — wielkość wybrzuszeń względem r; kolor wierzchołków: w zagłębieniach ciemniej
 const _hs = (i, s) => { const x = Math.sin(i*12.9898 + s*78.233)*43758.5453; return x - Math.floor(x); };
+// pole wybrzuszeń dla seed: (x, y, z) w promieniach → od -1 do 1 (suma kilku fal w losowych kierunkach)
+function lumpField(seed, freq) { const D = [], W = [.5, .3, .2, .14];
+  for (let k = 0; k < 4; k++) { const z = _hs(k, seed)*2 - 1, a = _hs(k + 9, seed)*TAU, q = Math.sqrt(1 - z*z); D.push([q*Math.cos(a), q*Math.sin(a), z, freq*(1 + k*.55), _hs(k + 19, seed)*TAU]); }
+  return (x, y, z) => { let f = 0; for (let k = 0; k < 4; k++) f += Math.sin((x*D[k][0] + y*D[k][1] + z*D[k][2])*D[k][3] + D[k][4])*W[k]; return f/1.14; }; }
+// rzęski (fimbrie) na nierównej kuli lumpGeo(1, 0, amt, seed, freq): n cienkich stożków równo po powierzchni, korzeń wpuszczony w ciało; jedna siatka
+const _fzM = new T.Matrix4();
+function fuzzGeo(n, len, amt, seed, freq) { const F = lumpField(seed, freq), parts = [], up = new T.Vector3(0, 1, 0), d = new T.Vector3(), q = new T.Quaternion();
+  for (let i = 0; i < n; i++) { const z = 1 - 2*(i + .5)/n, w = Math.sqrt(1 - z*z), a = i*2.39996 + seed; d.set(w*Math.cos(a), w*Math.sin(a), z);
+    const R = 1 + amt*F(d.x, d.y, d.z), L = len*(.55 + _hs(i, seed + 3)*.9), c = new T.ConeGeometry(.06, L, 4, 1); c.translate(0, R - .06 + L/2, 0); c.applyMatrix4(_fzM.makeRotationFromQuaternion(q.setFromUnitVectors(up, d))); parts.push(c.toNonIndexed()); }
+  return mergeGeos(parts); }
 function lumpGeo(r, len, amt, seed, freq = 2.4) {
   const pts = [], N = 10, M = len ? 6 : 0; for (let i = 0; i <= N; i++) { const a = -PI/2 + i/N*PI/2; pts.push(new T.Vector2(Math.max(1e-3, r*Math.cos(a)), -len/2 + r*Math.sin(a))); }
   for (let k = 1; k < M; k++) pts.push(new T.Vector2(r, -len/2 + k/M*len)); for (let i = 0; i <= N; i++) { const a = i/N*PI/2; pts.push(new T.Vector2(Math.max(1e-3, r*Math.cos(a)), len/2 + r*Math.sin(a))); }
-  const g = new T.LatheGeometry(pts, 22); g.rotateX(PI/2);
-  const D = [], W = [.5, .3, .2, .14]; for (let k = 0; k < 4; k++) { const z = _hs(k, seed)*2 - 1, a = _hs(k + 9, seed)*TAU, q = Math.sqrt(1 - z*z); D.push([q*Math.cos(a), q*Math.sin(a), z, freq*(1 + k*.55), _hs(k + 19, seed)*TAU]); }
+  const g = new T.LatheGeometry(pts, 22); g.rotateX(PI/2); const F = lumpField(seed, freq);
   const P = g.attributes.position, col = new Float32Array(P.count*3), v = new T.Vector3(), d = new T.Vector3();
   for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); d.set(v.x, v.y, v.z - clamp(v.z, -len/2, len/2)); if (d.lengthSq() < 1e-8) d.set(0, 0, Math.sign(v.z) || 1); d.normalize();
-    let f = 0; for (let k = 0; k < 4; k++) f += Math.sin((v.x*D[k][0] + v.y*D[k][1] + v.z*D[k][2])/r*D[k][3] + D[k][4])*W[k]; f /= 1.14;
-    v.addScaledVector(d, f*amt*r); P.setXYZ(i, v.x, v.y, v.z); const c = .8 + .2*(f*.5 + .5); col[i*3] = col[i*3 + 1] = col[i*3 + 2] = c; }
+    const f = F(v.x/r, v.y/r, v.z/r);
+    const sp = Math.sin(v.x/r*9.1 + seed)*Math.sin(v.y/r*8.3 + seed*2)*Math.sin(v.z/r*7.7 + seed*3);       // cętki (ziarnistość komórki)
+    v.addScaledVector(d, f*amt*r); P.setXYZ(i, v.x, v.y, v.z); const c = .66 + .3*(f*.5 + .5) - Math.max(0, sp)*.18; col[i*3] = col[i*3 + 1] = col[i*3 + 2] = c; }
   g.setAttribute('color', new T.BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
 }
-const LUMP_S = [1, 2, 3, 4].map(k => lumpGeo(1, 0, .11, k)), STREP_G = lumpGeo(1, .18, .09, 7), ROD_G = lumpGeo(.55, 1.2, .08, 11), GOOD_G = lumpGeo(.6, .9, .05, 13), ARM_G = lumpGeo(.62, .9, .05, 17);
+const LUMP_S = [1, 2, 3, 4].map(k => lumpGeo(1, 0, .3, k, 1.4)), FUZZ_S = [1, 2, 3, 4].map(k => fuzzGeo(44, .4, .3, k, 1.4)), STREP_G = lumpGeo(1, .5, .2, 7, 1.5), STREP_FZ = fuzzGeo(36, .45, .2, 7, 1.5), ROD_G = lumpGeo(.55, 1.2, .16, 11, 1.6), GOOD_G = lumpGeo(.6, .9, .08, 13), ARM_G = lumpGeo(.62, .9, .1, 17, 1.6);
 // pałeczka: zielona, lekko powyginana pałeczka z kropkami, wici z tyłu wirują
 function mkRod() {
   const g = new T.Group(), body = new T.Mesh(ROD_G, BUGM.rod); g.add(body); body.castShadow = true;
@@ -109,15 +121,15 @@ function mkRod() {
 function mkStaph(mini) {
   const g = new T.Group(), balls = [];
   const P = mini ? [[0, 0, 0]] : [[0, 0, 0], [.7, .25, .2], [-.65, .3, .15], [.15, .75, .25], [.3, -.6, .25], [-.4, -.55, .3], [0, .1, .65]];
-  P.forEach((p, i) => { const b = mesh(LUMP_S[(i + (rnd()*4 | 0)) % 4], BUGM.staph, p[0], p[1], p[2], g); b.userData.k = (mini ? .55 : .5)*(i ? rr(.82, 1.08) : 1); b.scale.setScalar(b.userData.k); b.rotation.set(rnd()*TAU, rnd()*TAU, 0); balls.push(b); });
+  P.forEach((p, i) => { const k = (i + (rnd()*4 | 0)) % 4, b = mesh(LUMP_S[k], BUGM.staph, p[0], p[1], p[2], g); b.add(new T.Mesh(FUZZ_S[k], FUZZM.staph)); b.userData.k = (mini ? .55 : .5)*(i ? rr(.78, 1.1) : 1); b.userData.q = [rr(.85, 1.15), rr(.8, 1.1), rr(.85, 1.2)]; b.scale.set(...b.userData.q.map(q => q*b.userData.k)); b.rotation.set(rnd()*TAU, rnd()*TAU, 0); balls.push(b); });
   const E = addEyes(g, 0, .12, -(mini ? .5 : .45), mini ? .17 : .2, mini ? .17 : .2, true); addMouth(g, 0, -.2, -(mini ? .52 : .48), .14, false, true);
-  return { g, E, r: mini ? .6 : 1.05, anim(t) { balls.forEach((b, i) => { b.position.y += Math.sin(t*5 + i)*.002; b.scale.setScalar(b.userData.k*(1 + Math.sin(t*4 + i*1.7)*.05)); }); } };
+  return { g, E, r: mini ? .6 : 1.05, anim(t) { balls.forEach((b, i) => { b.position.y += Math.sin(t*5 + i)*.002; const k = b.userData.k*(1 + Math.sin(t*4 + i*1.7)*.05), q = b.userData.q; b.scale.set(q[0]*k, q[1]*k, q[2]*k); }); } };
 }
 // paciorkowiec: jedna kulka łańcucha (głowa ma oczy)
 function mkStrep(head) {
-  const g = new T.Group(), b = mesh(STREP_G, BUGM.strepB, 0, 0, 0, g); b.scale.setScalar(.47); b.rotation.set(rnd()*.6, rnd()*.6, rnd()*TAU); let E = null;
+  const g = new T.Group(), b = mesh(STREP_G, BUGM.strepB, 0, 0, 0, g); b.add(new T.Mesh(STREP_FZ, FUZZM.strep)); b.scale.setScalar(.44); b.rotation.set(rnd()*.6, rnd()*.6, rnd()*TAU); let E = null;
   if (head) { E = addEyes(g, 0, .14, -.42, .18, .18, true); addMouth(g, 0, -.18, -.47, .14, false, true); for (const sx of [-1, 1]) { const a = cone(.08, 0, .4, BUGM.strep, sx*.25, .5, -.1, g, 6); a.rotation.z = -sx*.4; } }
-  return { g, E, r: .55, anim(t) { b.scale.set(.47*(1 + Math.sin(t*5)*.05), .47, .47); } };
+  return { g, E, r: .55, anim(t) { b.scale.set(.44*(1 + Math.sin(t*5)*.05), .44, .44); } };
 }
 // spirala (Helikobakter): korkociąg z buzią z przodu i kępką wici z tyłu
 function mkSpiral(scale = 1) {
@@ -284,7 +296,7 @@ function mkArmor(sc = 1, crown) {
 }
 // skoczek: mała turkusowa bakteria na sprężystych nóżkach — robi unik przed strzałem
 function mkDodger() {
-  const g = new T.Group(), body = mesh(LUMP_S[1], BUGBODY(0x2ad8c8), 0, 0, 0, g); body.scale.set(.55, .47, .6); body.castShadow = true;
+  const g = new T.Group(), body = mesh(LUMP_S[1], BUGBODY(0x2ad8c8), 0, 0, 0, g); body.add(new T.Mesh(FUZZ_S[1], FUZZM.dodger)); body.scale.set(.55, .47, .6); body.castShadow = true;
   const E = addEyes(g, 0, .2, -.6, .21, .2, false); addMouth(g, 0, -.16, -.62, .13, true, false);
   const legs = []; for (let i = 0; i < 4; i++) { const a = (i + .5)/4*TAU, l = new T.Group(); l.position.set(Math.cos(a)*.35, -.35, Math.sin(a)*.35); g.add(l);
     mesh(new T.CylinderGeometry(.04, .04, .45, 6), MAT.steel, 0, -.2, 0, l); sph(.11, gloss(0xff5a8a), 0, -.45, 0, l, true).scale.z = 1.5; legs.push(l); }
@@ -292,7 +304,7 @@ function mkDodger() {
 }
 // złodziejka witaminek: szara kulka w czarnej masce, z workiem na plecach (worek rośnie z łupem)
 function mkThief() {
-  const g = new T.Group(), body = mesh(LUMP_S[2], BUGBODY(0x6a6888), 0, 0, 0, g); body.scale.setScalar(.62); body.castShadow = true;
+  const g = new T.Group(), body = mesh(LUMP_S[2], BUGBODY(0x6a6888), 0, 0, 0, g); body.add(new T.Mesh(FUZZ_S[2], FUZZM.thief)); body.scale.setScalar(.62); body.castShadow = true;
   const mask = mesh(new T.TorusGeometry(.62, .12, 8, 28), gloss(0x16121a, { roughness: .5 }), 0, .18, 0, g); mask.rotation.x = PI/2; mask.scale.set(1, 1, 1);
   const E = addEyes(g, 0, .2, -.66, .17, .2, true); addMouth(g, 0, -.22, -.62, .14, true, false);
   for (const sx of [-1, 1]) { const tail = cone(.07, 0, .35, gloss(0x16121a), sx*.4, .18, .5, g, 6); tail.rotation.x = 1.2; }

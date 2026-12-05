@@ -25,7 +25,7 @@ const LEVELS = [
     mix: { rod: 2, staph: 2, strep: 3, virus: 1, slime: 1, dodger: 2, armor: 1 }, every: 38, good: .18, food: ['pea', 'corn'], jets: true, vitaminsX: 1.6, boss: 'tapeworm', end: 'gate',
     thieves: 3, mini: 'virusKing',
     say: 'Jelito cienkie: las kosmków! Tutaj ciało łapie witaminki — zbierz jak najwięcej.' },
-  { id: 'grube', song: 'pulse', name: 'Jelito grube', len: 880, R: 6.6, fold: 'haustra', slope: 0, wind: .5, corners: [.12, .55],
+  { id: 'grube', song: 'pulse', name: 'Jelito grube', len: 660, R: 6.6, fold: 'haustra', slope: 0, wind: .5, corners: [.12, .55],
     wall: ['#d9a07a', '#a8604a', '#6e3a2a'], sss: 0xd07a50, fog: 0x22120a, liquid: { c: 0x8a5a26, a: .9, glow: 0 }, rough: .42,
     mix: { rod: 2, staph: 1, strep: 1, worm: 3, slime: 2, armor: 1, dodger: 1 }, every: 40, good: .4, food: [], gas: true, poop: true, boss: 'plug', end: 'gate',
     thieves: 2, mini: 'bubble', miniGas: true, fork: { s: 60, th: 1 },
@@ -44,7 +44,13 @@ const BODY = {
   torso: [[45.5, 25], [45, 31], [38, 34], [31.5, 37], [28.5, 42], [29.5, 50], [30.5, 58], [30.5, 70], [31, 84], [30.5, 98], [29.5, 112], [29, 124], [30, 136], [31.5, 150], [33, 172],
     [47, 172], [48.6, 157], [50, 150], [51.4, 157], [53, 172], [67, 172], [68.5, 150], [70, 136], [71, 124], [70.5, 112], [69.5, 98], [69, 84], [69.5, 70], [69.5, 58], [70.5, 50], [71.5, 42], [68.5, 37], [62, 34], [55, 31], [54.5, 25]],
   armL: [[31.5, 37], [26, 39.5], [22.5, 46], [21, 60], [20, 76], [19, 92], [18, 108], [17, 124], [16, 134], [16.4, 142], [19.5, 146.5], [22.6, 143], [23, 134], [23.6, 124], [25, 108], [26.6, 92], [27.6, 76], [28.6, 60], [29.4, 48]],
-  liver: [[31.5, 66], [50, 64], [56, 67.5], [52, 74], [40, 80], [32, 82]],
+  // narządy jak w podręczniku: wątroba duża, po prawej stronie ciała (na mapie z lewej), nachodzi na żołądek; pęcherzyk pod nią; trzustka za żołądkiem;
+  // żołądek w kształcie J (dno u góry z prawej, odźwiernik z lewej u dołu)
+  liver: [[29.5, 63], [40, 60], [52, 60.5], [60, 62], [57, 66], [50, 70], [42, 76], [34, 81], [30.5, 78]],
+  gall: { x: 43.5, y: 77, rx: 2.2, ry: 3.1 },
+  pancreas: [[46, 87], [54, 84], [63, 82], [67.5, 83.5], [63.5, 86.5], [54, 88.5]],
+  stomach: [[54, 64], [58, 60], [64, 59.5], [69, 63], [71, 71], [69.5, 80], [65, 88], [58, 92], [50, 91.5], [47, 88.5], [50, 85.5], [56, 84], [60.5, 79], [61, 71], [57.5, 67]],
+  gut: [[38, 97], [50, 95], [62, 97], [63.5, 110], [63, 124], [57, 132], [43, 132], [37, 125], [36.5, 110]],
   lungL: [[33, 40], [46.5, 38], [47.5, 62], [40, 65], [32, 64], [31.5, 52]],
   lungR: [[53.5, 38], [67, 40], [68.5, 52], [68, 62], [60, 63], [52.5, 61]],
   heart: [[48, 50], [56, 49], [59, 56], [53, 63], [47, 57]],
