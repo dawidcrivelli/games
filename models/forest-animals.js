@@ -1,4 +1,4 @@
-// Zwierzęta z lasu i łąki w stylu „słodziaków” (dopisane do ZOO.MK): sarenka, kret, bóbr.
+// Zwierzęta z lasu i łąki w stylu „słodziaków” (dopisane do ZOO.MK): sarenka, kret, bóbr, lis.
 // Użycie jak w models/animals.js: a = ZOO.MK.beaver(); scene.add(a.root); ZOO.anim(a, dt).
 // Kret: a.paws — wielkie łapy do kopania (gra może nimi machać); bóbr: a.tail — płaski ogon-wiosło (klaps: rotation.z).
 // wymaga: models/animals.js (ZOO i jego budulec), models/farm-animals.js nie jest potrzebny
@@ -72,5 +72,28 @@ function mkBeaver() {
   a.hat = grp(h, -.05, .3, 0); a.hatS = .55; a.gait = 9; a.swing = .5; a.waddle = .1; return finish(a, 1);
 }
 
-Object.assign(ZOO.MK, { deer: mkDeer, mole: mkMole, beaver: mkBeaver });
+// ---------- lis: rudy cwaniak, biała pierś i koniec kity, czarne skarpetki, spiczaste uszy, przymrużone oczy (powieki a.lids)
+function mkFox() {
+  const a = base('fox'), C = 0xe2702a, Cl = 0xfbefe0, fur = M(C, { roughness: .85 }), wh = M(Cl, { roughness: .9 }), blk = M(0x2a1d18, { roughness: .8 }), b = a.body;
+  mesh(loft('fxB', [[-.62, .74, .05, .05], [-.55, .76, .26, .24, .28], [-.25, .76, .32, .28, .34], [.15, .78, .3, .26, .34], [.42, .86, .27, .24, .3], [.56, .92, .05, .05]], C, Cl), MV, b);
+  const lg = loft('fxL', [[0, .12, .05, .05], [0, .02, .12, .1], [0, -.3, .07, .065], [0, -.5, .05, .05]], C);
+  legs(a, b, LEGS4(.4, -.42, .15), .62, p => { mesh(lg, MV, p); mesh(cg(.05, .065, .16, 8), blk, p, 0, -.48, 0); ball(blk, p, .04, -.57, 0, .085, .04, .06); });
+  const h = a.head = grp(b, .58, 1.04, 0);
+  mesh(loft('fxH', [[-.2, 0, .05, .05], [-.14, 0, .2, .2, .2], [.04, 0, .22, .22, .22], [.2, -.06, .13, .12, .13], [.38, -.1, .06, .06, .05], [.44, -.1, .02, .02]], C, Cl), MV, h);
+  ball(blk, h, .44, -.08, 0, .045, .04, .05);                                    // nos
+  const eg = flat('fxE', [[-.11, 0], [0, .34], [.11, 0]], .05, .015, 1);
+  for (const s of [1, -1]) {
+    ball(wh, h, .1, -.1, s*.13, .13, .09, .1);                                    // białe policzki
+    eye(a, h, .13, .07, s*.15, .06);
+    a.lids = a.lids || []; a.lids.push(ball(fur, h, .13, .115, s*.155, .075, .04, .07));
+    const e = grp(h, -.06, .17, s*.11); e.rotation.x = s*.28;
+    const q = mesh(eg, fur, e); q.rotation.y = PI/2; mesh(eg, wh, e, .02, .03, 0, .6, .6, 1).rotation.y = PI/2; mesh(eg, blk, e, -.005, .2, 0, .45, .42, 1.3).rotation.y = PI/2;
+    a.ears.push({ p: e, base: 0, bx: s*.28, s, ax: 'x', fast: 5 });
+  }
+  a.tail = grp(b, -.6, .82, 0); a.tail.rotation.z = -.2;
+  ball(fur, a.tail, -.25, 0, 0, .28, .17, .17); ball(fur, a.tail, -.52, -.02, 0, .25, .2, .2); ball(wh, a.tail, -.76, -.03, 0, .14, .15, .15);
+  a.hat = grp(h, -.04, .24, 0); a.hatS = .45; a.gait = 11; a.swing = .6; a.hopH = .08; return finish(a, 1);
+}
+
+Object.assign(ZOO.MK, { deer: mkDeer, mole: mkMole, beaver: mkBeaver, fox: mkFox });
 })();

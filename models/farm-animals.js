@@ -1,4 +1,4 @@
-// Zwierzęta z gospodarstwa w stylu „słodziaków” (dopisane do ZOO.MK): królik, kura, krowa, koza, mysz.
+// Zwierzęta z gospodarstwa w stylu „słodziaków” (dopisane do ZOO.MK): królik, kura, krowa, koza, mysz, kurczątko, kura nioska (hen, odmiany), kogut, gęś, pies.
 // Użycie jak w models/animals.js: a = ZOO.MK.rabbit(); scene.add(a.root); ZOO.anim(a, dt); ZOO.pose(a, 'hurt').
 // Głowa w +x, stopy na y = 0. Materiały z teksturą (łaty krowy) robione przy pierwszym modelu, nie przy ładowaniu.
 // wymaga: models/animals.js (ZOO i jego budulec: loft, legs, eye, base, finish…)
@@ -121,5 +121,107 @@ function mkMouse() {
   a.hat = grp(h, 0, .16, 0); a.hatS = .22; a.gait = 16; a.swing = .6; return finish(a, 1);
 }
 
-Object.assign(ZOO.MK, { rabbit: mkRabbit, chicken: mkChicken, cow: mkCow, goat: mkGoat, mouse: mkMouse });
+// ---------- kura nioska (ładniejsza od mkChicken): pulchna, piórka w łuski, kryza na szyi, grzebień z ząbkami, korale,
+// rzęsy i rumieńce, skrzydła z trzech warstw lotek, wachlarz ogona, puszyste „portki”. Odmiany (HEN_LOOKS): zlota, biala,
+// czubatka (pompon na głowie), kogut (duży grzebień, sierpowe pióra ogona, ostrogi, bez rzęs).
+const HEN_LOOKS = {
+  zlota:    { C: 0xc0662a, Cl: 0xf0c98e, head: 0xd98636, hk: 0xe9a442, hkD: 0xb8642a, w: [0xc06a2c, 0x95481e, 0x6e3215], tl: [0x4a2a1a, 0x6e3215] },
+  biala:    { C: 0xf4f1ea, Cl: 0xfffdf8, head: 0xfbf8f0, hk: 0xf2eee4, hkD: 0xd8d4ca, w: [0xece8de, 0xc9c5bb, 0x9a968e], tl: [0xd8d4ca, 0xb5b1a8] },
+  czubatka: { C: 0x3a3a44, Cl: 0x9a9aa6, head: 0x2e2e36, hk: 0xe8e4dc, hkD: 0xbcb8ae, w: [0x4a4a56, 0x2e2e38, 0x1e1e26], tl: [0x1e1e26, 0x3a3a44], crest: 0xf4f1ea },
+  kogut:    { C: 0xa8381a, Cl: 0x7a2a14, head: 0xe08a2a, hk: 0xf2b040, hkD: 0xd07020, w: [0x8a2a14, 0x1f3a2a, 0x14241a], tl: [0x163024, 0x0e1c16], rooster: 1 },
+};
+const henMats = {};
+function mkHen(look = 'zlota') {
+  const L = HEN_LOOKS[look], R = L.rooster, a = base(R ? 'rooster' : 'hen'), b = a.body, k = look,
+    gold = M(L.head, { roughness: .85 }), hk = M(L.hk, { roughness: .8 }), hkD = M(L.hkD, { roughness: .8 }), cr = M(L.Cl, { roughness: .9 }),
+    [wg1, wg2, wg3] = L.w.map(c => M(c, { roughness: .8 })), tl = M(L.tl[0], { roughness: .4, metalness: .2 }), tl2 = M(L.tl[1], { roughness: .7 }),
+    rd = M(0xe2302a, { roughness: .45 }), ye = M(0xf7b62a, { roughness: .5 }), pk = M(0xf49a9a, { roughness: .9 });
+  henMats.sc = henMats.sc || canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);          // łuski piór (mnożone przez kolor wierzchołków)
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 9; c++) { const x = (c + (r % 2)*.5)*w/8, y = r*h/8; g.fillStyle = 'rgba(120,60,20,.22)';
+      g.beginPath(); g.arc(x, y, w/16, 0, PI); g.fill(); g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(x, y - 2, w/20, 0, PI); g.fill(); } });
+  const bm = henMats[k] = henMats[k] || MT(henMats.sc, L.C, { vertexColors: true, roughness: .85 });
+  mesh(loft('hnB' + k, [[-.56, 1.0, .05, .05], [-.48, 1.0, .3, .3, .3], [-.25, .96, .44, .42, .48], [.08, .93, .46, .43, .5], [.3, 1.0, .38, .36, .42], [.44, 1.12, .2, .2, .22], [.5, 1.2, .04, .04]], L.C, L.Cl, { uvs: [5, 3] }), bm, b);
+  ball(gold, b, .34, 1.24, 0, .19, .26, .18);                                    // szyja
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 11; i++) {               // kryza: miękkie pióra wokół szyi, końcami w dół
+    const f = (i/10 - .5)*PI*1.5 + PI, g = grp(b, .34, 1.2 - row*.1, 0); g.rotation.y = f;
+    const q = ball(row ? hkD : hk, g, .17 + row*.04, 0, 0, .05, R ? .17 : .13, .08); q.rotation.z = .35; }
+  const h = a.head = grp(b, .4, 1.44, 0);
+  ball(gold, h, 0, 0, 0, .2, .19, .18);
+  const cb = flat('hnC', [[-.15, 0], [-.16, .08], [-.11, .13], [-.07, .07], [-.03, .17], [.01, .08], [.05, .16], [.09, .07], [.13, .11], [.16, 0]], .06, .02);
+  mesh(cb, rd, h, .02, .15, 0, R ? 1.5 : 1, R ? 1.7 : 1, 1);                       // grzebień z ząbkami
+  if (L.crest) for (let i = 0; i < 9; i++) ball(M(L.crest, { roughness: .95 }), h, -.06 + (i % 3)*.06, .2 + (i/3 | 0)*.04, ((i % 3) - 1)*.07, .09, .08, .09);   // pompon czubatki
+  const up = mesh(G.cone, ye, h, .23, -.01, 0, .06, .14, .055); up.rotation.z = -PI/2 - .25;
+  const lo = mesh(G.cone, M(0xe8a020, { roughness: .5 }), h, .2, -.06, 0, .035, .08, .035); lo.rotation.z = -PI/2 + .3;
+  for (const s of [1, -1]) { ball(rd, h, .15, R ? -.2 : -.16, s*.035, .045, R ? .12 : .075, .03); eye(a, h, .09, .05, s*.14, .055, R ? {} : { lash: 1 }); if (!R) ball(pk, h, .11, -.05, s*.15, .05, .035, .02); }
+  a.tail = grp(b, -.48, 1.08, 0);
+  const tf = flat('hnT', [[0, 0], [.08, .2], [.05, .48], [-.03, .56], [-.09, .28]], .035, .015);
+  for (let i = 0; i < 7; i++) { const f = mesh(tf, i % 2 ? tl : tl2, a.tail, 0, 0, (i - 3)*.045); f.rotation.z = .25 + i*.1; f.rotation.x = (i - 3)*.14; }
+  if (R) { const sk = flat('rsS', [[0, 0], [.1, .35], [-.05, .75], [-.35, .95], [-.25, .78], [-.12, .5], [-.06, .2]], .03, .012);   // sierpowe pióra koguta
+    for (let i = 0; i < 4; i++) { const f = mesh(sk, tl, a.tail, 0, .05, (i - 1.5)*.07); f.rotation.z = .3 + i*.12; f.rotation.x = (i - 1.5)*.12; } }
+  const wg = flat('hnW', [[.26, 0], [.2, -.2], [.02, -.33], [-.3, -.3], [-.42, -.12], [-.16, .05]], .035, .015);
+  for (const s of [1, -1]) { const e = grp(b, .05, 1.08, s*.4); e.rotation.x = s*.06;
+    mesh(wg, wg1, e); mesh(wg, wg2, e, -.07, -.06, s*.02, .85, .75, .8); mesh(wg, wg3, e, -.15, -.1, s*.035, .6, .55, .7);   // pokrywy, lotki II i I rzędu
+    a.ears.push({ p: e, base: 0, bx: s*.12, s, ax: 'x', fast: 3 }); }
+  const fg = flat('crF', FOOT, .05, .02, 1);
+  for (const s of [1, -1]) { ball(cr, b, .0, .6, s*.15, .14, .13, .11);           // puszyste „portki”
+    const p = grp(b, .02, .52, s*.14); mesh(cg(.035, .042, .44, 8), ye, p, 0, -.24, 0); const f = mesh(fg, ye, p, 0, -.5, 0, .56); f.rotation.x = -PI/2;
+    if (R) mesh(G.cone, ye, p, -.06, -.36, 0, .02, .08, .02).rotation.z = PI/2 + .4;        // ostroga
+    a.legs.push({ p, ph: s > 0 ? 0 : PI, front: false, s }); }
+  a.hat = grp(h, -.02, R ? .34 : .26, 0); a.hatS = .38; a.waddle = .1; a.gait = 13; a.swing = .55; a.hopH = .06; return finish(a, R ? 1.12 : 1);
+}
+
+// ---------- gęś: biała, długa szyja (a.neck), pomarańczowy dziób z guzkiem, płetwiaste łapy, kiwa się w chodzie
+function mkGoose() {
+  const a = base('goose'), C = 0xfbfbf6, Cl = 0xe4e2d8, wh = M(C, { roughness: .9 }), gr = M(0xd2d0c6, { roughness: .9 }), gr2 = M(0xb0aea4, { roughness: .9 }), or = M(0xf28a1c, { roughness: .5 }), b = a.body;
+  mesh(loft('gsB', [[-.66, .82, .05, .05], [-.58, .84, .26, .28, .28], [-.28, .8, .38, .36, .42], [.1, .8, .36, .34, .4], [.32, .88, .24, .24, .26], [.42, .96, .05, .05]], C, Cl), MV, b);
+  const nk = a.neck = grp(b, .34, .95, 0); a.neckBase = -.15; nk.rotation.z = -.15;
+  mesh(loft('gsN', [[0, -.1, .05, .05], [0, 0, .13, .12], [0, .35, .085, .08], [0, .62, .08, .075], [0, .7, .05, .05]], C), MV, nk);
+  const h = a.head = grp(nk, .04, .7, 0); a.headBase = .15;
+  ball(wh, h, 0, 0, 0, .13, .12, .11);
+  const bk = mesh(G.cone, or, h, .18, -.02, 0, .055, .17, .05); bk.rotation.z = -PI/2; ball(or, h, .1, .03, 0, .045, .045, .035);
+  for (const s of [1, -1]) eye(a, h, .05, .04, s*.09, .035, { col: 0x8fc8ff });
+  const wg = flat('gsW', [[.3, 0], [.22, -.18], [-.1, -.3], [-.45, -.24], [-.5, -.08], [-.2, .05]], .04, .015);
+  for (const s of [1, -1]) { const e = grp(b, 0, .95, s*.36); mesh(wg, gr, e); mesh(wg, gr2, e, -.12, -.06, s*.02, .6, .6, .8); a.ears.push({ p: e, base: 0, bx: 0, s, ax: 'x', fast: 2 }); }
+  a.tail = grp(b, -.62, .88, 0); ball(wh, a.tail, -.06, .02, 0, .12, .07, .14);
+  const ft = flat('gsF', [[-.05, 0], [.2, .13], [.24, 0], [.2, -.13]], .025, .01, 1);
+  for (const s of [1, -1]) { const p = grp(b, 0, .44, s*.12); mesh(cg(.03, .035, .38, 6), or, p, 0, -.2, 0); const f = mesh(ft, or, p, 0, -.4, 0); f.rotation.x = -PI/2;
+    a.legs.push({ p, ph: s > 0 ? 0 : PI, front: false, s }); }
+  a.hat = grp(h, 0, .12, 0); a.hatS = .25; a.gait = 10; a.swing = .5; a.waddle = .14; a.hopH = .04; return finish(a, 1);
+}
+
+// ---------- pies Burek: kundel w łaty, klapnięte uszy, jęzor (a.tongue), czerwona obroża z medalikiem, merdający ogon
+function mkDog() {
+  const a = base('dog'), C = 0x9a6a3a, Cl = 0xf2dcb8, fur = M(C, { roughness: .85 }), lt = M(Cl, { roughness: .9 }), dk = M(0x3a2618, { roughness: .8 }), b = a.body;
+  mesh(loft('dgB', [[-.6, .8, .05, .05], [-.52, .82, .3, .28, .3], [-.2, .82, .36, .32, .38], [.2, .84, .36, .32, .38], [.45, .9, .3, .28, .3], [.56, .95, .05, .05]], C, Cl), MV, b);
+  ball(dk, b, -.2, 1.06, .1, .22, .12, .2);                                         // łata na grzbiecie
+  const lg = loft('dgL', [[0, .12, .05, .05], [0, .02, .13, .11], [0, -.3, .08, .075], [0, -.5, .06, .06]], C);
+  legs(a, b, LEGS4(.38, -.4, .17), .62, p => { mesh(lg, MV, p); ball(lt, p, .05, -.56, 0, .1, .06, .08); });
+  const h = a.head = grp(b, .6, 1.12, 0);
+  mesh(loft('dgH', [[-.22, 0, .05, .05], [-.15, 0, .24, .24, .24], [.05, .02, .26, .25, .24], [.22, -.06, .16, .16, .15], [.36, -.1, .11, .12, .1], [.42, -.1, .03, .03]], C, Cl), MV, h);
+  ball(dk, h, .41, -.06, 0, .06, .05, .07); ball(dk, h, .02, .08, .17, .11, .09, .05);   // nos, łata przy oku
+  a.tongue = mesh(G.box, M(0xf27a8a, { roughness: .6 }), h, .33, -.2, .03, .1, .14, .07);
+  const eg = flat('dgE', [[0, 0], [.1, -.05], [.12, -.3], [.03, -.4], [-.06, -.3], [-.06, -.05]], .04, .015);
+  for (const s of [1, -1]) { eye(a, h, .14, .08, s*.15, .065); const e = grp(h, -.06, .2, s*.19); e.rotation.x = s*.35; mesh(eg, dk, e); a.ears.push({ p: e, base: 0, bx: s*.35, s, ax: 'x', fast: 4 }); }
+  const col = mesh(new T.TorusGeometry(.2, .04, 6, 16), M(0xd8301f, { roughness: .5 }), b, .5, 1.0, 0); col.rotation.y = PI/2; ball(M(0xf7c62a, { metalness: .6, roughness: .3 }), b, .58, .82, 0, .05, .05, .02);
+  a.tail = grp(b, -.58, .95, 0); a.tail.rotation.z = -.7; mesh(cg(.03, .06, .4, 6), fur, a.tail, -.0, .2, 0); ball(lt, a.tail, 0, .4, 0, .05);
+  a.hat = grp(h, -.04, .26, 0); a.hatS = .45; a.gait = 11; a.swing = .6; a.hopH = .1; return finish(a, 1);
+}
+
+// ---------- kurczątko: żółta kulka puchu, czubek, pomarańczowy dzióbek i łapki, malutkie skrzydełka
+function mkChick() {
+  const a = base('chick'), fe = M(0xffd84a, { roughness: .95 }), or = M(0xf08a1c, { roughness: .5 }), b = a.body;
+  ball(fe, b, 0, .32, 0, .26, .24, .24);
+  const h = a.head = grp(b, .14, .58, 0); ball(fe, h, 0, 0, 0, .17); ball(fe, h, -.03, .17, 0, .04, .07, .02);
+  const bk = mesh(G.cone, or, h, .19, -.01, 0, .05, .1, .045); bk.rotation.z = -PI/2;
+  for (const s of [1, -1]) eye(a, h, .09, .04, s*.12, .045);
+  const wg = flat('ckW', [[.12, 0], [.06, -.12], [-.1, -.14], [-.14, -.02]], .04, .02);
+  for (const s of [1, -1]) { const e = grp(b, 0, .38, s*.23); e.rotation.x = s*.2; mesh(wg, fe, e); a.ears.push({ p: e, base: 0, bx: s*.2, s, ax: 'x', fast: 6 }); }
+  const fg = flat('crF', FOOT, .05, .02, 1);
+  for (const s of [1, -1]) { const p = grp(b, 0, .16, s*.09); mesh(cg(.022, .022, .13, 6), or, p, 0, -.06, 0); const f = mesh(fg, or, p, 0, -.14, 0, .3); f.rotation.x = -PI/2;
+    a.legs.push({ p, ph: s > 0 ? 0 : PI, front: false, s }); }
+  a.tail = grp(b, -.24, .38, 0); ball(fe, a.tail, -.03, 0, 0, .06, .05, .05);
+  a.hat = grp(h, 0, .16, 0); a.hatS = .25; a.gait = 18; a.swing = .7; a.hopH = .08; return finish(a, 1);
+}
+
+Object.assign(ZOO.MK, { rabbit: mkRabbit, chicken: mkChicken, cow: mkCow, goat: mkGoat, mouse: mkMouse, chick: mkChick, hen: mkHen, rooster: () => mkHen('kogut'), goose: mkGoose, dog: mkDog });
 })();

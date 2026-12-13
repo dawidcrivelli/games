@@ -17,8 +17,8 @@ const MODELE = [
   { kat: 'zwierzęta', typ: 'słoń', gra: 'zniwa', plik: 'models/animal-rides.js', js: 'buildElephant()' },
   { kat: 'zwierzęta', typ: 'żyrafa', gra: 'zniwa', plik: 'models/animal-rides.js', js: 'buildGiraffe()' },
   // Łakome Zwierzaki: zwierzęta z gospodarstwa i lasu (te same pozy i animacja co ZOO), dziadek, ręka z widłami
-  ...[['królik', 'rabbit'], ['kura', 'chicken'], ['krowa', 'cow'], ['koza', 'goat'], ['mysz', 'mouse']].map(([typ, f]) => ({ kat: 'zwierzęta', typ, gra: 'ogrodek', plik: 'models/farm-animals.js', js: `ZOO.MK.${f}()` })),
-  ...[['sarenka', 'deer'], ['kret', 'mole'], ['bóbr', 'beaver']].map(([typ, f]) => ({ kat: 'zwierzęta', typ, gra: 'ogrodek', plik: 'models/forest-animals.js', js: `ZOO.MK.${f}()` })),
+  ...[['królik', 'rabbit'], ['kura', 'chicken'], ['krowa', 'cow'], ['koza', 'goat'], ['mysz', 'mouse'], ['kura nioska', 'hen'], ['kurczątko', 'chick'], ['kogut', 'rooster'], ['gęś', 'goose'], ['pies Burek', 'dog']].map(([typ, f]) => ({ kat: 'zwierzęta', typ, gra: 'ogrodek', plik: 'models/farm-animals.js', js: `ZOO.MK.${f}()` })),
+  ...[['sarenka', 'deer'], ['kret', 'mole'], ['bóbr', 'beaver'], ['lis', 'fox']].map(([typ, f]) => ({ kat: 'zwierzęta', typ, gra: 'ogrodek', plik: 'models/forest-animals.js', js: `ZOO.MK.${f}()` })),
   ...['stand', 'cheer', 'swipe', 'crouch'].map(pz => ({ kat: 'ludzie', typ: 'dziadek', gra: 'ogrodek', plik: 'models/farmer.js', js: `(() => { const a = ZOO.MK.farmer(); ZOO.pose(a, '${pz}'); ZOO.anim(a, 1); ZOO.anim(a, 1); return a; })()` })),
   { kat: 'ludzie', typ: 'ręka z widłami', gra: 'ogrodek', plik: 'models/farmer.js', js: 'ZOO.skyHand().g' },
   { kat: 'ludzie', typ: 'widły', gra: 'ogrodek', plik: 'models/farmer.js', js: 'ZOO.pitchfork()' },

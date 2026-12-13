@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kurnik">
+<title>Kurnik</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐔</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Bangers&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../lib/ui/comic.css">
+<style>
+:root{--ink:#3b2a17;--edge:#7a4a1c;--plank:#e8b56a;--plank-d:#9a6630;--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#9fd6f2;font-family:"Baloo 2","Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;color:var(--ink);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:1}
+#top{position:absolute;left:calc(6px + var(--sl));right:calc(6px + var(--sr));top:calc(5px + var(--st));display:flex;gap:7px;align-items:center}
+.plank{background:linear-gradient(#f2c77e,var(--plank) 55%,#d99a4c);border-radius:14px;box-shadow:0 3px 0 var(--plank-d),0 6px 10px rgba(60,35,10,.3);border:2px solid #fff1cf}
+.cnt{display:flex;align-items:center;gap:4px;padding:1px 10px 1px 5px;height:clamp(36px,10vh,56px)}
+.cnt svg{height:78%;width:auto}
+.cnt b{font:400 clamp(22px,6.5vh,36px)/1 Bangers,sans-serif;color:#fff;-webkit-text-stroke:2px #3b2a17;paint-order:stroke fill;min-width:1em;text-align:center}
+.cnt.bump{animation:bump .35s}
+@keyframes bump{50%{transform:scale(1.2)}}
+@keyframes pulseA{to{transform:translate(-50%,-50%) scale(1.12)}}
+@keyframes pulseB{to{transform:scale(1.15)}}
+#clock{position:relative;width:clamp(70px,16vw,150px);height:12px;border-radius:8px;background:#2a3a5a;border:2px solid #fff1cf;box-shadow:0 2px 0 var(--plank-d)}
+#clockFill{position:absolute;inset:0 auto 0 0;border-radius:6px;background:linear-gradient(90deg,#ffd23f,#ff9a3a 55%,#3a4a8a 62%,#1a2448 93%,#ffb0a0)}
+#clockIco{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:clamp(16px,4.5vh,24px);line-height:1}
+#nGoal{gap:5px}#nGoal .bar{width:clamp(36px,8vw,70px);height:12px;border-radius:7px;background:#7a4a1c;overflow:hidden}#goalBar{height:100%;width:0;background:linear-gradient(#fff6e4,#ffd23f)}
+#nGoal.full #goalBar{background:linear-gradient(#d8ffb0,#5ac83a)}#nGoal.full small::after{content:' ✓'}#nGoal small{font:800 clamp(12px,3.2vh,16px)/1 inherit;color:#fff;text-shadow:0 1px 0 #3b2a17}
+.tb{pointer-events:auto;height:clamp(34px,9vh,48px);min-width:clamp(34px,9vh,48px);font-size:clamp(16px,4.5vh,24px);padding:0 8px}
+#right{margin-left:auto;display:flex;gap:6px;align-items:center}#bSpeed{font:800 clamp(13px,3.6vh,18px)/1 inherit;color:#3b2a17}#bSpeed.fast{background:#ffd23f}
+#cards{position:absolute;left:calc(6px + var(--sl));right:calc(6px + var(--sr));bottom:calc(5px + var(--sb));display:flex;gap:6px;justify-content:center;overflow-x:auto;pointer-events:auto;padding:4px 2px}
+.card{position:relative;flex:0 0 auto;width:clamp(50px,14vh,74px);height:clamp(50px,14vh,74px);padding:2px;display:grid;place-items:center}
+.card img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.card .cost{position:absolute;right:-4px;bottom:-4px;min-width:24px;height:28px;padding:0 4px;border-radius:50% 50% 46% 46%/58% 58% 42% 42%;background:#fff6e4;border:2px solid #3b2a17;font:400 18px/26px Bangers,sans-serif;text-align:center}
+.card .crew{position:absolute;left:-3px;top:-6px;font-size:16px}
+.card.off{filter:grayscale(.85) brightness(.85);opacity:.75}.card.sel{transform:translateY(-8px);box-shadow:0 0 0 4px #fff36a,0 6px 12px rgba(0,0,0,.4)}
+#sub{position:absolute;left:50%;transform:translateX(-50%);top:calc(clamp(36px,10vh,56px) + 12px + var(--st));max-width:60%;padding:3px 12px;border-radius:12px;background:rgba(30,20,10,.6);color:#fff;font:800 clamp(12px,3.2vh,17px)/1.2 inherit;text-align:center}
+#boss{position:absolute;left:50%;bottom:calc(clamp(50px,14vh,74px) + 18px + var(--sb));transform:translateX(-50%);display:flex;gap:6px;align-items:center;color:#fff;font:400 clamp(16px,4vh,22px)/1 Bangers,sans-serif;-webkit-text-stroke:1px #3b2a17}
+#boss .bar{width:clamp(120px,30vw,260px);height:14px;border-radius:8px;background:#3b2a17;border:2px solid #fff1cf;overflow:hidden}#bossHp{height:100%;background:linear-gradient(#ff8a5a,#d8301f);transition:width .2s}
+.ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(6px,2vh,14px);background:radial-gradient(ellipse at center,rgba(20,30,60,.35),rgba(10,15,35,.75));padding:10px calc(10px + var(--sr)) 10px calc(10px + var(--sl))}
+.ov h1{margin:0;font:400 clamp(40px,14vh,86px)/1 Bangers,sans-serif;color:#ffd23f;-webkit-text-stroke:3px #3b2a17;paint-order:stroke fill;letter-spacing:2px;text-shadow:0 6px 0 #7a4a1c}
+.ov p{margin:0;color:#fff;font-weight:800;font-size:clamp(14px,4vh,20px);text-shadow:0 2px 0 #3b2a17}
+#nights{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(6px,1.6vh,12px);width:min(760px,96vw)}
+.night{display:flex;flex-direction:column;align-items:center;padding:4px 4px 2px;min-height:clamp(64px,19vh,110px)}
+.night b{font:400 clamp(24px,7vh,40px)/1 Bangers,sans-serif;color:#fff;-webkit-text-stroke:2px #3b2a17;paint-order:stroke fill}
+.night i{font-style:normal;font-weight:800;font-size:clamp(11px,2.8vh,15px);line-height:1.1;text-align:center}
+.night span{color:#c8781a;font-size:clamp(14px,3.6vh,20px);letter-spacing:1px}
+.night.lock{filter:grayscale(1) brightness(.7);opacity:.6}
+#wStars span{display:inline-block;font-size:clamp(46px,15vh,90px);color:#5a4a3a;-webkit-text-stroke:2px #3b2a17;animation:popS .5s backwards}#wStars .on{color:#ffd23f}
+@keyframes popS{from{transform:scale(0) rotate(-90deg)}}
+#wynik table{color:#fff;font-weight:800;font-size:clamp(14px,4vh,20px);text-shadow:0 2px 0 #3b2a17}#wynik td:last-child{padding-left:12px;font-family:Bangers,sans-serif;font-size:1.3em}
+.row{display:flex;gap:10px}.row .btn{pointer-events:auto;height:clamp(40px,11vh,56px);padding:0 18px;font-size:clamp(16px,4.5vh,22px)}
+body.nv #c{filter:grayscale(1) brightness(var(--nvb,1.6)) contrast(1.3) sepia(1) hue-rotate(58deg) saturate(3)}
+#nvfx{position:fixed;inset:0;z-index:0;pointer-events:none;display:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,20,0,.85) 100%),repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
+body.nv #nvfx,body.nv #reticle,body.nv #weap,body.nv #noise,body.nv #nvflash{display:flex}body.nv #nEggs,body.nv #nGoal{display:none}
+#reticle{position:fixed;left:-40px;top:-40px;width:80px;height:80px;pointer-events:none;display:none}
+#weap{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(6px + var(--sb));gap:8px;display:none;pointer-events:auto}
+#weap button{width:clamp(54px,15vh,74px);height:clamp(54px,15vh,74px);font-size:clamp(26px,8vh,40px);border-radius:50%;background:rgba(10,40,10,.55);border:3px solid #9cff8a;box-shadow:0 0 10px #4f4}
+#weap button.sel{background:rgba(120,255,100,.45);transform:scale(1.1)}#weap button.off{opacity:.35}
+#lots{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;align-items:center;padding:5px 12px;border-radius:16px;background:rgba(8,40,8,.82);border:3px solid #9cff8a;box-shadow:0 0 14px #4f4;color:#c8ffb8;font-weight:800;font-size:clamp(14px,4vh,20px)}
+#lots b{font:400 clamp(18px,5.5vh,28px)/1 Bangers,sans-serif;letter-spacing:1px;color:#b8ff9a;text-shadow:0 0 8px #4f4}
+#bShop{position:absolute;left:calc(10px + var(--sl));top:calc(52px + var(--st));padding:4px 12px;font-weight:800;font-size:clamp(13px,3.6vh,18px)}
+#wPantry{font-size:clamp(13px,3.6vh,17px)!important}#wPantry b{color:#ffd23f}
+#shop{z-index:5;background:rgba(24,16,8,.9)}#shopList{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;max-width:94vw}
+.up{width:clamp(140px,28vw,210px);display:flex;flex-direction:column;gap:3px;padding:8px 10px;text-align:center;color:#3b2a17}.up b{font-size:clamp(13px,3.8vh,17px)}.up i{font-style:normal;font-size:clamp(11px,3vh,14px);line-height:1.2}.up span{font-weight:800;color:#c8781a}
+.up.done{filter:saturate(.4) brightness(1.1)}.up.done span{color:#3a8a2a}.up.need,.up.poor{opacity:.6}
+#bFull,#bVoice{position:absolute;right:calc(10px + var(--sr));top:calc(8px + var(--st));padding:4px 12px;font-weight:800;font-size:clamp(13px,3.6vh,18px)}#bVoice{right:auto;left:calc(10px + var(--sl))}
+#iosHint{position:absolute;right:calc(10px + var(--sr));top:calc(48px + var(--st));max-width:min(360px,70vw);padding:8px 12px;border-radius:12px;background:#fff6e4;color:#3b2a17;font-weight:800;font-size:clamp(12px,3.4vh,16px);line-height:1.25;box-shadow:0 4px 12px rgba(0,0,0,.4)}#lots button{padding:3px 14px;font-weight:800;font-size:inherit;text-shadow:none}#lots button span{color:#c8781a;margin-left:4px}#lots button.lock{filter:grayscale(1) brightness(.7);opacity:.6}
+#noise{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;mix-blend-mode:screen;pointer-events:none;display:none;opacity:.08}
+#nvflash{position:fixed;inset:0;background:#eaffe0;pointer-events:none;display:none;opacity:0}
+body.storm #nvfx{background:radial-gradient(ellipse at center,transparent 40%,rgba(0,20,0,.9) 100%),repeating-linear-gradient(0deg,rgba(0,0,0,.2) 0 1px,transparent 1px 3px)}
+#arrows button{position:fixed;transform:translate(-50%,-50%);pointer-events:auto;display:flex;align-items:center;gap:2px;padding:4px 8px;border-radius:14px;background:rgba(10,40,10,.7);border:2px solid #9cff8a;color:#d8ffd0;font-weight:800;font-size:clamp(13px,3.6vh,18px);animation:pulseA .5s infinite alternate}
+#arrows i{font-style:normal;display:inline-block;color:#ff6a4a}
+#weap.hint button[data-w=bomb]{animation:pulseB .3s infinite alternate;box-shadow:0 0 18px #ff4}
+@media (max-height:300px){#sub{display:none}.card{width:44px;height:44px}.cnt{height:30px}.cnt b{font-size:20px}}   /* mała ramka (podgląd w artefakcie) */
+#err{position:fixed;inset:0;display:grid;place-items:center;background:#1d140b;color:#ffd66a;font-size:22px;padding:20px;text-align:center}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" hidden>
+  <div id="top">
+    <div class="plank cnt" id="nEggs" title="Jajka do wydania"><svg viewBox="0 0 40 48"><ellipse cx="20" cy="27" rx="15" ry="19" fill="#fff6e4" stroke="#3b2a17" stroke-width="3"/><ellipse cx="14" cy="20" rx="4" ry="6" fill="#fff"/></svg><b>0</b></div>
+    <div class="plank cnt" id="nGoal" title="Koszyk: zebrane jajka"><svg viewBox="0 0 48 48"><path d="M6 20h36l-5 20H11z" fill="#c8781a" stroke="#3b2a17" stroke-width="3"/><path d="M12 20c0-12 24-12 24 0" fill="none" stroke="#3b2a17" stroke-width="3"/><path d="M10 28h28M12 34h24" stroke="#7a4a1c" stroke-width="2"/></svg><div class="bar"><div id="goalBar"></div></div><small id="nGoalN">8</small></div>
+    <div class="plank cnt" id="nHens" title="Kury i kurczęta"><svg viewBox="0 0 48 48"><path d="M10 30c0-10 8-16 18-16 2-6 10-7 11 0l5 3-5 2c2 12-6 21-17 21C14 40 10 36 10 30z" fill="#c8692e" stroke="#3b2a17" stroke-width="3"/><path d="M30 8c2-4 6-4 6 0" stroke="#e2302a" stroke-width="5" fill="none"/><circle cx="35" cy="15" r="2" fill="#16161d"/></svg><b>0</b></div>
+    <div class="plank cnt" id="nFox" title="Przegonione lisy"><svg viewBox="0 0 48 48"><path d="M6 8l12 10h12L42 8l-3 18-15 16L9 26z" fill="#e2702a" stroke="#3b2a17" stroke-width="3"/><path d="M14 30l10 11 10-11-10 3z" fill="#fbefe0"/><circle cx="24" cy="40" r="3" fill="#2a1d18"/><path d="M15 25l6 1M33 25l-6 1" stroke="#2a1d18" stroke-width="3"/></svg><b>0</b></div>
+    <div id="right"><div id="clock" title="Dzień i noc"><div id="clockFill"></div><span id="clockIco">☀️</span></div>
+      <button class="btn tb" id="bSpeed" title="Tempo gry">1×</button><button class="btn tb" id="bSnd" title="Dźwięk">🔊</button><button class="btn tb" id="bMenu" title="Pauza">⏸</button></div>
+  </div>
+  <div id="boss" hidden>Wielki Lis <div class="bar"><div id="bossHp"></div></div></div>
+  <div id="sub" hidden></div>
+  <div id="cards"></div>
+  <div id="weap"><button data-w="gun" title="Seria jajek">🥚</button><button data-w="bomb" title="Jajo-bomba">💣</button><button data-w="pepper" title="Chmura pieprzu">🌶️</button><button data-w="vise" title="Imadło z nieba">🗜️</button></div>
+</div>
+<canvas id="noise" width="128" height="72"></canvas>
+<div id="nvfx"></div>
+<div id="nvflash"></div>
+<div id="arrows"></div>
+<svg id="reticle" viewBox="0 0 80 80"><ellipse cx="40" cy="42" rx="18" ry="23" fill="none" stroke="#c8ffb8" stroke-width="3"/><path d="M40 4v14M40 66v12M4 42h14M62 42h14" stroke="#c8ffb8" stroke-width="3"/><circle cx="40" cy="42" r="2.5" fill="#c8ffb8"/></svg>
+<div id="menu" class="ov" hidden>
+  <h1>KURNIK</h1>
+  <p>Zbieraj jajka, buduj obronę, przeganiaj lisy do świtu!</p>
+  <div id="nights"></div>
+  <div id="lots"><b>🎯 Call of Chicken: Nocto</b></div>
+  <button class="plank" id="bVoice"></button>
+  <button class="plank" id="bShop"></button>
+  <button class="plank" id="bFull">⛶ Pełny ekran</button>
+  <div id="iosHint" hidden>iPhone nie pozwala stronom włączyć pełnego ekranu. Stuknij <b>Udostępnij</b> (kwadrat ze strzałką) → <b>Do ekranu początkowego</b>, potem uruchom Kurnik z ikonki — będzie na cały ekran.</div>
+</div>
+<div id="pauza" class="ov" hidden>
+  <h1>Pauza</h1>
+  <div class="row"><button class="btn" id="bResume">▶ Graj dalej</button><button class="btn" id="bRestart">Od nowa</button><button class="btn" id="bQuit">Menu</button></div>
+</div>
+<div id="shop" class="ov" hidden>
+  <h1>Gospodarstwo</h1>
+  <p id="shopPantry"></p>
+  <div id="shopList"></div>
+  <div class="row"><button class="btn" id="bShopBack">Wróć</button></div>
+</div>
+<div id="wynik" class="ov" hidden>
+  <h1>Świt!</h1>
+  <div id="wStars"></div>
+  <table><tr id="wEggsRow"><td>🥚 Jajka w koszyku</td><td id="wEggs"></td></tr><tr><td>🦊 Przegonione lisy</td><td id="wFox"></td></tr><tr><td>🐔 Porwane kury</td><td id="wHens"></td></tr></table>
+  <p id="wPantry"></p>
+  <div class="row"><button class="btn" id="bShop2">🏡 Rozbudowa</button><button class="btn" id="bMenu2">Menu</button><button class="btn" id="bAgain">Jeszcze raz</button><button class="btn" id="bNext">Następna noc</button></div>
+</div>
+<div id="err" hidden>Ta gra potrzebuje przeglądarki z grafiką 3D (WebGL).</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../lib/3d/three.js"></script>
+<script src="../lib/common/math.js"></script>
+<script src="../lib/common/angle.js"></script>
+<script src="../lib/common/dom.js"></script>
+<script src="../lib/common/random.js"></script>
+<script src="../lib/3d/shapes.js"></script>
+<script src="../lib/3d/sky.js"></script>
+<script src="../lib/3d/weather.js"></script>
+<script src="../lib/3d/particles.js"></script>
+<script src="../lib/3d/smoke.js"></script>
+<script src="../lib/3d/view.js"></script>
+<script src="../lib/audio/synth.js"></script>
+<script src="../lib/audio/critters.js"></script>
+<script src="../models/animals.js"></script>
+<script src="../models/farm-animals.js"></script>
+<script src="../models/forest-animals.js"></script>
+<script src="../lib/3d/icons.js"></script>
+<script src="../lib/audio/speech.js"></script>
+<script src="../lib/audio/cartoonsamples-data.js"></script>
+<script src="../lib/audio/samples.js"></script>
+<script src="data.js"></script>
+<script src="music.js"></script>
+<script src="world.js"></script>
+<script src="scenery.js"></script>
+<script src="birds.js"></script>
+<script src="foxes.js"></script>
+<script src="defense.js"></script>
+<script src="farm.js"></script>
+<script src="flight.js"></script>
+<script src="game.js"></script>
+<script src="../lib/common/screen.js"></script>
+<script>obrotInit()</script>
+</body>
+</html>
