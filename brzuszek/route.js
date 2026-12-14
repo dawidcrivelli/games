@@ -2,7 +2,7 @@
 // Mikro-Doktor: Brzuszek — dane trasy: poziomy (odcinki przewodu pokarmowego) i mapa ciała (2D, do nakładki z kropką łodzi).
 // LEVELS[i]: wygląd rury (promień, fałdy, kolory, ciecz), długość, co się pojawia (bakterie, przeszkody, witaminki), szef.
 // BODY: sylwetka człowieka i narządy w układzie 100 × 170 (patrzymy na pacjenta z przodu: jego prawa strona = nasza lewa);
-// ROUTE: linia trasy na mapie (usta → odbyt), routeSpan(i) — fragment trasy dla poziomu i.
+// ROUTE: linia trasy na mapie (usta → odbyt), routeAt(i, f) — punkt trasy poziomu i; PATHS — trasy do wyboru w menu (brzuch, pluca w lungs.js).
 // wymaga: nic
 
 // fold: 'long' (podłużne fałdy przełyku), 'rugae' (pomarszczony żołądek), 'plicae' (okrągłe fałdy jelita cienkiego), 'haustra' (garby jelita grubego)
@@ -71,7 +71,12 @@ function catmull2(pts, per) {
   out.push(pts[pts.length - 1]); return out;
 }
 // ROUTE: [{ pts: [[x, y]…], len: [narastająca długość] }] dla każdego poziomu
-const ROUTE = ROUTE_PARTS.map(p => { const pts = catmull2(p.pts, 8), len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, len }; });
+const routeBuild = parts => parts.map(p => { const pts = catmull2(p.pts, 8), len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, len }; });
+const ROUTE = routeBuild(ROUTE_PARTS);
+// trasy w menu (ścieżki): LEVELS, ROUTE i MAP_COL są podmieniane w miejscu przez setPath (game.js); PATH — bieżąca. Kolejne trasy dopisują się (lungs.js).
+// col: kolory odcinków na mapie i kartach poziomów; save: klucz postępu w localStorage; map: rysowanie narządów trasy na mapie (null = przewód pokarmowy, map.js)
+let PATH = 'brzuch';
+const PATHS = { brzuch: { levels: LEVELS.slice(), route: ROUTE.slice(), col: ['#ff8fa8', '#ff7a9a', '#ffc04a', '#c88a52'], save: 'brzuszek-postep', title: 'Brzuszek', map: null } };
 // punkt na mapie dla poziomu lv i postępu f (0..1)
 function routeAt(lv, f) {
   const r = ROUTE[lv], L = r.len[r.len.length - 1]*clamp(f, 0, 1); let i = 1; while (i < r.len.length - 1 && r.len[i] < L) i++;

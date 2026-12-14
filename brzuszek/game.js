@@ -55,14 +55,17 @@ try { const sv = JSON.parse(localStorage.getItem('brzuszek') || 'null'); if (sv)
 const saveSet = () => { try { localStorage.setItem('brzuszek', JSON.stringify({ ctrl: G.ctrl, muted: G.muted, cam: G.cam, adult: G.adult })); } catch (e) {} };
 AU.muted = () => G.muted;
 const SUB = mkSub(); scene.add(SUB.g);
-const SUBS = { s: 3, th: 0, thV: 0, v: 5, inv: 0, pos: SUB.g.position, fireT: 0 };
+const SUBS = { s: 3, th: 0, thV: 0, v: 5, inv: 0, pos: SUB.g.position, fireT: 0, lift: 0 };
 const IN = { st: 0, fwd: 0, back: false, fire: false, tilt: false, thT: 0 }, keys = {};
 const LV = () => LEVELS[G.lv];
 const angD = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 // ---------- napisy, lektor, baner ----------
 let subT = 0;
-function say(txt, voice = true, pilne = false) { $('sub').textContent = txt; $('sub').hidden = false; subT = Math.max(3.5, txt.length*.075); if (voice) speak(txt, pilne); }
+// w płucach zamiast witaminek zbieramy bąbelki tlenu — wspólne komunikaty (złodziejka, koniec) mówią o nich
+const PATH_TXT = { 'Połknięty bąbel powietrza!': 'Wielki bąbel powietrza zatkał drogę!', 'Wirus-Jeżozwierz strzela kolcami!': 'Wirus Grypy strzela kolcami!' };
+const pathTxt = t => PATH !== 'pluca' ? t : Object.keys(PATH_TXT).reduce((a, k) => a.split(k).join(PATH_TXT[k]), t).replace(/witaminek/g, 'bąbelków tlenu').replace(/witaminki/g, 'bąbelki tlenu');
+function say(txt, voice = true, pilne = false) { $('sub').textContent = pathTxt(txt); $('sub').hidden = false; subT = Math.max(3.5, txt.length*.075); if (voice) speak(txt, pilne); }
 // lektor: tylko w trybie Dziecko (dorosły czyta napisy); krótsza wersja zdania (napis zostaje pełny); każde zdanie raz na poziom;
 // nie przerywa sam siebie — zwykły komunikat w trakcie mówienia zostaje tylko napisem; pilne (wstęp poziomu, szef, koniec) przerywa
 const VOICE = {
@@ -94,7 +97,7 @@ const VOICE = {
   'Wpływamy do wyrostka! Zbieraj złote gwiazdki.': 'Wyrostek! Zbieraj gwiazdki.', 'Ślepy zaułek — wracamy do jelita grubego!': 'Ślepy zaułek! Wracamy.',
   'Antybiotyk zabił złe bakterie… ale dobre też się przestraszyły! Dlatego antybiotyk bierzemy tylko, kiedy trzeba.': 'Antybiotyk! Dobre bakterie też się przestraszyły.',
 };
-function speak(txt, pilne) { if (G.adult || IS_TEST || !window.speechSynthesis) return; const v = VOICE[txt] || txt; if (G.spoken && G.spoken.has(v)) return;
+function speak(txt, pilne) { if (G.adult || IS_TEST || !window.speechSynthesis) return; const v = pathTxt(VOICE[txt] || txt); if (G.spoken && G.spoken.has(v)) return;
   if (!pilne && (speechSynthesis.speaking || speechSynthesis.pending)) return;
   if (G.spoken) G.spoken.add(v); lektor(v, { pilne: 1 }); }
 function banner(txt, cls) { const d = document.createElement('div'); d.className = 'banner ' + (cls || ''); d.textContent = txt; $('fx').append(d); G.later.push({ t: G.t + 2.6, fn: () => d.remove() }); }
@@ -190,18 +193,21 @@ function driveSub(dt) {
   // wzdłuż: płynie sama (perystaltyka), gaz / hamulec, turbo, fala z tyłu pcha
   let want = IN.back ? 1.6 : (G.adult ? 6.5 : 5) + IN.fwd*(G.adult ? 8.5 : 8); if (G.slowT > 0) want = Math.min(want, 2.8); if (G.pu.turbo > 0) want = 23;
   for (const w of GUT.waves) if (w < S.s && S.s - w < 8) want = Math.max(want, 14);
+  want = airWant(want, dt);      // drogi oddechowe: oddech, bańka, kaszel (airway.js)
   if (G.ending) want = 9;
   const prevS = S.s; S.v += clamp(want - S.v, -9*dt, (G.pu.turbo > 0 ? 14 : 5)*dt); S.s += S.v*dt;
   // granice: szef zagradza drogę, zamknięty zwieracz
   const fb = fightBoss(); if (fb && fb.arena) S.s = Math.min(S.s, fb.s - fb.r - SUB_R - 9);       // arena: szef ~10 przed łodzią
   foldSub(dt, prevS); forkUpdate(dt, prevS);
   if (GUT.gate && GUT.gate.open < .85) S.s = Math.min(S.s, GUT.gate.s - 3.5);
+  if (GUT.carina) S.s = Math.min(S.s, GUT.carina.s - 8);       // ostroga tchawicy: łódź staje przed klinem
+  if (D.end === 'open' || D.end === 'sneeze') S.s = Math.min(S.s, GUT.L - 4);
   S.s = Math.max(1, S.s); S.inv = Math.max(0, S.inv - dt); S.fireT -= dt;
   // świat: łódź tuż nad ścianą pod kątem th, dziób wzdłuż jelita, dno łodzi do ściany (jak w rynnie)
-  const F = gutFrame(S.s, _F0), rad = Math.max(0, gutR(S.s) - SUB_R - .1); gutAt(S.s, S.th, SUB_R + .1, S.pos);
+  const F = gutFrame(S.s, _F0), rad = Math.max(0, gutR(S.s) - SUB_R - .1); gutAt(S.s, S.th, SUB_R + .1 + S.lift, S.pos);
   const inw = _a.copy(F.u).multiplyScalar(Math.cos(S.th)).addScaledVector(F.r, -Math.sin(S.th)), fwd = _b.copy(F.t), right = _c.crossVectors(fwd, inw).normalize();
   _qm.makeBasis(right, inw, fwd.clone().negate()); SUB.g.quaternion.setFromRotationMatrix(_qm); SUB.g.rotateY(-S.thV*.12); SUB.g.rotateZ(-S.thV*.08);
-  SUB.g.position.addScaledVector(inw, Math.sin(G.t*2.2)*.06); SUB.g.visible = (G.cam !== 0 || G.out) && !(S.inv > 0 && Math.sin(G.t*30) > .6 && G.cam !== 0);
+  SUB.g.position.addScaledVector(inw, Math.sin(G.t*2.2)*.06); SUB.g.visible = (G.cam !== 0 || G.out) && !(S.inv > 0 && !G.ride && G.cough.ph !== 2 && Math.sin(G.t*30) > .6 && G.cam !== 0);      // mruga tylko po trafieniu (nie w bańce ani w kaszlu)
   SUB.anim(G.t, dt, S.v);
   // światła
   spot.position.copy(S.pos).addScaledVector(inw, .4).addScaledVector(F.t, .6); spot.target.position.copy(gutAt(S.s + 18, S.th*.5, rad*.7)); glow.position.copy(S.pos).addScaledVector(inw, G.cam === 0 ? 2.5 : 1.2); if (G.cam === 0) glow.position.addScaledVector(F.t, 4);       // z kabiny lampka przed łodzią — mokre ściany błyszczą też w tym widoku (światło przy oku nie daje odblasków)
@@ -219,9 +225,10 @@ let camSnap = true; const _cu = new T.Vector3(0, 1, 0), _cl = new T.Vector3(), _
 function updateCamera(dt) {
   if (G.out) return outCamera(dt);
   const S = SUBS, R = gutR(S.s);
-  if (G.cam === 0) { const a = S.th*CAMK.pov, d = SUB_R + .1 + (1 - CAMK.pov)*Math.max(0, R - SUB_R)*.35;       // z kabiny: kamera stabilizowana — idzie za łodzią po obwodzie tylko częściowo, patrzy wzdłuż jelita (obraz się nie przekrzywia)
+  if (G.cam === 0) { const a = S.th*CAMK.pov, d = SUB_R + .1 + S.lift + (1 - CAMK.pov)*Math.max(0, R - SUB_R)*.35;       // z kabiny: kamera stabilizowana — idzie za łodzią po obwodzie tylko częściowo, patrzy wzdłuż jelita (obraz się nie przekrzywia)
     _cp.copy(gutAt(Math.max(0, S.s - .2), a, d)).addScaledVector(gutFrame(S.s, _F0).u, .35); _cl.copy(gutAt(S.s + 14, a, d + Math.min(1.2, R*.25))).addScaledVector(gutFrame(S.s + 14, _F1).u, .35); }
   else { const back = G.cam === 1 ? 6 : 12, up = G.cam === 1 ? .62 : .8, cb = G.boss && G.boss.phase === 'chase' ? G.boss.s + G.boss.r + 1.5 : -99, sb = Math.max(.5, cb, S.s - back); _cp.copy(gutAt(sb, S.th*CAMK.third, SUB_R + .1 + Math.max(0, gutR(sb) - SUB_R - .1)*up)); _cl.copy(gutAt(S.s + (G.cam === 1 ? 9 : 12), S.th*CAMK.third*.75, SUB_R + .1 + Math.max(0, gutR(S.s) - SUB_R)*.3)); }
+  if (G.cam) turbCam(_cp);      // kamera za łodzią nie wchodzi w małżowinę
   const F = gutFrame(Math.max(0, S.s - (G.cam ? 4 : 0)), _F0), a = camSnap ? 1 : 1 - Math.exp(-dt*(G.cam === 0 ? 22 : 7));
   camera.position.lerp(_cp, a); _cu.lerp(F.u, camSnap ? 1 : 1 - Math.exp(-dt*4)).normalize(); camera.up.copy(_cu); camera.lookAt(_cl); camSnap = false;
   if (G.shake > 0) { camera.position.x += (Math.random() - .5)*G.shake*.4; camera.position.y += (Math.random() - .5)*G.shake*.4; }
@@ -231,16 +238,16 @@ function updateCamera(dt) {
 // ---------- poziom ----------
 function startLevel(lv) {
   critAudioInit(); if (!IS_TEST) goFS(); G.lv = clamp(lv, 0, LEVELS.length - 1); const D = LV();
-  appxAbort(); clearEnts(); outClear(); const g = gutBuild(D, G.lv, LITE); scene.add(g.g); for (const k in g) if (k === 'waves') g.waves.fill(-99);
+  appxAbort(); clearEnts(); outClear(); const g = gutBuild(D, G.lv, LITE); g.path = PATH; scene.add(g.g); for (const k in g) if (k === 'waves') g.waves.fill(-99);
   scene.fog = new T.FogExp2(D.fog, .022); scene.background = new T.Color(D.fog); hemi.color.set(D.sss).lerp(new T.Color(0xffffff), .5); hemi.groundColor.set(D.fog);
   Object.assign(G, { run: true, paused: false, ended: false, ending: false, out: false, t: 0, later: [], said: {}, sayQ: [], pu: {}, bombs: 0, kills: 0, vits: 0, streak: 0, vitT: 0, hits: 0, lost: 0, goodHit: 0, farts: 0, helpKills: 0,
     shots: 0, pen: 0, penMax: 0, shake: 0, chainId: 0, planI: 0, boss: null, mini: null, bossOn: false, waveT: 3, dropT: 2, bossS: GUT.L - 48, endT: 0, outT: 0,
-    heat: 0, hot: 0, firedT: 0, scrapeT: 0, scrapeFx: 0, spoken: new Set(), appx: null, appxStars: 0, overheats: 0, slowT: 0, acidT: 0, acidTime: 0, bumps: 0, helpArmy: 0 });
+    heat: 0, hot: 0, firedT: 0, scrapeT: 0, scrapeFx: 0, spoken: new Set(), appx: null, appxStars: 0, overheats: 0, slowT: 0, acidT: 0, acidTime: 0, bumps: 0, helpArmy: 0 }); airReset();
   $('fire').classList.remove('hot'); $('fireL').classList.remove('hot');
-  Object.assign(SUBS, { s: 3, th: 0, thV: 0, v: 5, inv: 0, fireT: 0 });
+  Object.assign(SUBS, { s: 3, th: 0, thV: 0, v: 5, inv: 0, fireT: 0, lift: 0 });
   planLevel(G.lv); forkInit(D); if (D.boss === 'tapeworm') spawnBoss({ boss: 'tapeworm', s: 0 }); if (D.chase && !D.chaseAt) spawnBoss({ boss: 'chase', s: -30 }); G.chased = false;
-  $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; $('bossBar').hidden = true; $('glass').innerHTML = ''; ctrlUI(); setCamUI(); hudPower(); hudBump('vits'); hudBump('kills');
-  camSnap = true; driveSub(0); updateCamera(0); warmShaders(); BZ.ambient(true); musicStart(D); banner(`${G.lv + 1}. ${D.name}`); BZ.gulp(); if (G.lv === 1) G.later.push({ t: G.t + 1.2, fn: () => SFX.burp() });
+  $('menu').hidden = $('end').hidden = $('pause').hidden = true; $('hud').hidden = false; $('bossBar').hidden = true; $('breathP').hidden = !D.breath; $('vitIco').textContent = PATH === 'pluca' ? '🫧' : '💊'; if (!D.breath) GUT.breath = 0; $('glass').innerHTML = ''; ctrlUI(); setCamUI(); hudPower(); hudBump('vits'); hudBump('kills');
+  camSnap = true; driveSub(0); updateCamera(0); warmShaders(); BZ.ambient(true, !D.breath); musicStart(D); banner(`${G.lv + 1}. ${D.name}`); if (D.breath) BZ.breath(true); else BZ.gulp(); if (D.id === 'zoladek') G.later.push({ t: G.t + 1.2, fn: () => SFX.burp() });
   G.later.push({ t: G.t + 1.6, fn: () => say(D.say, true, true) });
   if (G.ctrl === 'tilt' && !IS_TEST) { tilt.cal = true; enableTilt(TILT_BASE).then(ok => { tilt.on = ok; if (!ok) { G.ctrl = 'buttons'; ctrlUI(); say('Przechylanie nie działa na tym urządzeniu. Włączam przyciski.'); } }); }
 }
@@ -261,13 +268,16 @@ function update(dt) {
   const fb = fightBoss(); if (fb && fb.arena) { G.bossT += dt; const lim = fb.mini ? (G.adult ? 60 : 40) : 75; if (G.bossT > lim && !G.helpArmy) { G.helpArmy = 1; say('Dobre bakterie przypłynęły na pomoc!'); for (let i = 0; i < 8; i++) G.later.push({ t: G.t + i*.6, fn: () => { const b = fightBoss(); if (b) hitEnt(b, Math.ceil(b.hp0/5), true); } }); } }
   const D0 = LV(); if (D0.chaseAt && !G.chased && !G.appx && SUBS.s > GUT.L*D0.chaseAt) { G.chased = true; spawnBoss({ boss: 'chase', s: SUBS.s - 40 }); if (D0.chaseSong && SONG.playing()) SONG.play(SONGS[D0.chaseSong]); }      // pościg dopiero w odbytnicy (końcówka poziomu)
   // koniec: zwieracz otwiera się, gdy łódź blisko i nie ma szefa
-  const gate = GUT.gate; if (gate) { const near = SUBS.s > gate.s - 26 && !(G.boss && G.boss.boss !== 'chase'); if (near && gate.open === 0) { BZ.squish(); say(LV().end === 'out' ? 'Wyjście! Trzymaj się!' : 'Zwieracz się otwiera — płyniemy dalej!'); }
+  if (GUT.carina && !G.ending && SUBS.s > GUT.carina.s - 20 && !G.boss) { G.ending = true; G.endT = 0; say('Rozwidlenie! Tu tchawica dzieli się na dwa oskrzela — do prawego i lewego płuca.'); }
+  if (D0.end === 'open' && !G.ending && SUBS.s > GUT.L - 26 && !G.boss) { G.ending = true; G.endT = 0; if (D0.endSay) say(D0.endSay, true); }      // koniec bez bramy: rura płynie dalej (następny poziom)
+  airwayUpdate(dt);
+  const gate = GUT.gate; if (gate) { const near = SUBS.s > gate.s - 26 && !(G.boss && G.boss.boss !== 'chase'); if (near && gate.open === 0) { BZ.squish(); say(LV().gateSay || (LV().end === 'out' ? 'Wyjście! Trzymaj się!' : 'Zwieracz się otwiera — płyniemy dalej!')); }
     gate.open = clamp(gate.open + (near ? dt*.8 : -dt*.5), 0, 1); if (SUBS.s > gate.s + 2 && !G.ending) { G.ending = true; G.endT = 0; } }
-  if (G.ending) { G.endT += dt; if (LV().end === 'out' && G.endT > .6 && !G.out) outStart(); else if (LV().end !== 'out' && G.endT > 1.2) finish(); }
+  if (G.ending) { G.endT += dt; const E = LV().end; if ((E === 'out' && G.endT > .6 || E === 'sneeze' && G.endT > 2.8) && !G.out) outStart(); else if (E !== 'out' && E !== 'sneeze' && G.endT > 1.2) finish(); }      // sneeze: najpierw „A… a… a…” (airway.js)
   BZ.engine(clamp(SUBS.v/20, 0, 1)); BZ.tick(dt);
   if ((subT -= dt) <= 0) $('sub').hidden = true;
 }
-// ---------- finał: wystrzał do sedesu ----------
+// ---------- finał: wystrzał do sedesu (trasa Płuca: z nosa do chusteczki — LV().out 'tissue', airway.js) ----------
 let OUT = null;
 function outBuild() {
   const g = new T.Group(), por = new T.MeshPhysicalMaterial({ color: 0xc8d4de, roughness: .3, clearcoat: 1, clearcoatRoughness: .1 });
@@ -281,14 +291,15 @@ function outBuild() {
   const wall = new T.Mesh(new T.PlaneGeometry(80, 50), new T.MeshStandardMaterial({ map: tex(256, 256, (c, w, h) => { c.fillStyle = '#d8f4ee'; c.fillRect(0, 0, w, h); c.strokeStyle = '#a8d8cc'; c.lineWidth = 4; for (let i = 0; i <= 8; i++) { c.beginPath(); c.moveTo(i*32, 0); c.lineTo(i*32, h); c.moveTo(0, i*32); c.lineTo(w, i*32); c.stroke(); } }, 4, 3), roughness: .4 }));
   wall.position.set(0, 10, -22); g.add(wall);
   const sun = new T.DirectionalLight(0xffffff, .9); sun.position.set(-14, 16, 4); g.add(sun); g.add(new T.HemisphereLight(0xffffff, 0x8ab8d0, .45));
-  OUT = { g, water, wtex }; return OUT;
+  OUT = { g, water, wtex, bg: 0x9ad0c8 }; return OUT;
 }
 function outStart() {
-  G.out = true; G.outT = 0; if (!OUT) outBuild(); scene.add(OUT.g); OUT.g.position.set(0, 500, 0); GUT.g.visible = false; clearEnts();
-  scene.fog = null; scene.background = new T.Color(0x9ad0c8); $('hud').hidden = true; spot.intensity = 0; glow.intensity = 0; camLight.intensity = 0; $('cockpit').hidden = true; SUB.g.visible = true; flash('#ffffff'); BZ.squish(); SFX.fart(1);
-  SUB.g.position.set(0, 520, 0); SUB.g.rotation.set(0, 0, 0); SUB.g.quaternion.identity(); SUB.g.scale.setScalar(1.8); BZ.ambient(false);
+  const tis = G.outTis = LV().out === 'tissue', O = tis ? TIS || tissueBuild() : OUT || outBuild(); G.out = true; G.outT = 0; scene.add(O.g); O.g.position.set(0, 500, 0); O.g.updateMatrixWorld(true); GUT.g.visible = false; clearEnts();
+  scene.fog = null; scene.background = new T.Color(O.bg); $('hud').hidden = true; spot.intensity = 0; glow.intensity = 0; camLight.intensity = 0; $('cockpit').hidden = true; SUB.g.visible = true; flash('#ffffff'); if (!tis) { BZ.squish(); SFX.fart(1); }
+  SUB.g.position.set(0, 520, 0); SUB.g.rotation.set(0, 0, 0); SUB.g.quaternion.identity(); SUB.g.scale.setScalar(1.8); BZ.ambient(false); if (tis) tissueStart();
 }
 function outUpdate(dt) {
+  if (G.outTis) { tissueUpdate(dt, G.outT += dt); SUB.anim(G.t, dt, 3); if (G.outT > 7 && !G.ended) finish(); return; }
   const t = (G.outT += dt), o = OUT.g.position, w = OUT.water;
   if (t < 1.4) { const k = t/1.4; SUB.g.position.set(o.x - 8 + k*8, o.y + 14 - k*k*13.6 + Math.sin(k*PI)*4, o.z + 2); SUB.g.rotation.set(-.6 + k*1.2, 0, k*4); }
   else { if (!G.splashed) { G.splashed = 1; BZ.splash(); for (let i = 0; i < 60; i++) sparks(_a.set(o.x, o.y + .4, o.z + 2), 9, [.6, .85, 1], 1); puff(_a, 3, 0xffffff, 1, 6); say('Plusk! Jesteśmy w sedesie! Cała trasa przepłynięta!'); }
@@ -298,22 +309,28 @@ function outUpdate(dt) {
   SUB.anim(G.t, dt, 3);
   if (t > 7 && !G.ended) finish();
 }
-function outCamera() { const o = OUT.g.position; camera.position.set(o.x, o.y + 15, o.z + 17); camera.up.set(0, 1, 0); camera.lookAt(o.x, o.y, o.z); camera.fov = 50; camera.updateProjectionMatrix(); }
-function outClear() { SUB.g.scale.setScalar(1); if (OUT) scene.remove(OUT.g); G.out = false; G.splashed = G.flushed = 0; G.helpArmy = 0; spot.intensity = LIGHT.spot; glow.intensity = LIGHT.glow; camLight.intensity = LIGHT.cam; }
+function outCamera() { if (G.outTis) return tissueCamera(); const o = OUT.g.position; camera.position.set(o.x, o.y + 15, o.z + 17); camera.up.set(0, 1, 0); camera.lookAt(o.x, o.y, o.z); camera.fov = 50; camera.updateProjectionMatrix(); }
+function outClear() { SUB.g.scale.setScalar(1); if (OUT) scene.remove(OUT.g); if (TIS) scene.remove(TIS.g); G.outTis = false; G.out = false; G.splashed = G.flushed = 0; G.helpArmy = 0; spot.intensity = LIGHT.spot; glow.intensity = LIGHT.glow; camLight.intensity = LIGHT.cam; }
 
 // ---------- gwiazdki i ekrany ----------
-const PROG = (() => { try { return JSON.parse(localStorage.getItem('brzuszek-postep')) || []; } catch (e) { return []; } })();
+const progLoad = () => { try { return JSON.parse(localStorage.getItem(PATHS[PATH].save)) || []; } catch (e) { return []; } };
+const PROG = progLoad();
 if (Q.has('wszystkie')) LEVELS.forEach((d, i) => PROG[i] = PROG[i] || 1);
+// trasa (ścieżka w menu): podmienia w miejscu poziomy, linię na mapie, kolory i postęp — reszta gry czyta je jak zawsze
+function setPath(id) { if (!PATHS[id]) return; PATH = id; const P = PATHS[id], sw = (a, b) => a.splice(0, a.length, ...b);
+  sw(LEVELS, P.levels); sw(ROUTE, P.route); sw(MAP_COL, P.col); sw(PROG, progLoad()); if (Q.has('wszystkie')) LEVELS.forEach((d, i) => PROG[i] = PROG[i] || 1);
+  G.lv = clamp(G.lv, 0, LEVELS.length - 1); document.body.dataset.path = id; $('pathName').textContent = P.title.toUpperCase();
+  document.querySelectorAll('[data-path]').forEach(b => b.setAttribute('aria-pressed', b.dataset.path === id)); }
 const lvOpen = i => i === 0 || (PROG[i - 1] || 0) > 0;
 function stars() { const kr = G.kills/Math.max(1, G.badTotal), vr = (G.vits + G.lost*.5)/Math.max(1, G.vitTotal), A = G.adult; return 1 + (kr >= (A ? .65 : .45) ? 1 : 0) + (vr >= (A ? .6 : .45) && G.goodHit <= (A ? 1 : 2) && (!A || G.hits <= 8) ? 1 : 0); }
 function finish() {
-  if (G.ended) return; G.ended = true; G.run = false; BZ.stop(); SONG.stop(1.5); BZ.win(); const st = stars(); PROG[G.lv] = Math.max(PROG[G.lv] || 0, st); try { localStorage.setItem('brzuszek-postep', JSON.stringify(PROG)); } catch (e) {}
+  if (G.ended) return; G.ended = true; G.run = false; BZ.stop(); SONG.stop(1.5); BZ.win(); const st = stars(); PROG[G.lv] = Math.max(PROG[G.lv] || 0, st); try { localStorage.setItem(PATHS[PATH].save, JSON.stringify(PROG)); } catch (e) {}
   $('hud').hidden = true; $('cockpit').hidden = true; $('end').hidden = false; LASER.visible = false;
   $('endTitle').textContent = G.lv === LEVELS.length - 1 ? 'Hurra! Cała trasa!' : `${LV().name} — zaliczone!`;
   $('endStars').innerHTML = [0, 1, 2].map(k => SVG.star(k < st, k < st ? 'on' : '')).join('');
-  $('endInfo').innerHTML = `🦠 ${G.kills} złych bakterii${G.helpKills ? ` (+${G.helpKills} zjadły pomocniki)` : ''} &nbsp; 💊 ${G.vits} witaminek &nbsp; 💨 ${G.farts} pierdów${G.goodHit ? ` &nbsp; 😢 ${G.goodHit}× dobra bakteria` : ''}`;
+  $('endInfo').innerHTML = `🦠 ${G.kills} złych bakterii${G.helpKills ? ` (+${G.helpKills} zjadły pomocniki)` : ''} &nbsp; ${PATH === 'pluca' ? `🫧 ${G.vits} bąbelków tlenu` : `💊 ${G.vits} witaminek &nbsp; 💨 ${G.farts} pierdów`}${G.goodHit ? ` &nbsp; 😢 ${G.goodHit}× dobra bakteria` : ''}`;
   $('bNext').hidden = G.lv >= LEVELS.length - 1; drawEndMap();
-  speak(st === 3 ? 'Trzy gwiazdki! Super doktor!' : st === 2 ? 'Dwie gwiazdki! Brawo!' : 'Udało się! Spróbuj zebrać więcej witaminek.', true);
+  speak(st === 3 ? 'Trzy gwiazdki! Super doktor!' : st === 2 ? 'Dwie gwiazdki! Brawo!' : pathTxt('Udało się! Spróbuj zebrać więcej witaminek.'), true);
 }
 function drawEndMap() { const c = $('endMap'), h = Math.round(Math.min(innerHeight*.62, 260)), w = Math.round(h*100/170); c.width = w*2; c.height = h*2; c.style.width = w + 'px'; c.style.height = h + 'px';
   mapDraw(c.getContext('2d'), w*2, h*2, Math.min(G.lv + 1, LEVELS.length - 1), G.lv + 1 >= LEVELS.length ? 1 : 0, { t: G.t }); }
@@ -334,7 +351,7 @@ function showMenu() {
 }
 function drawMenuMap() { const c = $('menuMap'), h = Math.round(innerHeight*.86), w = Math.round(h*100/170); c.width = w*2; c.height = h*2; c.style.width = w + 'px'; c.style.height = h + 'px';
   const last = Math.max(0, LEVELS.findIndex((d, i) => !lvOpen(i + 1))); mapDraw(c.getContext('2d'), w*2, h*2, last < 0 ? LEVELS.length - 1 : last, 0, { big: true, t: performance.now()/1000 }); }
-function menuBg() { if (!GUT) { const g = gutBuild(LEVELS[2], 2, LITE); scene.add(g.g); scene.fog = new T.FogExp2(LEVELS[2].fog, .03); scene.background = new T.Color(LEVELS[2].fog); } SUBS.s = 30; SUBS.th = 0; }
+function menuBg() { const i = PATHS[PATH].menuLv ?? Math.min(2, LEVELS.length - 1), D = LEVELS[i]; if (!GUT || GUT.path !== PATH) { const g = gutBuild(D, i, LITE); g.path = PATH; scene.add(g.g); scene.fog = new T.FogExp2(D.fog, .03); scene.background = new T.Color(D.fog); } SUBS.s = 30; SUBS.th = 0; }      // menuLv: poziom w tle menu (płuca: tchawica, jak przed nosem)
 function ctrlUI() {
   document.querySelectorAll('[data-ctrl]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ctrl === G.ctrl)); document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.mode === 'adult') === G.adult));
   document.body.classList.toggle('adult', G.adult);       // pierścień przegrzania tylko u dorosłego
@@ -348,9 +365,9 @@ document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click'
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, () => { PAD.fire = 0; b.classList.remove('on'); })); }); }
 tap('bCam', nextCam); tap('bCal', () => { tilt.cal = true; say('Środek ustawiony.', false); }); tap('bBomb', useBomb);
 tap('bPause', () => { G.paused = true; $('pause').hidden = false; BZ.stop(); SONG.pause(true); if (window.speechSynthesis) speechSynthesis.cancel(); });
-tap('bResume', () => { G.paused = false; $('pause').hidden = true; BZ.ambient(true); SONG.pause(false); });
+tap('bResume', () => { G.paused = false; $('pause').hidden = true; BZ.ambient(true, !LV().breath); SONG.pause(false); });
 tap('bRestart', () => startLevel(G.lv)); tap('bAgain', () => startLevel(G.lv)); tap('bNext', () => startLevel(G.lv + 1));
-tap('bHome', showMenu); tap('bHome2', showMenu); tap('bGames', () => { location.href = '../'; }); tap('pathTeeth', () => { location.href = '../mikrodoktor/'; });
+tap('bHome', showMenu); tap('bHome2', showMenu); tap('bGames', () => { location.href = '../'; }); tap('pathTeeth', () => { location.href = '../mikrodoktor/'; }); document.querySelectorAll('[data-path]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); critAudioInit(); if (PATH !== b.dataset.path) { BZ.ding(0); setPath(b.dataset.path); showMenu(); } }));
 const sndIcons = () => { for (const id of ['bSnd', 'bSnd2']) $(id).innerHTML = G.muted ? SVG_IKONY.cisza : SVG_IKONY.glos; };
 const toggleSnd = () => { G.muted = !G.muted; saveSet(); lektorWl(!G.muted); if (AU.master) AU.master.gain.value = G.muted ? 0 : .8; sndIcons(); };
 tap('bSnd', toggleSnd); tap('bSnd2', toggleSnd); lektorWl(!G.muted);
@@ -382,7 +399,7 @@ function drawMirror() {
 // kamera nie wjeżdża w obiekty: to, co jest tuż przy niej albo zasłania łódź od tyłu (złodziejka, łańcuszek), na czas głównego obrazu znika
 const _hid = [], _seg = new T.Line3(), _cq = new T.Vector3(), _cr = new T.Vector3();
 function hideNearCam() { _hid.length = 0; if (!G.run || G.out) return; _seg.set(camera.position, SUBS.pos);
-  for (const e of ents) { const g = e.m && e.m.g; if (!g || !g.visible || e.kind === 'fold' || e.kind === 'jet') continue; entPos(e, _cq); const r = e.r;
+  for (const e of ents) { const g = e.m && e.m.g; if (!g || !g.visible || e.kind === 'fold' || e.kind === 'jet' || G.ride && G.ride.e === e) continue; entPos(e, _cq); const r = e.r;      // bańka z łodzią w środku zostaje (kamera bywa w niej)
     const near = _cq.distanceTo(camera.position) < r + (G.cam === 0 ? .4 : 1.2) || G.cam !== 0 && e.s < SUBS.s + 1 && _seg.closestPointToPoint(_cq, true, _cr).distanceTo(_cq) < r + .3;
     if (near) { g.visible = false; _hid.push(g); } } }
 function draw() { hideNearCam(); if (POST) postRender(POST, scene, camera); else renderer.render(scene, camera); for (const g of _hid) g.visible = true; drawMirror(); }
@@ -403,13 +420,14 @@ let last = performance.now(), fpsN = 0, fpsS = 0, fpsW = 0;
 function autoQuality(raw) { if (LITE || QT <= 1 || Q.has('q') || !G.run || raw > .25) { fpsN = fpsS = fpsW = 0; return; } if ((fpsW += raw) < 3) return; fpsS += raw; if (++fpsN < 90) return;
   if (fpsS/fpsN > 1/40) { QT--; fit(); fpsW = 0; } fpsN = fpsS = 0; }
 function loop(now) { const raw = (now - last)/1000, dt = Math.min(.05, raw); last = now; autoQuality(raw); frame(G.paused ? 0 : dt); requestAnimationFrame(loop); }
+if (PATHS[Q.get('trasa')]) setPath(Q.get('trasa'));
 fit(); showMenu();
 if (Q.has('poziom') && !IS_TEST) startLevel(G.lv);
 
 // ---------- ?test ----------
 // bot: płynie po witaminki i kapsułki, strzela do najbliższej złej bakterii, omija dobre i wirusy; bot=null — nikt nie gra (łódź płynie sama)
 function botInput(skill = 1) {
-  const S = SUBS; let goal = null, gs = 1e9; for (const e of ents) { if (e.dead || e.s < S.s + 2 || e.s > S.s + 30) continue; if (e.kind === 'vit' || e.kind === 'star' || e.kind === 'power' || e.kind === 'gas' || e.good && !e.follow) { const sc = e.s - S.s; if (sc < gs) { gs = sc; goal = e; } } }
+  const S = SUBS; let goal = null, gs = 1e9; for (const e of ents) { if (e.dead || e.s < S.s + 2 || e.s > S.s + 30) continue; if (e.kind === 'ride' && !G.ride) { goal = e; break; } if (e.kind === 'vit' || e.kind === 'star' || e.kind === 'power' || e.kind === 'gas' || e.good && !e.follow) { const sc = e.s - S.s; if (sc < gs) { gs = sc; goal = e; } } }
   let avoid = null; for (const e of ents) if (!e.dead && (e.bad && e.kind !== 'thief' || e.kind === 'food' || e.kind === 'puddle' || e.kind === 'mucus') && e.s > S.s && e.s < S.s + 9 && Math.abs(angD(e.th, S.th)) < (e.kind === 'mucus' ? 1.1 : .7) && (e.d > gutR(e.s)*.4 || e.d < 1.6)) avoid = e;
   let want = goal ? clamp(angD(goal.th, 0), -1.25, 1.25) : 0; if (avoid) want = clamp(S.th + (angD(S.th, avoid.th) > 0 ? 1 : -1)*.9, -1.25, 1.25);
   const D = LV(); if (D.liquid && D.liquid.acid && Math.abs(want) < .6) want = (S.th >= 0 ? 1 : -1)*.7;        // żołądek: z dala od kwasu na dnie
@@ -419,9 +437,9 @@ function botInput(skill = 1) {
   if (ar && ar.boss === 'virusKing') { const sp = ents.find(e => e.kind === 'spike' && e.s > S.s && e.s - S.s < 16); if (sp && ar.gapTh !== undefined) want = ar.gapTh; }
   for (const e of ents) if (e.kind === 'armor' && !e.dead && e.s > S.s && e.s - S.s < 25) want = clamp(e.shieldTh + (angD(S.th, e.shieldTh) >= 0 ? 1 : -1)*1, -1.25, 1.25);
   const fk = G.fork; if (fk && !fk.done && !G.appx && fk.s > S.s && fk.s - S.s < 22) want = window.TEST && TEST.skipFork ? -Math.sign(fk.th)*.4 : fk.th;       // drzwi do wyrostka (test: TEST.skipFork — omija)
-  const f = folds().find(f => f.s > S.s && f.s - S.s < 26); if (f) want = f.th;                                         // fałda: do dziury
+  const f = folds().find(f => f.s > S.s && f.s - S.s < 26); if (f && f.shape !== 'lid') want = f.th;                                         // fałda: do dziury; małżowina: wolną stroną
   PAD.left = PAD.right = 0; const err = want - S.th; keys.right = err > .1 ? 1 : 0; keys.left = err < -.1 ? 1 : 0;
-  keys.fwd = G.boss && G.boss.boss === 'tapeworm' || G.boss && G.boss.boss === 'chase' || skill > .5 ? 1 : 0; if (f && f.s - S.s < 8 && Math.abs(angD(f.th, S.th)) > .3) keys.fwd = 0, keys.back = 1; else keys.back = 0;
+  keys.fwd = G.boss && G.boss.boss === 'tapeworm' || G.boss && G.boss.boss === 'chase' || skill > .5 ? 1 : 0; if (f && f.s - S.s < 8 && (f.shape === 'lid' ? f.shut > .2 : Math.abs(angD(f.th, S.th)) > .3)) keys.fwd = 0, keys.back = 1; else keys.back = 0;      // nagłośnia zamknięta: czeka
   const tg = autoTarget(); keys.fire = tg && Math.random() < skill && !(skill > .5 && G.heat > .8 && !G.hot) ? 1 : 0;
   if (G.bombs && ents.filter(e => e.bad && e.s > SUBS.s && e.s < SUBS.s + 40).length > 5) useBomb();
 }
