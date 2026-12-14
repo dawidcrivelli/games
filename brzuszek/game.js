@@ -201,7 +201,7 @@ function driveSub(dt) {
   foldSub(dt, prevS); forkUpdate(dt, prevS);
   if (GUT.gate && GUT.gate.open < .85) S.s = Math.min(S.s, GUT.gate.s - 3.5);
   if (GUT.carina) S.s = Math.min(S.s, GUT.carina.s - 8);       // ostroga tchawicy: łódź staje przed klinem
-  if (D.end === 'open') S.s = Math.min(S.s, GUT.L - 4);
+  if (D.end === 'open' || D.end === 'sneeze') S.s = Math.min(S.s, GUT.L - 4);
   S.s = Math.max(1, S.s); S.inv = Math.max(0, S.inv - dt); S.fireT -= dt;
   // świat: łódź tuż nad ścianą pod kątem th, dziób wzdłuż jelita, dno łodzi do ściany (jak w rynnie)
   const F = gutFrame(S.s, _F0), rad = Math.max(0, gutR(S.s) - SUB_R - .1); gutAt(S.s, S.th, SUB_R + .1 + S.lift, S.pos);
@@ -228,6 +228,7 @@ function updateCamera(dt) {
   if (G.cam === 0) { const a = S.th*CAMK.pov, d = SUB_R + .1 + S.lift + (1 - CAMK.pov)*Math.max(0, R - SUB_R)*.35;       // z kabiny: kamera stabilizowana — idzie za łodzią po obwodzie tylko częściowo, patrzy wzdłuż jelita (obraz się nie przekrzywia)
     _cp.copy(gutAt(Math.max(0, S.s - .2), a, d)).addScaledVector(gutFrame(S.s, _F0).u, .35); _cl.copy(gutAt(S.s + 14, a, d + Math.min(1.2, R*.25))).addScaledVector(gutFrame(S.s + 14, _F1).u, .35); }
   else { const back = G.cam === 1 ? 6 : 12, up = G.cam === 1 ? .62 : .8, cb = G.boss && G.boss.phase === 'chase' ? G.boss.s + G.boss.r + 1.5 : -99, sb = Math.max(.5, cb, S.s - back); _cp.copy(gutAt(sb, S.th*CAMK.third, SUB_R + .1 + Math.max(0, gutR(sb) - SUB_R - .1)*up)); _cl.copy(gutAt(S.s + (G.cam === 1 ? 9 : 12), S.th*CAMK.third*.75, SUB_R + .1 + Math.max(0, gutR(S.s) - SUB_R)*.3)); }
+  if (G.cam) turbCam(_cp);      // kamera za łodzią nie wchodzi w małżowinę
   const F = gutFrame(Math.max(0, S.s - (G.cam ? 4 : 0)), _F0), a = camSnap ? 1 : 1 - Math.exp(-dt*(G.cam === 0 ? 22 : 7));
   camera.position.lerp(_cp, a); _cu.lerp(F.u, camSnap ? 1 : 1 - Math.exp(-dt*4)).normalize(); camera.up.copy(_cu); camera.lookAt(_cl); camSnap = false;
   if (G.shake > 0) { camera.position.x += (Math.random() - .5)*G.shake*.4; camera.position.y += (Math.random() - .5)*G.shake*.4; }
@@ -272,11 +273,11 @@ function update(dt) {
   airwayUpdate(dt);
   const gate = GUT.gate; if (gate) { const near = SUBS.s > gate.s - 26 && !(G.boss && G.boss.boss !== 'chase'); if (near && gate.open === 0) { BZ.squish(); say(LV().gateSay || (LV().end === 'out' ? 'Wyjście! Trzymaj się!' : 'Zwieracz się otwiera — płyniemy dalej!')); }
     gate.open = clamp(gate.open + (near ? dt*.8 : -dt*.5), 0, 1); if (SUBS.s > gate.s + 2 && !G.ending) { G.ending = true; G.endT = 0; } }
-  if (G.ending) { G.endT += dt; if (LV().end === 'out' && G.endT > .6 && !G.out) outStart(); else if (LV().end !== 'out' && G.endT > 1.2) finish(); }
+  if (G.ending) { G.endT += dt; const E = LV().end; if ((E === 'out' && G.endT > .6 || E === 'sneeze' && G.endT > 2.8) && !G.out) outStart(); else if (E !== 'out' && E !== 'sneeze' && G.endT > 1.2) finish(); }      // sneeze: najpierw „A… a… a…” (airway.js)
   BZ.engine(clamp(SUBS.v/20, 0, 1)); BZ.tick(dt);
   if ((subT -= dt) <= 0) $('sub').hidden = true;
 }
-// ---------- finał: wystrzał do sedesu ----------
+// ---------- finał: wystrzał do sedesu (trasa Płuca: z nosa do chusteczki — LV().out 'tissue', airway.js) ----------
 let OUT = null;
 function outBuild() {
   const g = new T.Group(), por = new T.MeshPhysicalMaterial({ color: 0xc8d4de, roughness: .3, clearcoat: 1, clearcoatRoughness: .1 });
@@ -290,14 +291,15 @@ function outBuild() {
   const wall = new T.Mesh(new T.PlaneGeometry(80, 50), new T.MeshStandardMaterial({ map: tex(256, 256, (c, w, h) => { c.fillStyle = '#d8f4ee'; c.fillRect(0, 0, w, h); c.strokeStyle = '#a8d8cc'; c.lineWidth = 4; for (let i = 0; i <= 8; i++) { c.beginPath(); c.moveTo(i*32, 0); c.lineTo(i*32, h); c.moveTo(0, i*32); c.lineTo(w, i*32); c.stroke(); } }, 4, 3), roughness: .4 }));
   wall.position.set(0, 10, -22); g.add(wall);
   const sun = new T.DirectionalLight(0xffffff, .9); sun.position.set(-14, 16, 4); g.add(sun); g.add(new T.HemisphereLight(0xffffff, 0x8ab8d0, .45));
-  OUT = { g, water, wtex }; return OUT;
+  OUT = { g, water, wtex, bg: 0x9ad0c8 }; return OUT;
 }
 function outStart() {
-  G.out = true; G.outT = 0; if (!OUT) outBuild(); scene.add(OUT.g); OUT.g.position.set(0, 500, 0); GUT.g.visible = false; clearEnts();
-  scene.fog = null; scene.background = new T.Color(0x9ad0c8); $('hud').hidden = true; spot.intensity = 0; glow.intensity = 0; camLight.intensity = 0; $('cockpit').hidden = true; SUB.g.visible = true; flash('#ffffff'); BZ.squish(); SFX.fart(1);
-  SUB.g.position.set(0, 520, 0); SUB.g.rotation.set(0, 0, 0); SUB.g.quaternion.identity(); SUB.g.scale.setScalar(1.8); BZ.ambient(false);
+  const tis = G.outTis = LV().out === 'tissue', O = tis ? TIS || tissueBuild() : OUT || outBuild(); G.out = true; G.outT = 0; scene.add(O.g); O.g.position.set(0, 500, 0); O.g.updateMatrixWorld(true); GUT.g.visible = false; clearEnts();
+  scene.fog = null; scene.background = new T.Color(O.bg); $('hud').hidden = true; spot.intensity = 0; glow.intensity = 0; camLight.intensity = 0; $('cockpit').hidden = true; SUB.g.visible = true; flash('#ffffff'); if (!tis) { BZ.squish(); SFX.fart(1); }
+  SUB.g.position.set(0, 520, 0); SUB.g.rotation.set(0, 0, 0); SUB.g.quaternion.identity(); SUB.g.scale.setScalar(1.8); BZ.ambient(false); if (tis) tissueStart();
 }
 function outUpdate(dt) {
+  if (G.outTis) { tissueUpdate(dt, G.outT += dt); SUB.anim(G.t, dt, 3); if (G.outT > 7 && !G.ended) finish(); return; }
   const t = (G.outT += dt), o = OUT.g.position, w = OUT.water;
   if (t < 1.4) { const k = t/1.4; SUB.g.position.set(o.x - 8 + k*8, o.y + 14 - k*k*13.6 + Math.sin(k*PI)*4, o.z + 2); SUB.g.rotation.set(-.6 + k*1.2, 0, k*4); }
   else { if (!G.splashed) { G.splashed = 1; BZ.splash(); for (let i = 0; i < 60; i++) sparks(_a.set(o.x, o.y + .4, o.z + 2), 9, [.6, .85, 1], 1); puff(_a, 3, 0xffffff, 1, 6); say('Plusk! Jesteśmy w sedesie! Cała trasa przepłynięta!'); }
@@ -307,8 +309,8 @@ function outUpdate(dt) {
   SUB.anim(G.t, dt, 3);
   if (t > 7 && !G.ended) finish();
 }
-function outCamera() { const o = OUT.g.position; camera.position.set(o.x, o.y + 15, o.z + 17); camera.up.set(0, 1, 0); camera.lookAt(o.x, o.y, o.z); camera.fov = 50; camera.updateProjectionMatrix(); }
-function outClear() { SUB.g.scale.setScalar(1); if (OUT) scene.remove(OUT.g); G.out = false; G.splashed = G.flushed = 0; G.helpArmy = 0; spot.intensity = LIGHT.spot; glow.intensity = LIGHT.glow; camLight.intensity = LIGHT.cam; }
+function outCamera() { if (G.outTis) return tissueCamera(); const o = OUT.g.position; camera.position.set(o.x, o.y + 15, o.z + 17); camera.up.set(0, 1, 0); camera.lookAt(o.x, o.y, o.z); camera.fov = 50; camera.updateProjectionMatrix(); }
+function outClear() { SUB.g.scale.setScalar(1); if (OUT) scene.remove(OUT.g); if (TIS) scene.remove(TIS.g); G.outTis = false; G.out = false; G.splashed = G.flushed = 0; G.helpArmy = 0; spot.intensity = LIGHT.spot; glow.intensity = LIGHT.glow; camLight.intensity = LIGHT.cam; }
 
 // ---------- gwiazdki i ekrany ----------
 const progLoad = () => { try { return JSON.parse(localStorage.getItem(PATHS[PATH].save)) || []; } catch (e) { return []; } };
@@ -349,7 +351,7 @@ function showMenu() {
 }
 function drawMenuMap() { const c = $('menuMap'), h = Math.round(innerHeight*.86), w = Math.round(h*100/170); c.width = w*2; c.height = h*2; c.style.width = w + 'px'; c.style.height = h + 'px';
   const last = Math.max(0, LEVELS.findIndex((d, i) => !lvOpen(i + 1))); mapDraw(c.getContext('2d'), w*2, h*2, last < 0 ? LEVELS.length - 1 : last, 0, { big: true, t: performance.now()/1000 }); }
-function menuBg() { const i = Math.min(2, LEVELS.length - 1), D = LEVELS[i]; if (!GUT || GUT.path !== PATH) { const g = gutBuild(D, i, LITE); g.path = PATH; scene.add(g.g); scene.fog = new T.FogExp2(D.fog, .03); scene.background = new T.Color(D.fog); } SUBS.s = 30; SUBS.th = 0; }
+function menuBg() { const i = PATHS[PATH].menuLv ?? Math.min(2, LEVELS.length - 1), D = LEVELS[i]; if (!GUT || GUT.path !== PATH) { const g = gutBuild(D, i, LITE); g.path = PATH; scene.add(g.g); scene.fog = new T.FogExp2(D.fog, .03); scene.background = new T.Color(D.fog); } SUBS.s = 30; SUBS.th = 0; }      // menuLv: poziom w tle menu (płuca: tchawica, jak przed nosem)
 function ctrlUI() {
   document.querySelectorAll('[data-ctrl]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ctrl === G.ctrl)); document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.mode === 'adult') === G.adult));
   document.body.classList.toggle('adult', G.adult);       // pierścień przegrzania tylko u dorosłego
@@ -435,9 +437,9 @@ function botInput(skill = 1) {
   if (ar && ar.boss === 'virusKing') { const sp = ents.find(e => e.kind === 'spike' && e.s > S.s && e.s - S.s < 16); if (sp && ar.gapTh !== undefined) want = ar.gapTh; }
   for (const e of ents) if (e.kind === 'armor' && !e.dead && e.s > S.s && e.s - S.s < 25) want = clamp(e.shieldTh + (angD(S.th, e.shieldTh) >= 0 ? 1 : -1)*1, -1.25, 1.25);
   const fk = G.fork; if (fk && !fk.done && !G.appx && fk.s > S.s && fk.s - S.s < 22) want = window.TEST && TEST.skipFork ? -Math.sign(fk.th)*.4 : fk.th;       // drzwi do wyrostka (test: TEST.skipFork — omija)
-  const f = folds().find(f => f.s > S.s && f.s - S.s < 26); if (f) want = f.th;                                         // fałda: do dziury
+  const f = folds().find(f => f.s > S.s && f.s - S.s < 26); if (f && f.shape !== 'lid') want = f.th;                                         // fałda: do dziury; małżowina: wolną stroną
   PAD.left = PAD.right = 0; const err = want - S.th; keys.right = err > .1 ? 1 : 0; keys.left = err < -.1 ? 1 : 0;
-  keys.fwd = G.boss && G.boss.boss === 'tapeworm' || G.boss && G.boss.boss === 'chase' || skill > .5 ? 1 : 0; if (f && f.s - S.s < 8 && Math.abs(angD(f.th, S.th)) > .3) keys.fwd = 0, keys.back = 1; else keys.back = 0;
+  keys.fwd = G.boss && G.boss.boss === 'tapeworm' || G.boss && G.boss.boss === 'chase' || skill > .5 ? 1 : 0; if (f && f.s - S.s < 8 && (f.shape === 'lid' ? f.shut > .2 : Math.abs(angD(f.th, S.th)) > .3)) keys.fwd = 0, keys.back = 1; else keys.back = 0;      // nagłośnia zamknięta: czeka
   const tg = autoTarget(); keys.fire = tg && Math.random() < skill && !(skill > .5 && G.heat > .8 && !G.hot) ? 1 : 0;
   if (G.bombs && ents.filter(e => e.bad && e.s > SUBS.s && e.s < SUBS.s + 40).length > 5) useBomb();
 }

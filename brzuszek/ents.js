@@ -56,10 +56,14 @@ function planLevel(lv) {
   if (D.webs !== false) for (let s = 140; s < end; s += rr(150, 220)) if (clear(s)) add({ s, kind: 'mucus', th: rr(-.6, .6) });
   if (D.rides) for (let s = 38; s < end - 30; s += rr(D.rides[0], D.rides[1])) if (clear(s)) add({ s, kind: 'ride', th: rr(-.6, .6) });      // bańki do jazdy (airway.js)
   // fałdy z dziurą: przed każdą łuk witaminek prowadzi do dziury; wokół fałdy pusto (nic nie utknie w błonie)
-  const foldS = []; if (D.folds) for (let s = 75; s < end - 20; s += rr(D.folds[0], D.folds[1])) { if (!clear(s) || Math.abs(s - midS) < 45 || D.fork && Math.abs(s - D.fork.s) < 24) continue; foldS.push(s); const th = D.liquid && D.liquid.acid ? (rnd() < .5 ? -1 : 1)*rr(.6, .95) : rr(-.9, .9); add({ s, kind: 'fold', th, lead: 1 });       // żołądek: dziura na ścianie, nie w kwasie na dnie
+  const foldS = []; if (D.folds) for (let s = 75; s < end - 20; s += rr(D.folds[0], D.folds[1])) { if (!clear(s) || Math.abs(s - midS) < 45 || D.fork && Math.abs(s - D.fork.s) < 24) continue; foldS.push([s, 7]); const th = D.liquid && D.liquid.acid ? (rnd() < .5 ? -1 : 1)*rr(.6, .95) : rr(-.9, .9); add({ s, kind: 'fold', th, lead: 1 });       // żołądek: dziura na ścianie, nie w kwasie na dnie
     for (let i = 0; i < 4; i++) { add({ s: s - 11 + i*2.2, kind: 'vit', th: th*(.4 + i*.2), v: i, lead: 1 }); vitN++; } }
+  if (D.lid) { add({ s: D.lid, kind: 'fold', shape: 'lid', th: 0, lead: 1 }); foldS.push([D.lid, 10]); }      // nagłośnia (obstacles.js)
+  // małżowiny: na zmianę z lewej i z prawej (slalom); po wolnej stronie bąbelki pokazują drogę; wokół nic innego (stwory nie utkną w wałach)
+  if (D.turbs) for (let s = D.turbs[0], k = 0; s < D.turbs[1]; s += rr(33, 40), k++) { if (Math.abs(s - midS) < 45) continue; const side = k % 2 ? 1 : -1;
+    add({ s, kind: 'fold', shape: 'turb', side, half: 10, th: -side*.8, lead: 1 }); foldS.push([s, 16]); for (let i = 0; i < 4; i++) { add({ s: s - 8 + i*5, kind: 'vit', th: -side*.9, v: i, lead: 1 }); vitN++; } }
   if (D.fork) { const f = D.fork; for (let i = 0; i < 5; i++) { add({ s: f.s - 14 + i*2.4, kind: 'vit', th: f.th*(.2 + i*.2), v: i % 4, lead: 1 }); vitN++; } }       // łuk witaminek do złotych drzwi (wyrostek)
-  for (let i = plan.length - 1; i >= 0; i--) { const o = plan[i]; if (o.lead || !(foldS.some(f => Math.abs(o.s - f) < 7) || D.fork && Math.abs(o.s - D.fork.s) < 12)) continue; if (BAD[o.kind]) badN -= o.kind === 'staph' ? 7 : o.kind === 'strep' ? 6 : 1; if (o.kind === 'vit') vitN--; plan.splice(i, 1); }
+  for (let i = plan.length - 1; i >= 0; i--) { const o = plan[i]; if (o.lead || !(foldS.some(f => Math.abs(o.s - f[0]) < f[1]) || D.fork && Math.abs(o.s - D.fork.s) < 12)) continue; if (BAD[o.kind]) badN -= o.kind === 'staph' ? 7 : o.kind === 'strep' ? 6 : 1; if (o.kind === 'vit') vitN--; plan.splice(i, 1); }
   // złodziejki: wypływają zza łodzi (kolejka po pozycji łodzi)
   G.thiefQ = []; for (let i = 0; i < (D.thieves || 0); i++) { G.thiefQ.push(Math.round(L*(.15 + (i + .5)*.6/D.thieves) + rr(-15, 15))); badN++; }
   if (D.mini) add({ s: midS, kind: 'boss', boss: D.mini, mini: true, gas: D.miniGas });
@@ -99,14 +103,14 @@ function spawnEnt(p) {
     case 'spike': M = mkSpike(); Object.assign(e, { hp: 1, bad: true, d: SUB_R + .1, solid: false }); break;
     case 'bub': { const sz = rr(.55, .8); M = mkGas(sz); Object.assign(e, { hp: 1, bad: true, d: 2 }); break; }
     case 'puddle': M = mkPuddle(); Object.assign(e, { solid: false, d: 0, wallUp: true, life: 3.5 }); break;
-    case 'fold': M = mkFold(p); Object.assign(e, { solid: false, d: 0, fixed: true, th0: p.th, q0: M.g.quaternion.clone() }); break;
+    case 'fold': M = mkFold(e); Object.assign(e, { solid: false, d: 0, fixed: true, th0: p.th, q0: M.g.quaternion.clone() }); break;
     case 'uvula': { const g = new T.Group(), b = ell(1.2, 2.4, 1.2, gloss(0xf07a8a), 0, -1.6, 0, g); M = { g, anim(t) { g.rotation.z = Math.sin(t*2)*.15; } }; Object.assign(e, { solid: false, d: 0, wallUp: true }); break; }
     case 'boss': return spawnBoss(p);
   }
   if (BUG_SC[p.kind]) { M.g.scale.multiplyScalar(BUG_SC[p.kind]); M.r *= BUG_SC[p.kind]; }
   e.m = M; e.r = p.r || M.r; e.sc0 = M.g.scale.x; scene.add(M.g); if (!e.fixed) entPos(e); ents.push(e);
   if (e.wallUp) { if (e.kind === 'puddle') placeWallUp(M.g, e.s, e.th); else { const F = gutFrame(e.s); M.g.position.copy(gutAt(e.s, e.th, 0)); M.g.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(F.r, F.u, F.t.clone().negate())); } }
-  if (e.kind === 'fold') e.m.g.rotateZ(e.th);
+  if (e.kind === 'fold' && !e.shape) e.m.g.rotateZ(e.th);      // nagłośnia i małżowina stoją (th to dla nich strona, którą się płynie)
   if (p.kind === 'strep' && !p.chainI) { e.chain = ++G.chainId; let prev = e; for (let i = 1; i < (p.n || 5); i++) { const f = spawnEnt({ kind: 'strep', s: p.s + i*1.05, th: p.th, chainI: i }); f.chain = e.chain; f.lead = prev; prev = f; } }
   const tip = e.skin ? SKIN_SAY[e.skin] : KIND_SAY[e.kind], tk = e.skin || e.kind; if (tip && e.kind !== 'vit' && !G.said[tk]) { G.said[tk] = 1; G.sayQ.push({ s: e.s - 30, txt: tip }); }
   return e;
@@ -244,6 +248,7 @@ function collideAll(dt) {
 function hideGood(e) { puff(entPos(e, _wp), .8, 0xbfe8ff, 1, 4); removeEnt(e); }
 function onTouch(e) {
   if (e.good) { if (!e.follow) { const n = ents.filter(o => o.follow).length; if (n < 3) { e.follow = true; e.slot = n; e.solid = false; BZ.ding(5); say('Dobra bakteria płynie z nami! Będzie zjadać złe.', true); } } return; }
+  if (e.kind === 'food' && e.food === 'booger') { boogerHit(e); return; }
   if (e.kind === 'food') { hurtSub(.35, false); return; }
   if (e.kind === 'boss' && e.boss === 'chase') { hurtSub(1, true); SUBS.v = Math.max(SUBS.v, 14); return; }
   if (e.kind === 'thief') { if (G.pu.turbo > 0) { hitEnt(e, 99); return; } thiefSteal(e); return; }
@@ -252,6 +257,9 @@ function onTouch(e) {
   if (e.kind === 'bub') { bubPop(e); hurtSub(.3, false); return; }
   if (e.bad) { if (G.pu.turbo > 0) { hitEnt(e, 99); return; } hurtSub(1, true); if (e.kind === 'drop' || e.kind === 'slime' || e.kind === 'spike') removeEnt(e); }
 }
+// glut: przykleja się do szyby (zielona plama) i na chwilę spowalnia — bez ran
+function boogerHit(e) { BZ.slurp(); puff(entPos(e, _wp), .8, 0x9ad040, 1, 4); G.slowT = Math.max(G.slowT || 0, 1.2); SUBS.v *= .6; if (G.cam === 0) splatGlass('booger'); removeEnt(e);
+  if (!G.said.booger) { G.said.booger = 1; say('Fuj, glut! Przykleił się. Stuknij szybę, żeby zetrzeć — albo strzelaj w gluty z daleka.'); } }
 function collect(e) {
   if (e.kind === 'vit') { G.vits++; G.streak = G.vitT > 0 ? G.streak + 1 : 0; G.vitT = 1.2; if (!SONG.pick(G.streak)) BZ.ding(G.streak); sparks(entPos(e, _wp), 3, [1, .9, .4], .5); hudBump('vits'); }
   else if (e.kind === 'star') appxStar(e);
@@ -346,7 +354,7 @@ function warmShaders() {
   const g = new T.Group(), F = [() => mkRod(), () => mkStaph(false), () => mkStaph(true), () => mkStrep(true), () => mkStrep(false), () => mkSpiral(), () => mkVirus(), () => mkSlime(), () => mkWorm(),
     () => mkGood(false), () => mkGood(true), () => mkVit(0), () => mkStar(), () => mkGas(1), () => mkPoop(.75, 'happy'), () => mkDrop(), () => mkJet(), () => mkArmor(1), () => mkDodger(), () => mkThief(), () => mkSpike(),
     () => mkPuddle(), () => mkQueen(), () => mkBubbleBoss(false), () => mkBubbleBoss(true), () => mkTapeHead(), () => ({ g: mkTapeSeg(0) }), () => ({ g: mkTapeSeg(1) }), () => mkWormMom(), () => ({ g: mkHole() }),
-    ...Object.keys(PU).map(k => () => mkPower(k)), ...['pizza', 'broccoli', 'banana', 'pea', 'corn', 'dust', 'pollen', 'phlegm'].map(k => () => mkFood(k)), () => mkO2(0), mkRide, ...Object.values(SKIN_MK), () => ({ g: new T.Mesh(BUL_G, BUL_M) }), () => ({ g: new T.Mesh(BUL_G, BUL_GOOD) })];
+    ...Object.keys(PU).map(k => () => mkPower(k)), ...['pizza', 'broccoli', 'banana', 'pea', 'corn', 'dust', 'pollen', 'phlegm', 'booger'].map(k => () => mkFood(k)), () => mkO2(0), mkRide, ...Object.values(SKIN_MK), () => ({ g: new T.Mesh(BUL_G, BUL_M) }), () => ({ g: new T.Mesh(BUL_G, BUL_GOOD) })];
   for (const f of F) { try { const M = f(); if (M && M.g) g.add(M.g); } catch (e) {} }
   camera.updateMatrixWorld(); g.position.copy(camera.position).addScaledVector(camera.getWorldDirection(_wq), camera.near*4); g.scale.setScalar(.002); scene.add(g); draw();
   if (POST) { const H = innerHeight; renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1); renderer.setViewport(0, 0, 1, 1); renderer.render(scene, camera);       // też wprost na ekran — tak rysuje lusterko wsteczne (inne shadery niż przez efekty ekranowe)

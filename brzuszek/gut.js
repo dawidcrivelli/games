@@ -69,7 +69,7 @@ const smooth = (a, b, x) => { const t = clamp((x - a)/(b - a), 0, 1); return t*t
 function baseR(D, L, s) {
   let R = D.R + ((D.R1 || D.R) - D.R)*smooth(0, 1, s/L);      // R1: promień na końcu (oskrzeliki zbiegają się w coraz szersze rury)
   if (D.bulge) { const [a, b, Rm] = D.bulge, f = s/L; R += (Rm - D.R)*smooth(a - .1, a + .08, f)*(1 - smooth(b - .08, b + .1, f)); }
-  const e = L - s; if (e < 30 && D.end !== 'open') R *= .55 + .45*smooth(4, 30, e);
+  const e = L - s, n0 = D.end === 'sneeze' ? .75 : .55; if (e < 30 && D.end !== 'open') R *= n0 + (1 - n0)*smooth(4, 30, e);      // nos: dziurka węższa, ale łódź się mieści
   return R;
 }
 // fałdy: mnożnik promienia i „jasność grzbietu” (do kolorów wierzchołków: doliny ciemniejsze)
@@ -84,6 +84,7 @@ function foldAt(D, s, th) {
     const cell = Math.pow((.5 - .5*Math.cos(u*TAU))*(.5 - .5*Math.cos(v*TAU)), .45); ridge = Math.pow(1 - cell, 3); k += .17*cell - .03; }
   else if (D.fold === 'rings') { const back = smooth(.55, .95, Math.abs(Math.cos(th*.5)));      // tchawica: podkowy chrząstki co 3,6, z tyłu (u góry) przerwa — gładka błona
     ridge = Math.pow(.5 + .5*Math.cos(s*TAU/3.6 + Math.sin(th*1.5)*.25), 5)*(1 - back); k -= .1*ridge - .02*back; }
+  else if (D.fold === 'nasal') { ridge = Math.pow(.5 + .5*Math.cos(5*th + Math.sin(s*.07)*1.2), 3)*.7 + Math.pow(.5 + .5*Math.sin(s*.9 + th*7)*Math.sin(s*.23 - th*3), 6)*.5; k -= .07*ridge; }      // nos: miękkie podłużne wały i grudki śluzówki
   k += .025*Math.sin(th*13 + s*.7)*Math.sin(s*.31 + th*5);
   return [k, ridge];
 }
@@ -157,6 +158,17 @@ function gutBuild(D, lv, lite) {
     for (let s = 30; s < L - 30; s += D.branches*rr(.8, 1.2)) { const i = Math.round(s/GUT_DS), th = rr(.75, 2.4)*(rnd() < .5 ? -1 : 1), [kf] = foldAt(D, s, th), R = RB[i]*kf*.985, sz = rr(.9, 1.4)*RB[i]/5;
       dir.copy(U[i]).multiplyScalar(-Math.cos(th)).addScaledVector(Rt[i], Math.sin(th)); const grp = new T.Group(); grp.position.copy(P[i]).addScaledVector(dir, R); grp.quaternion.setFromUnitVectors(nz, dir.clone().negate());
       const h = new T.Mesh(hg, hm); h.scale.set(sz, sz*1.3, 1); grp.add(h); const r = new T.Mesh(rg, rm); r.scale.set(sz, sz*1.3, sz); grp.add(r); G.g.add(grp); } }
+  // --- włoski w nosie (hairs: ostatnie jednostki): grube, ciemne; rozchylają się przed łodzią, kamerą i stworami (hairShader, pozycje w GUT.hairP)
+  if (D.hairs) { const hg = hairGeo(lite), hm = new T.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .5, metalness: 0 }); hairShader(hm); G.hairMat = hm; G.hairP = []; for (let k = 0; k < 8; k++) G.hairP.push(new T.Vector4(0, -9999, 0, 0));
+    const n = lite ? 450 : 1100, s0 = L - D.hairs, im = new T.InstancedMesh(hg, hm, n), m4 = new T.Matrix4(), q = new T.Quaternion(), sc = new T.Vector3(), up = new T.Vector3(0, 1, 0), pp = new T.Vector3(), dir = new T.Vector3();
+    for (let k = 0; k < n; k++) { const s = s0 + Math.sqrt(rnd())*(D.hairs - 3), i = Math.min(N - 1, Math.round(s/GUT_DS)), th = rnd()*TAU, [kf] = foldAt(D, s, th), R = RB[i]*kf, f = smooth(s0, s0 + 40, s);      // gęściej i dłużej bliżej dziurki
+      dir.copy(U[i]).multiplyScalar(-Math.cos(th)).addScaledVector(Rt[i], Math.sin(th)); pp.copy(P[i]).addScaledVector(dir, R*.99);
+      q.setFromUnitVectors(up, dir.clone().negate().addScaledVector(Tn[i], .9).normalize()).multiply(new T.Quaternion().setFromAxisAngle(up, rnd()*TAU)); const len = rr(.7, 1.6)*(.45 + .55*f), w = rr(.8, 1.3); sc.set(w, len, w); m4.compose(pp, q, sc); im.setMatrixAt(k, m4); }      // pochylone w stronę wyjścia
+    im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; G.g.add(im); }
+  // --- światło dnia na końcu nosa (end: 'sneeze'): jasna dziurka
+  if (D.end === 'sneeze') { const F = gutFrame(L - .4), R = baseR(D, L, L - .4), grp = new T.Group(), c = new T.Mesh(new T.CircleGeometry(R*1.05, 40), new T.MeshBasicMaterial({ color: 0xfff6e8, fog: false }));
+    grp.add(c); const h = new T.Mesh(new T.CircleGeometry(R*1.6, 40), new T.MeshBasicMaterial({ color: 0xfff0d8, fog: false, transparent: true, opacity: .35, depthWrite: false })); h.position.z = .2; grp.add(h);
+    grp.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(F.r, F.u, F.t.clone().negate())); grp.position.copy(F.p); G.g.add(grp); }
   // --- ostroga tchawicy na końcu: klin dzieli rurę na dwa oskrzela (ciemne wloty po bokach)
   if (D.end === 'carina') { const sC = L - 5, F = gutFrame(sC), R = baseR(D, L, sC), grp = new T.Group(), pm = new T.MeshPhysicalMaterial({ color: new T.Color(D.wall[0]), roughness: .35, clearcoat: .6, clearcoatRoughness: .3 });
     const w = new T.Mesh(new T.SphereGeometry(1, 24, 16), pm); w.scale.set(R*.3, R*1.05, 4.5); w.position.z = 2.5; grp.add(w);
@@ -194,6 +206,25 @@ function ciliaShader(m) {
       #endif
       float bend = position.y*position.y*3.; transformed.z += sin(uTime*5. + ph)*bend; transformed.x += cos(uTime*3.1 + ph*.7)*bend*.25;`); };
 }
+// włosek w nosie: wysokość 1 (długość w skali instancji), u nasady kolor skóry, dalej ciemny, czubek jaśniejszy
+function hairGeo(lite) {
+  const g = new T.CylinderGeometry(.018, .05, 1, lite ? 4 : 6, 8, true); g.translate(0, .5, 0); const p = g.attributes.position, col = new Float32Array(p.count*3), a = new T.Color(0x5a4030), b = new T.Color(0xc8a078), k = new T.Color();
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) + y*y*.28); k.copy(a).lerp(b, Math.pow(y, 1.5)); col[i*3] = k.r; col[i*3 + 1] = k.g; col[i*3 + 2] = k.b; }      // wygięty łuk, czubek jasny
+  g.setAttribute('color', new T.BufferAttribute(col, 3)); return g;
+}
+// włoski kołyszą się i rozchylają: każdy punkt w promieniu uP[i].w od uP[i].xyz odsuwa się (bardziej przy czubku) — nic nie przenika przez łódź, kamerę ani stwory
+function hairShader(m) {
+  m.onBeforeCompile = sh => { sh.uniforms.uTime = { value: 0 }; sh.uniforms.uP = { value: GUT.hairP }; m.userData.sh = sh;
+    sh.vertexShader = 'uniform float uTime; uniform vec4 uP[8];\n' + sh.vertexShader.replace('#include <project_vertex>', `
+      vec4 wp = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+      wp = instanceMatrix*wp;
+      #endif
+      wp = modelMatrix*wp; float hh = position.y*position.y;
+      wp.x += sin(uTime*1.3 + wp.z*.4)*.12*hh; wp.y += cos(uTime*1.1 + wp.x*.3)*.08*hh;
+      for (int i = 0; i < 8; i++) { vec3 dv = wp.xyz - uP[i].xyz; float dl = length(dv); if (dl < uP[i].w && dl > 1e-3) wp.xyz += dv/dl*(uP[i].w - dl)*smoothstep(0., .35, position.y); }
+      vec4 mvPosition = viewMatrix*wp; gl_Position = projectionMatrix*mvPosition;`); };
+}
 function villusShader(m) {
   m.onBeforeCompile = sh => { sh.uniforms.uTime = { value: 0 }; m.userData.sh = sh;
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -225,7 +256,7 @@ function gutFrame(s, out) {
 // promień do zabawy: bazowy, ze średnim fałdem i z zaciśnięciem fal
 function gutSqueeze(s) { let q = 0; for (const w of GUT.waves) { const d = (s - w)/5.5; q += Math.exp(-d*d); } return q*.42; }
 // najbliższa możliwa ściana: najgłębszy fałd danego rodzaju (i kosmki) — nic nie wchodzi w ścianę
-const FOLD_MIN = { long: .845, rugae: .895, plicae: .775, haustra: .705, rings: .875, sacs: .96 };
+const FOLD_MIN = { long: .845, rugae: .895, plicae: .775, haustra: .705, rings: .875, sacs: .96, nasal: .9 };
 function gutR(s) { const x = clamp(s/GUT_DS, 0, GUT.N), i = Math.min(GUT.N - 1, Math.floor(x)); const R = GUT.RB[i] + (GUT.RB[i + 1] - GUT.RB[i])*(x - i);
   return R*((FOLD_MIN[GUT.D.fold] || .9) - gutSqueeze(s)) - (GUT.D.villi ? 1.15 : 0); }
 // punkt w rurze: s, kąt (0 = dno), odległość od ściany do środka (d) — out: Vector3
@@ -239,6 +270,7 @@ function gutUpdate(time, dt) {
   const G = GUT; if (!G) return; G.time = time;
   const sh = G.wallMat.userData.sh; if (sh) { sh.uniforms.uTime.value = time; sh.uniforms.uWaves.value.set(G.waves[0], G.waves[1], G.waves[2], G.waves[3]); sh.uniforms.uBreath.value = G.breath || 0; }
   if (G.villi && G.villi[0].material.userData.sh) G.villi[0].material.userData.sh.uniforms.uTime.value = time;
+  if (G.hairMat && G.hairMat.userData.sh) G.hairMat.userData.sh.uniforms.uTime.value = time;
   if (G.rip) { G.rip.offset.y -= dt*.35; G.rip.offset.x = Math.sin(time*.4)*.2; }
   if (G.gate) { const o = G.gate.open; for (const a of G.gate.petals) a.rotation.x = -o*1.45; G.gate.g.scale.setScalar(1 + Math.sin(time*3)*.02*(1 - o)); }
 }

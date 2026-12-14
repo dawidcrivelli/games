@@ -13,7 +13,7 @@ własne poziomy (`lungs.js`), mechaniki (`airway.js`), wrogowie (skórki w `mode
 - **Wrogowie tylko z płuc** (nowe modele na sprawdzonych zachowaniach): wirus kataru (kanciasty, guziczki), dwoinki zapalenia płuc (para w płaszczyku),
   roztocze kurzu (8 nóżek), chmurka dymu (brudzi szybę), Wirus Grypy (szef). Przeszkody: kurz, pyłki, flegma. Bez pajęczyn śluzu z jelit.
 - **Kolory:** chłodne — pęcherzyki białobłękitne z czerwonymi naczyniami, tchawica perłowo-lawendowa, mgła granatowa.
-- **Muzyka:** bez bicia serca; `breeze` (pęcherzyki: dzwoneczki jak na wietrze, flet, 72 BPM), `windpipe` (tchawica: flet staccato, dzwonki, 90 BPM);
+- **Muzyka:** bez bicia serca; `breeze` (pęcherzyki: dzwoneczki jak na wietrze, flet, 72 BPM), `windpipe` (tchawica: flet staccato, dzwonki, 90 BPM), `sniffle` (nos: shuffle, kalimba, gwizdek fletu, 104 BPM);
   jeden oddech w grze = 2 takty utworu.
 
 ## Poziomy
@@ -22,12 +22,12 @@ własne poziomy (`lungs.js`), mechaniki (`airway.js`), wrogowie (skórki w `mode
 |---|---|---|---|---|
 | 1 | **Pęcherzyki** ✅ | kieszonki jak kiść winogron, naczynia, oskrzeliki zbiegają się (rura coraz szersza, wloty bocznych gałązek) | **jazda w bańkach**: wpływasz w bańkę, wydech niesie 60 jednostek, w środku nic nie rani, bańka taranuje małe bakterie; mini-szef Wirus Grypy | rura płynie dalej (duże oskrzele) |
 | 2 | **Oskrzela i tchawica** ✅ | podkowy chrząstki, dywan rzęsek | **kaszel** co ~10 s: „Uwaga, kaszel!”, ściany się zaciskają, wystrzał do przodu; flegma jedzie z nami; chmurki dymu; mini-szef bąbel | **krtań** — dwie struny głosowe się rozchylają |
-| 3 | **Gardło i nos** (następna runda) | nagłośnia, jama nosa z małżowinami | nagłośnia otwiera się i zamyka (przemknąć w porę), slalom między małżowinami, las włosków w nosie, gile | **„Apsik!”** — wystrzał z nosa do chusteczki |
+| 3 | **Gardło i nos** ✅ | nagłośnia, jama nosa z małżowinami, włoski przy dziurce, światło dnia na końcu | nagłośnia zamyka się przy przełykaniu („Glup!”) — trzeba poczekać; slalom między małżowinami (po kilku uderzeniach małżowina się obkurcza — bez utknięcia); włoski rozchylają się przed łodzią i stworami; gluty kleją się do szyby i spowalniają; mini-szef Król Kataru | **„A… a… Apsik!”** — łódź wylatuje z nosa do chusteczki, chusteczka ją otula |
 
 ## Rundy
 
 1. ✅ Menu z rzędami, przełączanie trasy, mapa płuc, pierwsza tchawica (za bardzo jak przełyk — przerobiona w rundzie 2).
 2. ✅ Odwrócony kierunek, pęcherzyki z bańkami, oskrzela i tchawica z kaszlem i krtanią, nowi wrogowie, nowa muzyka.
-3. Gardło i nos: nagłośnia, małżowiny, włoski, gile, finał „Apsik!” do chusteczki.
+3. ✅ Gardło i nos: nagłośnia, małżowiny, włoski, gluty, finał „Apsik!” do chusteczki, muzyka `sniffle` (bas z kalimbą, gwizdek fletu, 104 BPM).
 
 Każda runda: test bota i bez gracza, zero przenikań, zrzuty, artefakt.

@@ -194,12 +194,12 @@ function mkPoop(sz = 1, mood = 'happy') {
 // ---------- jedzenie, witaminki, power-upy ----------
 const FOODM = { crust: gloss(0xe0a050, { roughness: .6 }), cheese: gloss(0xffd84a, { roughness: .4 }), pep: gloss(0xd8342a), green: gloss(0x3cb43a, { roughness: .5 }), greenL: gloss(0x7ad84a), stem: gloss(0x9ad87a), corn: gloss(0xffd23a), banana: gloss(0xfff2b8, { roughness: .5 }),
   dust: gloss(0x9a96a0, { roughness: .95, clearcoat: 0 }), dustF: gloss(0xc8c4cc, { roughness: 1, clearcoat: 0 }), pollen: gloss(0xffc21a, { roughness: .55, clearcoat: .3, emissive: 0x2a1800 }),
-  phlegm: gloss(0xc8d860, { roughness: .12, transparent: true, opacity: .78, emissive: 0x141a00 }) };
+  phlegm: gloss(0xc8d860, { roughness: .12, transparent: true, opacity: .78, emissive: 0x141a00 }), booger: gloss(0x6aa828, { roughness: .2, emissive: 0x0c1800 }), boogerL: gloss(0xa8d850, { roughness: .1, transparent: true, opacity: .7 }) };
 // drogi oddechowe: kłaczek kurzu (szary, puchaty), ziarno pyłku (żółta kulka w kolcach), grudka flegmy (żółtozielona, szklista)
 const POLLEN_G = (() => { const ico = new T.IcosahedronGeometry(1, 1), v = ico.attributes.position, seen = new Set(), parts = [new T.SphereGeometry(.5, 16, 12).toNonIndexed()], up = new T.Vector3(0, 1, 0), d = new T.Vector3(), q = new T.Quaternion(), M4 = new T.Matrix4();
   for (let i = 0; i < v.count; i++) { d.fromBufferAttribute(v, i).normalize(); const k = d.toArray().map(x => x.toFixed(3)).join(); if (seen.has(k)) continue; seen.add(k);
     const c = new T.ConeGeometry(.09, .3, 5); c.translate(0, .6, 0); q.setFromUnitVectors(up, d); c.applyMatrix4(M4.makeRotationFromQuaternion(q)); parts.push(c.toNonIndexed()); }
-  return mergeGeos(parts); })(), PHLEGM_G = lumpGeo(.7, .2, .35, 21, 1.8);
+  return mergeGeos(parts); })(), PHLEGM_G = lumpGeo(.7, .2, .35, 21, 1.8), BOOGER_G = lumpGeo(.62, .15, .45, 33, 2.2);
 function mkFood(kind) {
   const g = new T.Group();
   if (kind === 'pizza') { const w = mesh(new T.CylinderGeometry(1.6, 1.6, .22, 3, 1, false, 0, .8), FOODM.cheese, 0, 0, 0, g); w.rotation.z = PI/2; mesh(new T.TorusGeometry(1.6, .14, 6, 8, .8), FOODM.crust, 0, 0, 0, w).rotation.x = PI/2;
@@ -211,9 +211,11 @@ function mkFood(kind) {
     for (let i = 0; i < 3; i++) { const s = new T.Mesh(FUZZ_S[i], FOODM.dustF); s.scale.setScalar(.45); s.position.set(Math.cos(i*2.1)*.55, (i - 1)*.22, Math.sin(i*2.1)*.45); g.add(s); } }      // bez rr(): model tworzony też przy rozgrzewaniu shaderów — nie może przesuwać losowania poziomu
   else if (kind === 'pollen') g.add(new T.Mesh(POLLEN_G, FOODM.pollen));
   else if (kind === 'phlegm') { const m = new T.Mesh(PHLEGM_G, FOODM.phlegm); m.scale.set(1.1, .8, 1); g.add(m); }
+  else if (kind === 'booger') { const m = new T.Mesh(BOOGER_G, FOODM.booger); m.scale.set(1.05, .85, .95); g.add(m); const l = new T.Mesh(PHLEGM_G, FOODM.boogerL); l.scale.set(.75, .6, .7); l.position.set(.25, .35, .1); g.add(l);      // glut: zielona grudka z przezroczystą, mokrą częścią
+    const dr = sph(.16, FOODM.boogerL, -.3, -.62, 0, g); dr.scale.multiply(new T.Vector3(1, 2.2, 1)); }
   else if (kind === 'banana') { const m = mesh(new T.CylinderGeometry(.8, .8, .4, 20), FOODM.banana, 0, 0, 0, g); m.rotation.x = PI/2; }
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  return { g, r: kind === 'pizza' ? 1.4 : kind === 'broccoli' || kind === 'dust' ? 1 : kind === 'phlegm' ? .85 : kind === 'pollen' ? .75 : .6, anim(t) { g.rotation.y += .01; g.rotation.x = Math.sin(t*.8)*.3; } };
+  return { g, r: kind === 'pizza' ? 1.4 : kind === 'broccoli' || kind === 'dust' ? 1 : kind === 'phlegm' || kind === 'booger' ? .85 : kind === 'pollen' ? .75 : .6, anim(t) { g.rotation.y += .01; g.rotation.x = Math.sin(t*.8)*.3; } };
 }
 const VIT = [{ k: 'A', c: 0xff6a2a }, { k: 'B', c: 0xffd23a }, { k: 'C', c: 0xff9a1a }, { k: 'D', c: 0x4aa8ff }];
 // witaminka: kapsułka pół kolorowa, pół biała, w poprzek widoku; obraca się jak wskazówka wokół osi patrzenia — z każdej strony widać kształt kapsułki
