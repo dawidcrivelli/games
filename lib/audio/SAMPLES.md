@@ -28,4 +28,9 @@ Synteza (`tone`, `burst`) brzmi jak piszczki, zwłaszcza głosy zwierząt. Lepie
 - `lib/audio/samples.js`: `sampleBank(DANE)`, z funkcjami `play(bank, { delay, vol, rate, loop })` i `throttled(bank, odstęp)`
   (zwierzę odzywa się najwyżej raz na podany odstęp).
 - `lib/audio/cartoonsamples-data.js`: Scratch i Commons, 35 banków, 38 próbek. Kurnik buduje z niego cały obiekt `S`.
+- `lib/audio/battlesamples-data.js` (`BATTLE_SAMPLES`): Scratch, 21 banków. Wybuchy, gwizd pocisku, grzmot, silnik,
+  korba, brzęk, dzwony, fanfary. Buduje go `node tools/battlesamples.mjs` (pobiera, tnie wg `CUTS`, normalizuje szczyt).
+- `lib/audio/gunsamples-data.js` (`GUN_SAMPLES`): 5 banków spoza Scratcha — `report` (strzał) i `propeller` z soundfontu
+  TimGM6mb (**GPL-2.0**, tekst licencji na końcu pliku), `breech`/`latch`/`scrap` z sound-theme-freedesktop (CC BY-SA 3.0 / CC BY 3.0).
+  Gotowe dane bez narzędzia do odtworzenia.
 - `tools/extractsamples.mjs strona.html wyjście.js NAZWA`: wyciąga `const recordings = {…}` z gotowej strony do pliku danych.
