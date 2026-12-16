@@ -31,11 +31,11 @@ test('maps load, are mirrored and every building is reachable on foot', () => {
     assert.equal(s.props.filter(p => p.k === 'hq').length, 2, m.id + ' has two HQs');
     // symmetry: terrain identical under the mirror that maps P0's HQ onto P1's
     const h0 = s.props.find(p => p.k === 'hq' && p.o === 0), h1 = s.props.find(p => p.k === 'hq' && p.o === 1);
-    const rot = h1.y === m.h - 1 - h0.y && h1.y !== h0.y;
-    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) {
-      const mx = m.w - 1 - x, my = rot ? m.h - 1 - y : y;
-      assert.equal(m.rows[y][x], m.rows[my][mx], `${m.id} not symmetric at ${x},${y}`);
-    }
+    // (left/right mirror, or 180° rotation; with both HQs on the middle row either one can apply)
+    const sym = rot => { for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.rows[y][x] !== m.rows[rot ? m.h - 1 - y : y][m.w - 1 - x]) return `${x},${y}`; return ''; };
+    const mid = h1.y === h0.y && h0.y === (m.h - 1) / 2, rot = h1.y === m.h - 1 - h0.y && h1.y !== h0.y;
+    const bad = mid ? (sym(false) && sym(true)) : sym(rot);
+    assert.equal(bad, '', `${m.id} not symmetric at ${bad}`);
     // foot soldiers from P0's HQ can reach every property (no sealed-off buildings)
     const probe = { id: 999, k: 'rifle', o: 0, x: h0.x, y: h0.y, hp: 100, ammo: 0, fuel: 999, done: false, cargo: null };
     const t = { ...s, units: [], pl: s.pl.map(p => ({ ...p })) };

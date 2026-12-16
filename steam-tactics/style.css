@@ -150,3 +150,9 @@ body.inBattle #hud,body.inBattle .pop{visibility:hidden}
 .netqr{display:flex;justify-content:center;margin:8px 0}.netqr canvas{image-rendering:pixelated;width:132px;height:132px}
 #bChat{font-size:14px;padding:6px 8px}
 .dtext{flex-basis:100%;font-size:8px;color:var(--g6);margin-top:2px}
+#bReady{position:absolute;right:calc(8px + var(--sr));bottom:calc(70px + var(--sb));font-size:8px;min-height:34px}
+#forecast .side b{white-space:nowrap;color:var(--br5);font-size:12px}
+#forecast .side span:last-child{font-size:8px;color:var(--g6)}
+#settings,#help{z-index:10}
+.help a{color:var(--br4)}
+@media(max-width:580px){#forecast{bottom:calc(115px + var(--sb));width:min(96vw,380px);flex-wrap:wrap;justify-content:center;gap:8px}#forecast .btns{flex-basis:100%;justify-content:center}#pbar{gap:4px}#day{font-size:8px}}

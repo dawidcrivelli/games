@@ -87,12 +87,19 @@ const progress = store.get('bst-progress', {});
 
 // ── starting a battle ───────────────────────────────────────────────────────
 // cfg: { mode: 'ai'|'hot'|'net', map: index, cos: [a, b], ctrl: ['human'|'ai'|'remote', …], level, seed, me (net), gameId (net) }
+function countEvents(events) {
+  for (const e of events) {
+    if (e.e === 'build') G.stats.built[e.o]++;
+    if (e.e === 'destroy') G.stats.lost[e.o] += e.cargo ? 2 : 1;
+  }
+}
 function startGame(cfg, log = []) {
+  UI.hideActions(); UI.hideForecast(); $('banner').replaceChildren();
   G.cfg = cfg; G.log = []; G.ui = { st: 'idle' }; G.busy = false;
   const map = ST_MAPS[cfg.map];
   G.S = CORE.newGame(map, { seed: cfg.seed, cos: cfg.cos, bonus: cfg.bonus });
-  for (const c of log) { CORE.exec(G.S, c, c.t === 'resign' ? c.p : undefined); G.log.push(c); }
   G.stats = { built: [0, 0], lost: [0, 0] };
+  for (const c of log) { countEvents(CORE.exec(G.S, c, c.t === 'resign' ? c.p : undefined)); G.log.push(c); }
   WORLD.build(G.S, DATA, scene); PIX.setTint(map.tint); FX.init(scene); BOARD.init(scene); BOARD.sync(G.S, camera);
   const me = viewer(), hq = G.S.props.find(p => p.k === 'hq' && p.o === Math.max(0, me));
   camTo(hq ? hq.x + .5 : G.S.w / 2, hq ? hq.y + .5 : G.S.h / 2, true);
@@ -116,9 +123,11 @@ async function beginTurnFlow(first) {
   const S = G.S, o = S.cur, p = S.pl[o], fac = DATA.FACTIONS[o];
   refreshHUD();
   if (G.cfg.mode === 'hot' && (!IS_TEST || window.TEST_PASS)) await passDevice(o);
+  if (G.S !== S || S.cur !== o || S.win) return;
   SFX.play('turn');
   await UI.banner(`<img class="px" src="${PORTRAIT.portraitURL(p.co, 'calm')}" alt=""><div><b>Day ${S.day}</b><span style="color:${o ? '#8fc6f6' : '#ff7f5c'}">${fac.name}</span></div>`, 't' + o, 1300);
   refreshHUD();
+  if (G.S !== S || S.cur !== o || S.win) return;
   if (ctrlOf(o) === 'ai') runAI();
   else if (ctrlOf(o) === 'remote') NET.waitTurn && NET.waitTurn();
 }
@@ -126,7 +135,7 @@ function passDevice(o) {
   return new Promise(res => {
     const p = G.S.pl[o], el = $('pass');
     el.innerHTML = `<img class="px" style="width:128px;height:128px" src="${PORTRAIT.portraitURL(p.co, 'happy')}" alt=""><p class="help">Hand the device to</p><h2>${DATA.FACTIONS[o].name} · Day ${G.S.day}</h2><p class="help">${DATA.COS[p.co].line}</p><button class="btn" id="passGo">Start turn</button>`;
-    el.hidden = false; $('passGo').onclick = () => { el.hidden = true; SFX.init(); res(); };
+    el.hidden = false; if (UI.keyboard) $('passGo').focus(); $('passGo').onclick = () => { el.hidden = true; SFX.init(); res(); };
   });
 }
 async function runAI() {
@@ -141,21 +150,22 @@ async function runAI() {
       if (speed() === 1 && cmd.path.length > 1) { G.ui = { st: 'show', move: reachSet(u) }; redraw(); await wait(.35); G.ui = { st: 'idle' }; redraw(); }
       const [ex, ey] = cmd.path[cmd.path.length - 1]; camFocus(ex, ey);
     } else if (cmd.t === 'build') { camFocus(cmd.x, cmd.y); G.cursor = [cmd.x, cmd.y]; await wait(.2 / speed()); }
+    if (G.S !== S || S.win || S.cur !== o) return;
     await execute(cmd);
     if (cmd.t !== 'end') await wait(.12 / speed());
   }
-  G.busy = false;
+  if (G.S === S) G.busy = false;
 }
 // Run a command through the rules, record it, animate its events. by = issuing player (resign may come off-turn).
 async function execute(cmd, opt = {}) {
   const S = G.S; G.busy = true;
   let ev;
   try { ev = CORE.exec(S, cmd, opt.by); } catch (e) { console.warn(e.message); G.busy = false; return null; }
-  G.log.push(cmd); save();
+  countEvents(ev); G.log.push(cmd); save();
   if (G.cfg.mode === 'net' && !opt.remote) NET.send(cmd, G.log.length);
   await playEvents(ev, opt);
-  BOARD.sync(S, camera); refreshHUD();
   if (G.S !== S) return ev;
+  BOARD.sync(S, camera); refreshHUD();
   G.busy = false;
   if (S.win) { endGame(); return ev; }
   if (cmd.t === 'end') { if (G.cfg.mode === 'net') NET.turnDone && NET.turnDone(); beginTurnFlow(); }
@@ -165,17 +175,18 @@ const unitName = k => DATA.UNITS[k].short;
 async function playEvents(ev, opt) {
   const S = G.S, sp = speed();
   for (const e of ev) {
+    if (G.S !== S) return;
     if (e.e === 'move') {
       if (opt.preview === e.id) continue;
-      SFX.play('move', (CORE.unitById(S, e.id) || {}).k); await BOARD.moveAlong(e.id, e.path, 6 * sp);
+      await BOARD.moveAlong(e.id, e.path, 6 * sp);
     } else if (e.e === 'fire') {
       const a = BOARD.view(e.id), d = BOARD.view(e.tid);
       const info = { aO: a ? a.o : 0, dO: d ? d.o : 1, aT: CORE.tAt(S, e.from[0], e.from[1]), dT: CORE.tAt(S, e.to[0], e.to[1]), aHp: (CORE.unitById(S, e.id) || { hp: 0 }).hp };
-      if (UI.set.battle && !opt.noBattle) { await wait(.1); document.body.classList.add('inBattle'); await BATTLE.play(e, info); document.body.classList.remove('inBattle'); }
+      if (UI.set.battle && !opt.noBattle) { await wait(.1); if (G.S !== S) return; document.body.classList.add('inBattle'); await BATTLE.play(e, info, scene); document.body.classList.remove('inBattle'); }
       else {
-        FX.flash(e.from[0] + .5, .5, e.from[1] + .5); SFX.play(DATA.UNITS[e.k].rng[0] > 1 ? 'mortar' : 'cannon'); await wait(.18 / sp);
-        FX.sparks(e.to[0] + .5, .4, e.to[1] + .5, 8); BOARD.flash(e.tid); await wait(.25 / sp);
-        if (e.counter) { FX.flash(e.to[0] + .5, .5, e.to[1] + .5); await wait(.18 / sp); FX.sparks(e.from[0] + .5, .4, e.from[1] + .5, 8); BOARD.flash(e.id); await wait(.2 / sp); }
+        FX.flash(e.from[0] + .5, .5, e.from[1] + .5); SFX.play(weaponKind(e.k, e.w)); await wait(.18 / sp);
+        FX.sparks(e.to[0] + .5, .4, e.to[1] + .5, 8); BOARD.flash(e.tid); if (e.hp > 0) SFX.play('hit'); await wait(.25 / sp);
+        if (e.counter) { SFX.play(weaponKind(e.tk, e.counter.w)); FX.flash(e.to[0] + .5, .5, e.to[1] + .5); await wait(.18 / sp); FX.sparks(e.from[0] + .5, .4, e.from[1] + .5, 8); BOARD.flash(e.id); if (e.counter.hp > 0) SFX.play('hit'); await wait(.2 / sp); }
       }
       const [dx, dy] = tileScreen(e.to[0], e.to[1], .9); UI.pop('-' + (Math.ceil((e.hp + e.dmg) / 10) - Math.ceil(e.hp / 10)), dx, dy, '#ff7f5c');
       if (e.counter) { const [ax, ay] = tileScreen(e.from[0], e.from[1], .9); UI.pop('-' + (Math.ceil((e.counter.hp + e.counter.dmg) / 10) - Math.ceil(e.counter.hp / 10)), ax, ay, '#ff7f5c'); }
@@ -184,7 +195,7 @@ async function playEvents(ev, opt) {
     } else if (e.e === 'destroy') {
       const v = BOARD.view(e.id); const x = v ? v.fx : e.x, y = v ? v.fy : e.y;
       FX.boom(x + .5, (v && v.fly ? v.fly : 0) + .3, y + .55, 1.2); SFX.play('boom');
-      if (v) v.dying = true; await wait(.15); BOARD.remove(e.id); G.stats.lost[e.o]++;
+      if (v) v.dying = true; await wait(.15); BOARD.remove(e.id);
       await wait(.35 / sp);
     } else if (e.e === 'capture') {
       const [sx, sy] = tileScreen(e.x, e.y, 1);
@@ -192,7 +203,7 @@ async function playEvents(ev, opt) {
       else { SFX.play('capture'); UI.pop('⚑ ' + e.cp + ' left', sx, sy); }
       await wait(.5 / sp);
     } else if (e.e === 'build') {
-      BOARD.sync(S, camera); FX.puff(e.x + .5, .3, e.y + .5, 'steam', 6); SFX.play('build'); G.stats.built[e.o]++; await wait(.25 / sp);
+      BOARD.sync(S, camera); FX.puff(e.x + .5, .3, e.y + .5, 'steam', 6); SFX.play('build'); await wait(.25 / sp);
     } else if (e.e === 'load' || e.e === 'unload') { SFX.play('clank'); BOARD.sync(S, camera); await wait(.2 / sp); }
     else if (e.e === 'supply') { SFX.play('clank'); for (const id of e.ids) { const v = BOARD.view(id); if (v) { FX.sparks(v.fx + .5, .6, v.fy + .5, 5, 'ember'); const [sx, sy] = tileScreen(v.fx, v.fy, 1); UI.pop('Supplied', sx, sy, '#93b847'); } } await wait(.4 / sp); }
     else if (e.e === 'power') {
@@ -210,6 +221,7 @@ async function playEvents(ev, opt) {
 async function endGame() {
   const S = G.S, w = S.win, me = viewer(), vsAI = G.cfg.mode === 'ai', won = vsAI ? w.p === G.cfg.ctrl.indexOf('human') : true;
   await wait(.6);
+  if (G.S !== S) return;
   const co = DATA.COS[S.pl[w.p].co], why = { hq: 'HQ captured', rout: 'All enemy units destroyed', resign: 'The opponent resigned', time: 'Time limit reached' }[w.why];
   SFX.play(vsAI && !won ? 'lose' : 'win');
   if (vsAI && won) { const m = ST_MAPS[G.cfg.map].id, pr = progress[m] || {}; progress[m] = { won: true, best: Math.min(pr.best || 999, S.day), level: G.cfg.level }; store.set('bst-progress', progress); }
@@ -277,7 +289,13 @@ async function moveSelected(x, y) {
   const u = G.ui, unit = CORE.unitById(G.S, u.id);
   if (!(u.path.length && u.path[u.path.length - 1][0] === x && u.path[u.path.length - 1][1] === y)) u.path = CORE.pathTo(G.S, u.reach, x, y);
   const path = u.path; G.ui = { ...u, st: 'moving' }; redraw();
-  if (path.length > 1) { SFX.play('move', unit.k); G.busy = true; await BOARD.moveAlong(unit.id, path, 8); G.busy = false; }
+  if (path.length > 1) {
+    const state = G.S;
+    G.busy = true; await BOARD.moveAlong(unit.id, path, 8);
+    if (G.S !== state) return;
+    G.busy = false;
+  }
+  if (G.ui.id !== u.id || G.ui.st !== 'moving') return;
   G.ui = { ...u, st: 'menu', path }; openMenu();
 }
 function openMenu() {
@@ -285,13 +303,16 @@ function openMenu() {
   G.ui.st = 'menu'; redraw(); UI.hideForecast();
   const list = ['fire', 'capture', 'unload', 'supply', 'load', 'wait'].filter(a => acts[a]); list.push('cancel');
   const [ex, ey] = u.path[u.path.length - 1], [sx, sy] = tileScreen(ex, ey);
+  const prop = acts.capture && CORE.propAt(G.S, ex, ey);
+  const points = prop && prop.cb === unit.id && u.path.length === 1 ? prop.cp : CORE.R.capture;
+  const turns = Math.ceil(points / CORE.disp(unit.hp));
   UI.actions(list, sx, sy, a => {
     UI.hideActions();
     if (a === 'cancel') return cancel();
     if (a === 'fire') { G.ui = { ...u, st: 'target', targets: acts.fire, range: attackSetFrom(unit, ex, ey) }; redraw(); if (acts.fire.length === 1) showForecast(acts.fire[0]); return; }
     if (a === 'unload') { G.ui = { ...u, st: 'unload', drops: acts.unload }; redraw(); return; }
     commit({ t: 'act', id: unit.id, path: u.path, a });
-  });
+  }, turns === 1 ? 'Capture now' : 'Capture · ' + turns + ' turns');
 }
 function attackSetFrom(u, x, y) {
   const set = new Set(), [mn, mx] = CORE.rangeOf(G.S, u);
@@ -321,7 +342,7 @@ async function onTap(x, y) {
   if (u.st === 'menu') return cancel();
   if (u.st === 'target') {
     const d = u.targets.find(t => t.x === x && t.y === y);
-    if (d) { if (u.fc === d.id) { UI.hideForecast(); const unit = CORE.unitById(S, u.id); return commit({ t: 'act', id: unit.id, path: u.path, a: 'fire', tx: d.x, ty: d.y }); } SFX.play('blip'); return showForecast(d); }
+    if (d) { SFX.play('blip'); return showForecast(d); }
     return cancel();
   }
   if (u.st === 'unload') {
@@ -349,17 +370,21 @@ function onHover(x, y) {
   G.cursor = [x, y]; UI.tileInfo(G.S, x, y);
   const at = CORE.unitAt(G.S, x, y); if (G.ui.st === 'idle' || G.ui.st === 'show') UI.unitInfo(G.S, at);
   if (G.ui.st === 'sel') extendPath(x, y);
-  if (G.ui.st === 'target') { const d = G.ui.targets.find(t => t.x === x && t.y === y); if (d && G.ui.fc !== d.id) showForecast(d); }
+
+}
+function discardPreview() {
+  UI.hideActions(); UI.hideForecast();
+  G.ui = { st: 'idle' }; BOARD.sync(G.S, camera); redraw();
 }
 async function endTurn() {
   if (!myTurn() || G.busy) return;
-  cancel();
+  discardPreview();
   const idle = G.S.units.filter(u => u.o === G.S.cur && !u.done).length;
   if (idle && !(await UI.confirm('End turn?', `${idle} unit${idle > 1 ? 's have' : ' has'} not moved yet.`, 'End turn', 'Keep playing'))) return;
   execute({ t: 'end' });
 }
 async function power() {
-  if (!myTurn() || G.busy) return; cancel(); execute({ t: 'power' });
+  if (!myTurn() || G.busy) return; discardPreview(); execute({ t: 'power' });
 }
 
 // ── input: pointer (mouse + touch), wheel, keys ─────────────────────────────
@@ -367,6 +392,7 @@ const cv = $('c'), ptrs = new Map();
 let drag = null, pinch = null, lpT = 0;
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
+  if (G.screen !== 'game' || BATTLE.active) return;
   SFX.init(); cv.setPointerCapture(e.pointerId);
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ptrs.size === 1) {
@@ -400,12 +426,14 @@ function endPtr(e) {
   if (drag && !drag.moved && !drag.long && ptrs.size === 0) {
     const t = tileAt(e.clientX, e.clientY);
     if (drag.btn === 2) { if (G.ui.st !== 'idle') cancel(); else if (t) longPress(t); }
-    else if (t) { tapGuard = performance.now(); if (drag.touch) onHover(t[0], t[1]); onTap(t[0], t[1]); }
+    else if (t) { tapGuard = performance.now(); onTap(t[0], t[1]); }
   }
   if (ptrs.size === 0) drag = null;
 }
 // A tap on the map can open a menu right under the finger; the browser's click from that same tap must not press it.
-let tapGuard = 0;
+let tapGuard = -Infinity;
+// A fresh press on a button is intentional, including a fast second touch on mobile.
+document.addEventListener('pointerdown', e => { if (e.target !== cv) tapGuard = -Infinity; }, true);
 document.addEventListener('click', e => { if (e.target !== cv && performance.now() - tapGuard < 450) { e.stopPropagation(); e.preventDefault(); } }, true);
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); drag = null; pinch = null; });
 cv.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1 : -1); }, { passive: false });
@@ -417,11 +445,26 @@ function longPress([x, y]) {
   const u = CORE.unitAt(G.S, x, y); if (u) { SFX.play('blip'); UI.unitDialog(G.S, u); } else { UI.tileInfo(G.S, x, y); }
 }
 addEventListener('keydown', e => {
+  if (!$('help').hidden || !$('settings').hidden) {
+    if (e.key === 'Escape') { e.preventDefault(); (!$('help').hidden ? $('bHelpOk') : $('bSetOk')).click(); }
+    return;
+  }
   if (G.screen !== 'game') { if (e.key === 'Escape' && G.screen === 'setup') toTitle(); return; }
   if (!$('build').hidden || !$('confirm').hidden || !$('pause').hidden || !$('unitDlg').hidden || !$('end').hidden) {
-    if (e.key === 'Escape') { $('build').hidden = $('unitDlg').hidden = $('pause').hidden = true; } return;
+    if (e.key === 'Escape') {
+      if (!$('confirm').hidden) $('confNo').click();
+      else if (!$('build').hidden) $('bBuildX').click();
+      else if (!$('unitDlg').hidden) $('unitDlg').hidden = true;
+      else $('pause').hidden = true;
+    } return;
+  }
+  if (!$('pass').hidden) return;
+  if (!$('forecast').hidden && (e.key === 'Enter' || e.key === ' ')) {
+    if (!document.activeElement.closest('#forecast')) { e.preventDefault(); $('fcFire').click(); }
+    return;
   }
   if (BATTLE.active && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) { BATTLE.skip(); e.preventDefault(); return; }
+  if (e.target.closest?.('button') && ['Enter',' '].includes(e.key)) return;
   if (!$('acts').hidden && /^(ArrowUp|ArrowDown|w|s)$/.test(e.key)) {
     const bs = [...$('acts').querySelectorAll('button')], i = bs.indexOf(document.activeElement);
     bs[(i + (/Up|w/.test(e.key) ? -1 : 1) + bs.length) % bs.length].focus(); e.preventDefault(); return;
@@ -434,12 +477,23 @@ addEventListener('keydown', e => {
     G.cursor = [-1, -1]; onHover(x, y); camFocus(x, y);
   } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); UI.keyboard = true; onTap(G.cursor[0], G.cursor[1]); }
   else if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); if (G.ui.st !== 'idle') cancel(); else openPause(); }
+  else if (e.key.toLowerCase() === 'n') nextUnit();
   else if (e.key === 'e' || e.key === 'E') endTurn();
 });
-document.addEventListener('pointerdown', e => { if (BATTLE.active && !e.target.closest('.modal')) BATTLE.skip(); }, true);
+document.addEventListener('pointerdown', e => { if (BATTLE.active && !e.target.closest('.modal')) { e.preventDefault(); e.stopPropagation(); BATTLE.skip(); } }, true);
 
 // ── buttons & screens ───────────────────────────────────────────────────────
 const on = (id, fn) => $(id).addEventListener('click', e => { e.preventDefault(); SFX.init(); fn(); });
+function nextUnit() {
+  if (!myTurn() || G.busy || !['idle','show','sel'].includes(G.ui.st)) return;
+  const ready = G.S.units.filter(u => u.o === G.S.cur && !u.done);
+  if (!ready.length) return;
+  const index = ready.findIndex(u => u.id === G.ui.id);
+  const u = ready[(index + 1) % ready.length];
+  G.cursor = [u.x,u.y]; camTo(u.x+.5,u.y+.5); select(u); refreshHUD();
+  if (document.activeElement === $('bReady')) $('bReady').blur();
+}
+on('bReady', nextUnit);
 on('bEnd', endTurn); on('bPow', power);
 on('bChat', () => { const r = $('bChat').getBoundingClientRect(); UI.chat(NET.emotes, r.left, r.bottom, i => NET.chat(i)); });
 function openPause() { if (G.screen === 'game') { $('pause').hidden = false; SFX.play('blip'); } }
@@ -514,9 +568,10 @@ function titleScene() {
 // ── main loop ───────────────────────────────────────────────────────────────
 let time = 0, lastPulse = -1, puffT = 0;
 function frame(dt, draw = true) {
+  if (G.screen === 'game' && G.cfg.mode !== 'net' && !$('pause').hidden) return;
   time += dt; gtime += dt;
   for (let i = timers.length - 1; i >= 0; i--) if (timers[i].t <= gtime) { const r = timers[i].r; timers.splice(i, 1); r(); }
-  if (BATTLE.active) { BATTLE.update(dt); if (draw) BATTLE.render(); return; }
+  if (BATTLE.active) { BATTLE.update(dt); if (BATTLE.active) { if (draw) BATTLE.render(); return; } }
   if (G.screen === 'title' && G.S) { G.titleT += dt; G.cam.x = G.S.w / 2 + Math.sin(G.titleT * .12) * 4; G.cam.z = G.S.h / 2 + Math.sin(G.titleT * .09) * 1.5; clampCam(); }
   // ease the camera toward its target; PIX.camera snaps it to whole pixels
   const c = G.cam, k = Math.min(1, dt * 8); c.sx += (c.x - c.sx) * k; c.sz += (c.z - c.sz) * k;

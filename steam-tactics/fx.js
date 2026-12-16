@@ -21,7 +21,7 @@ const FX = (() => {
     bolt:   { cols: ['wht', 'bl4', 'bl3', 'bl2'], sizes: [2, 2, 1, 1], grav: 0, drag: 0, fadeAt: .7 },
   };
   function init(sc) {
-    if (pts && pts.parent) pts.parent.remove(pts);
+    if (pts) { F.clear(); if (pts.parent) pts.parent.remove(pts); geo.dispose(); }
     scene = sc;
     geo = new T.BufferGeometry();
     pos = new Float32Array(N * 3); col = new Float32Array(N * 3); size = new Float32Array(N); fade = new Float32Array(N);
@@ -117,7 +117,7 @@ const FX = (() => {
     // flipbooks at 12 fps, facing the camera, snapped
     for (let i = F.booms.length - 1; i >= 0; i--) {
       const b = F.booms[i]; b.t += dt; const f = Math.floor(b.t * 12);
-      if (f >= FR) { scene.remove(b.m); b.m.geometry.dispose(); F.booms.splice(i, 1); continue; }
+      if (f >= FR) { scene.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); F.booms.splice(i, 1); continue; }
       b.m.material.uniforms.fr.value = f;
       const c = b.cam || cam; if (c) b.m.quaternion.copy(c.quaternion);
       PIX.snap(b.m, b.x, b.y, b.z, b.ppu, b.tilt);
@@ -129,6 +129,6 @@ const FX = (() => {
       if (F.shakeT <= 0) { F.off = [0, 0]; F.shakeA = 0; }
     }
   }
-  F.clear = () => { F.list.length = 0; F.booms.forEach(b => b.m.parent && b.m.parent.remove(b.m)); F.booms.length = 0; F.off = [0, 0]; F.shakeT = 0; };
+  F.clear = () => { F.list.length = 0; F.booms.forEach(b => { if (b.m.parent) b.m.parent.remove(b.m); b.m.geometry.dispose(); b.m.material.dispose(); }); F.booms.length = 0; F.off = [0, 0]; F.shakeT = 0; };
   return Object.assign(F, { init, update });
 })();

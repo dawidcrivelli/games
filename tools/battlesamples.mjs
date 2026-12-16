@@ -1,6 +1,7 @@
 // Battle and machinery sounds from the Scratch sound library → lib/audio/battlesamples-data.js (PCM16 22,05 kHz mono base64,
-// format of lib/audio/samples.js: { bank: [[volume, base64], …] }). Explosions, mortar whistle, drum cracks for gunfire,
+// format of lib/audio/samples.js: { bank: [[volume, base64], …] }). Explosions, mortar whistle,
 // Tesla thunder, engine, crank, clang, bells, fanfares. Sources and method: lib/audio/SAMPLES.md.
+// Gunshots, propeller, breech, latch and scrap are in lib/audio/gunsamples-data.js (other sources, not rebuilt here).
 // Licence: CC BY-SA 2.0, Scratch Foundation and contributors — the credit goes into the data file header.
 // użycie: node tools/battlesamples.mjs   wymaga: ffmpeg, dostęp do raw.githubusercontent.com i assets.scratch.mit.edu
 import fs from 'node:fs';
@@ -10,11 +11,7 @@ const DIR = 'tmp/battlesamples', SR = 22050, OUT = 'lib/audio/battlesamples-data
 const LIB = 'https://raw.githubusercontent.com/scratchfoundation/scratch-gui/develop/src/lib/libraries/sounds.json';
 // bank → [[Scratch sound name, from s, to s (0 = to the end), volume 0–1], …] — variants of one bank are picked at random
 const CUTS = {
-  tap: [['Wood Tap', 0, 0, .5]],
-  snap: [['Finger Snap', 0, 0, .55]],
   tick: [['Sidestick Snare', 0, 0, .45]],
-  crack: [['Snare Drum', 0, 0, .8], ['Flam Snare', 0, .16, .7], ['Sidestick Snare', 0, 0, .75]],
-  rattat: [['Tap Snare', 0, 0, .7], ['Snare Drum', 0, .09, .6]],
   thump: [['Drum Bass3', 0, 0, 1], ['Kick Drum', 0, 0, 1]],
   boom: [['Boom Cloud', 0, 1.4, 1]],
   shell: [['Whistle Thump', 0, 0, .9]],
@@ -71,6 +68,6 @@ const credit = `Scratch sound library, Scratch Foundation and contributors, http
   `https://creativecommons.org/licenses/by-sa/2.0/. Edited excerpts: ${[...used].sort().join(', ')}. Samples trimmed, peak-normalised and resampled.`;
 const wrap = credit.replace(/(.{1,140})(\s|$)/g, '// $1\n');
 fs.writeFileSync(OUT, `// Wygenerowane przez tools/battlesamples.mjs — nie edytować. Próbki [głośność, PCM16 22,05 kHz mono base64] dla lib/audio/samples.js.\n` +
-  `// Wybuchy, gwizd pocisku, trzaski wystrzałów (werbel), grzmot, silnik, korba, brzęk, dzwony, fanfary — gry wojenne i maszynowe.\n${wrap}` +
+  `// Wybuchy, gwizd pocisku, grzmot, silnik, korba, brzęk, dzwony, fanfary — gry wojenne i maszynowe.\n${wrap}` +
   `const BATTLE_SAMPLES = ${JSON.stringify(banks, null, 1)};\n`);
 console.log(OUT, (fs.statSync(OUT).size / 1024).toFixed(0), 'KiB,', Object.keys(banks).length, 'banks,', (bytes / 2 / SR).toFixed(1), 's of audio');

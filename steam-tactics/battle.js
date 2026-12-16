@@ -4,6 +4,11 @@
 // BATTLE.active · BATTLE.update(dt) · BATTLE.render() · BATTLE.skip()
 // wymaga: lib/3d/three.js, lib/3d/shapes.js, pixel.js, mats.js, models/steam-army.js, models/steam-town.js, fx.js, sfx.js
 'use strict';
+function weaponKind(k, slot) {
+  if (slot === 'S') return k === 'sapper' || k === 'rifle' ? 'rifle' : 'gatling';
+  return { sapper: 'bomb', tank: 'cannon', dread: 'cannon', mortar: 'mortar', tesla: 'zap',
+    flak: 'flak', gunship: 'bomb', ornith: 'rocket' }[k] || 'rifle';
+}
 const BATTLE = (() => {
   const B = { active: false };
   const TILT = .2;
@@ -59,25 +64,24 @@ const BATTLE = (() => {
     const el = document.createElement('div'); el.className = 'bhp ' + (side < 0 ? 'l' : 'r') + ' t' + o;
     el.innerHTML = `<span>${name}</span><b>${hp}</b>`; hud.appendChild(el); return el;
   }
-  function weaponKind(k) { return { rifle: 'rifle', sapper: 'rifle', scout: 'gatling', tank: 'cannon', dread: 'cannon', mortar: 'mortar', tesla: 'zap', flak: 'flak', gunship: 'bomb', ornith: 'rocket' }[k] || 'rifle'; }
   // Fire from squad A at squad Bq: projectile visuals per weapon, then impact.
-  function shoot(A, Bq, k, side, at, impactCb) {
-    const w = weaponKind(k);
+  function shoot(A, Bq, w, side, at, impactCb) {
     A.forEach((u, i) => {
       const mz = u.m.userData.muzzle.clone(); u.m.localToWorld(mz);
-      tl.push({ at: at + i * .06, f: () => { FX.flash(mz.x, mz.y, mz.z + .2); u.m.position.x = u.base.x - side * .06; SFX.play(w === 'gatling' ? 'gatling' : w === 'zap' ? 'zap' : w === 'mortar' ? 'mortar' : w === 'flak' ? 'flak' : w === 'bomb' ? 'bomb' : w === 'rocket' ? 'rifle' : w === 'cannon' ? 'cannon' : 'rifle'); } });
+      tl.push({ at: at + i * .06, f: () => { if (u.dead) return; FX.flash(mz.x, mz.y, mz.z + .2); u.m.position.x = u.base.x - side * .06; SFX.play(w); } });
       tl.push({ at: at + i * .06 + .1, f: () => { u.m.position.x = u.base.x; } });
       const tgt = Bq[i % Bq.length].m.position.clone().add(new T.Vector3(0, .4, .2));
-      if (w === 'zap') tl.push({ at: at + .1, f: () => FX.bolt(mz, tgt, 22) });
+      if (w === 'zap') tl.push({ at: at + .1, f: () => { if (!u.dead) FX.bolt(mz, tgt, 22); } });
       else {
         const shells = w === 'gatling' || w === 'rifle' || w === 'flak' ? 3 : 1;
         for (let sI = 0; sI < shells; sI++) tl.push({ at: at + .05 + sI * .07 + i * .06, f: () => {
+          if (u.dead) return;
           const arc = w === 'mortar' || w === 'bomb', dur = arc ? .4 : .22;
           B.shots.push({ a: mz.clone(), b: tgt.clone().add(new T.Vector3((Math.random() - .5) * .3, (Math.random() - .5) * .2, 0)), t: 0, dur, arc, kind: w });
         } });
       }
     });
-    tl.push({ at: at + .38, f: impactCb });
+    tl.push({ at: at + (w === 'mortar' || w === 'bomb' ? .45 : .38), f: impactCb });
   }
   function impact(Bq, hpAfter, el, hpBefore, side) {
     const kill = hpAfter <= 0;
@@ -89,11 +93,12 @@ const BATTLE = (() => {
     for (let h = from - 1, i = 1; h >= to; h--, i++) tl.push({ at: t + i * .08, f: () => { el.querySelector('b').textContent = h; el.classList.add('hit'); } });
     tl.push({ at: t + .5, f: () => el.classList.remove('hit') });
     // infantry squads lose figures, vehicles go up in flames
-    const keep = kill ? 0 : Bq[0].m.userData.walk ? Math.max(1, Math.ceil(to / 3.4)) : 1;
+    const keep = kill ? 0 : Bq.length > 1 ? Math.max(1, Math.ceil(to / 3.4)) : 1;
     Bq.forEach((u, i) => { if (i >= keep) tl.push({ at: t + .2 + i * .05, f: () => { u.dead = true; } }); });
   }
-  B.play = (ev, info) => new Promise(res => {
-    done = res; B.active = true; t = 0; tl = []; B.shots = [];
+  let boardScene;
+  B.play = (ev, info, returnScene) => new Promise(res => {
+    boardScene = returnScene; done = res; B.active = true; t = 0; tl = []; B.shots = [];
     scene = new T.Scene(); cam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 60);
     ppu = Math.max(40, Math.min(96, Math.floor(PIX.W / 11.5)));
     const sky = new T.Mesh(new T.PlaneGeometry(40, 14), SKY); sky.position.set(0, 4, -4); scene.add(sky);
@@ -104,22 +109,23 @@ const BATTLE = (() => {
     B.squads = [A, Dq];
     hud = document.getElementById('battle'); hud.innerHTML = ''; hud.hidden = false;
     const U = CORE.D.UNITS, eA = hudBox(-1, U[ev.k].name, Math.ceil(hpA0 / 10), info.aO), eD = hudBox(1, U[ev.tk].name, Math.ceil(hpD0 / 10), info.dO);
-    FX.attach(scene); FX.clear();
-    shoot(A, Dq, ev.k, -1, .35, () => impact(Dq, ev.hp, eD, hpD0, 1));
+    FX.clear(); FX.attach(scene);
+    shoot(A, Dq, weaponKind(ev.k, ev.w), -1, .35, () => impact(Dq, ev.hp, eD, hpD0, 1));
     let end = 1.5;
-    if (ev.counter) { shoot(Dq, A, ev.tk, 1, 1.25, () => impact(A, ev.counter.hp, eA, hpA0, -1)); end = 2.4; }
+    if (ev.counter) { shoot(Dq, A, weaponKind(ev.tk, ev.counter.w), 1, 1.25, () => impact(A, ev.counter.hp, eA, hpA0, -1)); end = 2.4; }
     tl.push({ at: end, f: () => B.skip() });
     tl.sort((a, b) => a.at - b.at);
   });
   B.skip = () => {
     if (!B.active) return; B.active = false;
-    document.getElementById('battle').hidden = true; FX.clear();
+    document.getElementById('battle').hidden = true; FX.clear(); FX.attach(boardScene);
+    scene.traverse(obj => { if (obj.geometry) obj.geometry.dispose(); });
     const d = done; done = null; d && d();
   };
   B.update = dt => {
     if (!B.active) return;
     t += dt;
-    while (tl.length && tl[0].at <= t) { tl.shift().f(); tl.sort((a, b) => a.at - b.at); }
+    while (tl.length && tl[0].at <= t) { tl.shift().f(); if (!B.active) return; tl.sort((a, b) => a.at - b.at); }
     for (let i = B.shots.length - 1; i >= 0; i--) {
       const s = B.shots[i]; s.t += dt; const k = Math.min(1, s.t / s.dur);
       const x = s.a.x + (s.b.x - s.a.x) * k, y = s.a.y + (s.b.y - s.a.y) * k + (s.arc ? Math.sin(k * Math.PI) * 1.6 : 0), z = s.a.z + (s.b.z - s.a.z) * k;

@@ -262,7 +262,7 @@ function stCore(D) {
     if (!pd.od) pd.charge = Math.min(co(s, d.o).charge, pd.charge + v * R.chargeTaken);
   }
   function fire(s, a, d, ev) {
-    const w = weapon(a, d), dmg = calcDamage(s, a, d, d.x, d.y, randInt(s, R.luck));
+    const w = weapon(a, d), dmg = Math.min(d.hp, calcDamage(s, a, d, d.x, d.y, randInt(s, R.luck)));
     if (w.w === 'P') a.ammo--;
     addCharge(s, a, d, dmg);
     d.hp = Math.max(0, d.hp - dmg);
@@ -270,7 +270,7 @@ function stCore(D) {
     ev.push(e);
     if (d.hp <= 0) { destroy(s, d, ev, 'shot'); return; }
     if (dist(a.x, a.y, d.x, d.y) === 1 && isDirect(d) && weapon(d, a)) {
-      const cw = weapon(d, a), cd = calcDamage(s, d, a, a.x, a.y, randInt(s, R.luck));
+      const cw = weapon(d, a), cd = Math.min(a.hp, calcDamage(s, d, a, a.x, a.y, randInt(s, R.luck)));
       if (cw.w === 'P') d.ammo--;
       addCharge(s, d, a, cd);
       a.hp = Math.max(0, a.hp - cd);

@@ -167,7 +167,7 @@ const WORLD = (() => {
   // ── buildings ──────────────────────────────────────────────────────────────
   W.props = new Map();
   function placeProp(p) {
-    const old = W.props.get(p.x + ',' + p.y); if (old) W.group.remove(old.g);
+    const old = W.props.get(p.x + ',' + p.y); if (old) { W.group.remove(old.g); old.g.traverse(obj => { if (obj.geometry) obj.geometry.dispose(); }); }
     const g = buildProperty(p.k, p.o, rnd(p.x, p.y, 13), TOWN(p.o));
     g.position.set(p.x + .5, 0, p.y + .5); W.group.add(g);
     W.props.set(p.x + ',' + p.y, { g, p });
@@ -186,7 +186,12 @@ const WORLD = (() => {
 
   W.build = (state, data, scene) => {
     S = state; D = data;
-    if (W.group) scene.remove(W.group);
+    if (W.group) {
+      scene.remove(W.group);
+      W.group.traverse(obj => { if (obj.geometry) obj.geometry.dispose(); });
+      W.frames.forEach(texture => texture.dispose());
+      W.ground.material.dispose(); W.overlay.mesh.material.dispose(); W.overlay.tex.dispose();
+    }
     W.group = new T.Group(); scene.add(W.group); W.props.clear();
     paintGround();
     const ground = new T.Mesh(new T.PlaneGeometry(S.w, S.h), PIX.texMat(W.frames[0], 0));

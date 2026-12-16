@@ -8,12 +8,12 @@ const UI = (() => {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   UIx.esc = esc;
   // ── settings (persisted) ───────────────────────────────────────────────────
-  const DEF = { pixel: true, scale: 0, quant: true, outline: true, battle: true, fastAI: false, sound: true };
+  const DEF = { pixel: true, scale: 0, quant: true, outline: true, battle: true, fastAI: false, sound: true, volume: .78 };
   UIx.set = (() => { try { return { ...DEF, ...JSON.parse(localStorage.getItem('bst-settings') || '{}') }; } catch (e) { return { ...DEF }; } })();
   UIx.saveSet = () => { try { localStorage.setItem('bst-settings', JSON.stringify(UIx.set)); } catch (e) {} };
   UIx.applySet = () => {
     const s = UIx.set; PIX.pixel = s.pixel; PIX.quant = s.quant; PIX.outline = s.outline; PIX.auto = !s.scale; if (s.scale) PIX.scale = s.scale;
-    PIX.resize(); SFX.mute(!s.sound);
+    PIX.resize(); SFX.mute(!s.sound, s.volume);
   };
   UIx.renderSettings = () => {
     const s = UIx.set, row = (label, key, opts) => `<span>${label}</span><div class="seg">${opts.map(([v, t]) => `<button class="btn dark${s[key] === v ? ' on' : ''}" data-k="${key}" data-v='${JSON.stringify(v)}'>${t}</button>`).join('')}</div>`;
@@ -25,15 +25,19 @@ const UI = (() => {
       row('Battle scenes', 'battle', [[true, 'On'], [false, 'Off']]),
       row('Computer speed', 'fastAI', [[false, 'Normal'], [true, 'Fast']]),
       row('Sound', 'sound', [[true, 'On'], [false, 'Off']]),
+      row('Volume', 'volume', [[.4, 'Low'], [.78, 'Normal'], [1, 'High']]),
+      '<span>Audition</span><div class="seg">' + [['rifle','Rifle'],['cannon','Tank gun'],['move','Airship']].map(([cue,label]) => '<button class="btn dark" data-preview="'+cue+'"'+(s.sound?'':' disabled')+'>'+label+'</button>').join('') + '</div>',
     ].join('');
-    $('setList').querySelectorAll('button').forEach(b => b.onclick = () => { s[b.dataset.k] = JSON.parse(b.dataset.v); UIx.saveSet(); UIx.applySet(); UIx.renderSettings(); SFX.play('blip'); });
+    $('setList').querySelectorAll('[data-preview]').forEach(b => b.onclick = () => { SFX.init(); SFX.play(b.dataset.preview, 'gunship'); });
+    $('setList').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { s[b.dataset.k] = JSON.parse(b.dataset.v); UIx.saveSet(); UIx.applySet(); UIx.renderSettings(); SFX.play('blip'); });
   };
   // ── toast, banner, floating labels ─────────────────────────────────────────
   let toastT = 0;
   UIx.toast = (msg, ms = 2200) => { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); };
   UIx.banner = (html, cls = '', ms = 1600) => new Promise(res => {
     const b = $('banner'); b.innerHTML = `<div class="bar panel ${cls}">${html}</div>`;
-    wait(ms / 1000).then(() => { b.innerHTML = ''; res(); });
+    const bar = b.firstElementChild;
+    wait(ms / 1000).then(() => { bar.remove(); res(); });
   });
   UIx.pop = (text, sx, sy, color) => {
     const e = document.createElement('div'); e.className = 'pop'; e.textContent = text; e.style.left = (sx - 20) + 'px'; e.style.top = (sy - 30) + 'px';
@@ -44,8 +48,12 @@ const UI = (() => {
     const o = S.cur, p = S.pl[o], co = CORE.D.COS[p.co], fac = CORE.D.FACTIONS[o];
     $('pbar').className = 'panel t' + o;
     $('pImg').src = PORTRAIT.portraitURL(p.co, p.od ? 'happy' : 'calm');
-    $('pName').textContent = co.short; $('pFac').textContent = fac.name;
+    $('pName').textContent = co.short;
     $('funds').textContent = '£' + p.funds;
+    $('pFac').textContent = fac.short + ' · +£' + CORE.income(S, o) + '/turn';
+    const ready = S.units.filter(u => u.o === o && !u.done).length;
+    $('bReady').hidden = viewer !== o || !ready || !!S.win;
+    $('bReady').textContent = 'Next unit · ' + ready;
     const cells = 10, filled = Math.floor(Math.min(1, p.charge / co.charge) * cells + 1e-6);
     $('gauge').innerHTML = Array.from({ length: cells }, (_, i) => `<i class="${i < filled ? 'f' : ''}"></i>`).join('');
     $('gauge').classList.toggle('full', filled >= cells && !p.od);
@@ -81,9 +89,9 @@ const UI = (() => {
   };
   // ── action menu & forecast ─────────────────────────────────────────────────
   const ACT_NAMES = { fire: 'Fire', capture: 'Capture', load: 'Board', unload: 'Unload', supply: 'Supply', wait: 'Wait', cancel: 'Cancel' };
-  UIx.actions = (list, sx, sy, cb) => {
+  UIx.actions = (list, sx, sy, cb, captureText) => {
     const el = $('acts');
-    el.innerHTML = list.map(a => `<button class="btn${a === 'cancel' ? ' dark' : a === 'fire' ? ' red' : ''}" data-a="${a}">${ACT_NAMES[a]}</button>`).join('');
+    el.innerHTML = list.map(a => `<button class="btn${a === 'cancel' ? ' dark' : a === 'fire' ? ' red' : ''}" data-a="${a}">${a === 'capture' && captureText ? captureText : ACT_NAMES[a]}</button>`).join('');
     el.hidden = false;
     const w = el.offsetWidth, h = el.offsetHeight, vw = innerWidth, vh = innerHeight;
     let x = sx + 40, y = sy - h / 2; if (x + w > vw - 8) x = sx - 40 - w; x = Math.max(8, Math.min(vw - w - 8, x)); y = Math.max(70, Math.min(vh - h - 70, y));
@@ -101,12 +109,22 @@ const UI = (() => {
     el.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); el.hidden = true; if (+b.dataset.i >= 0) cb(+b.dataset.i); });
   };
   UIx.forecast = (S, a, ax, ay, d, onFire, onBack) => {
-    const pv = CORE.expDamage(S, a, ax, ay, d), A = U()[a.k], Dd = U()[d.k];
-    const pct = v => v < 0 ? '—' : Math.min(100, v) + '%';
-    $('forecast').innerHTML = `<div class="side"><span>${A.short}</span><b>${pct(pv.dmg)}</b><span>damage</span></div><div class="vs">VS</div>
-      <div class="side"><span>${Dd.short}</span><b>${pv.dmg >= d.hp ? 'KO' : pct(pv.counter)}</b><span>${pv.dmg >= d.hp ? 'destroyed' : pv.counter < 0 ? 'no counter' : 'counter'}</span></div>
-      <div class="btns"><button class="btn dark" id="fcBack">Back</button><button class="btn red" id="fcFire">Fire!</button></div>`;
-    $('forecast').hidden = false;
+    const maxLuck = CORE.R.luck;
+    const targetHP = luck => Math.max(0, d.hp - CORE.calcDamage(S, a, d, d.x, d.y, luck));
+    const lowD = targetHP(maxLuck), highD = targetHP(0);
+    const counter = CORE.dist(ax, ay, d.x, d.y) === 1 && CORE.isDirect(d) && CORE.weapon(d, a);
+    const attackerHP = (remaining, luck) => remaining && counter
+      ? Math.max(0, a.hp - CORE.calcDamage(S, d, a, ax, ay, luck, remaining)) : a.hp;
+    function hpSide(unit, low, high, caption) {
+      const lo = CORE.disp(low), hi = CORE.disp(high);
+      const range = hi === 0 ? 'KO' : lo === hi ? String(lo) : lo + '–' + hi;
+      return '<div class="side"><span>'+U()[unit.k].short+'</span><b>'+CORE.disp(unit.hp)+' → '+range+'</b><span>'+caption+'</span></div>';
+    }
+    $('forecast').innerHTML = hpSide(a, attackerHP(highD, maxLuck), attackerHP(lowD, 0),
+      counter && highD ? 'HP after counter' : 'No return fire') + '<div class="vs">VS</div>' +
+      hpSide(d, lowD, highD, 'HP after hit') +
+      '<div class="btns"><button class="btn dark" id="fcBack">Back</button><button class="btn red" id="fcFire">Fire!</button></div>';
+    $('forecast').hidden = false; if (UIx.keyboard) $('fcFire').focus();
     $('fcFire').onclick = e => { e.stopPropagation(); onFire(); }; $('fcBack').onclick = e => { e.stopPropagation(); onBack(); };
   };
   UIx.hideForecast = () => { $('forecast').hidden = true; };
@@ -132,7 +150,7 @@ const UI = (() => {
   };
   UIx.confirm = (title, body, yes = 'Yes', no = 'No') => new Promise(res => {
     $('confTitle').textContent = title; $('confBody').innerHTML = body; $('confYes').textContent = yes; $('confNo').textContent = no;
-    $('confirm').hidden = false;
+    $('confirm').hidden = false; if (UIx.keyboard) $('confNo').focus();
     $('confYes').onclick = () => { $('confirm').hidden = true; res(true); }; $('confNo').onclick = () => { $('confirm').hidden = true; res(false); };
   });
   // ── minimap for the level list ─────────────────────────────────────────────
@@ -155,7 +173,7 @@ const UI = (() => {
     <p><b>Money.</b> Every building you own pays £1000 a turn. Tap your empty Factory (ground) or Airship Dock (air) to build. New units wait a turn. Units on your buildings repair 2 HP (paid) and refill.</p>
     <p><b>Supply.</b> Wagons carry one infantry unit and refill neighbours. Air units burn fuel every turn and crash at zero.</p>
     <p><b>Overdrive.</b> Fighting fills your commander's gauge. When full, unleash their Overdrive.</p>
-    <p><b>Controls.</b> Drag to pan, wheel or pinch to zoom, right-click or Esc to cancel, long-press or right-click a unit for details. Keys: arrows/WASD, Enter/Space, Esc.</p>
-    <p><small>Sounds: Scratch sound library, Scratch Foundation and contributors (scratch.mit.edu/credits), CC BY-SA 2.0, edited. Font: Press Start 2P (OFL).</small></p>`;
+    <p><b>Controls.</b> Drag to pan, wheel or pinch to zoom, right-click or Esc to cancel, long-press or right-click a unit for details. Keys: arrows/WASD, Enter/Space, Esc. N selects the next ready unit. The forecast shows both sides’ possible remaining HP.</p>
+    <p><small>Audio credits. Gun Shot and Helicopter from TimGM6mb by Tim Brechbill and David Bolton (GPL-2.0), trimmed, looped and resampled. Camera shutter by horsthorstensen (CC BY-SA 3.0) and trash-empty by Dr. Richard Boulanger et al. (CC BY 3.0) from sound-theme-freedesktop, edited into breech, latch and debris sounds. Additional edited recordings from the Scratch sound library, Scratch Foundation and contributors (CC BY-SA 2.0). Font: Press Start 2P (OFL). <a href="https://github.com/arbruijn/TimGM6mb" target="_blank" rel="noopener">TimGM6mb</a> · <a href="https://gitlab.freedesktop.org/xdg/sound-theme-freedesktop" target="_blank" rel="noopener">freedesktop sounds</a> · <a href="https://scratch.mit.edu/credits/" target="_blank" rel="noopener">Scratch</a>.</small></p>`;
   return UIx;
 })();

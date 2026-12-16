@@ -47,7 +47,8 @@ const BOARD = (() => {
   }
   B.init = sc => {
     scene = sc; if (!tex.hp1) makeTextures();
-    B.views.forEach(v => scene.remove(v.root)); B.views.clear();
+    for (const id of B.views.keys()) B.remove(id);
+    if (B.cur) { scene.remove(B.cur); B.cur.geometry.dispose(); B.cur.material.dispose(); }
     B.cur = quad(tex.cur0, 40, 32, 30); scene.add(B.cur); B.curPos = null; B.cur.visible = false;
   };
   const SHADOW = { rifle: .32, sapper: .36, scout: .5, tank: .7, dread: .86, mortar: .62, tesla: .66, wagon: .7, flak: .66, gunship: .7, ornith: .55 };
@@ -92,11 +93,16 @@ const BOARD = (() => {
     }
     for (const [id, v] of B.views) if (!all.has(id) && !v.dying) B.remove(id);
   };
-  B.remove = id => { const v = B.views.get(id); if (!v) return; scene.remove(v.root, v.sh, v.badge, v.icon); B.views.delete(id); };
+  B.remove = id => { const v = B.views.get(id); if (!v) return; scene.remove(v.root, v.sh, v.badge, v.icon);
+    v.root.traverse(obj => { if (obj.geometry) obj.geometry.dispose(); });
+    for (const obj of [v.sh, v.badge, v.icon]) obj.geometry.dispose();
+    v.badge.material.dispose(); v.icon.material.dispose(); B.views.delete(id);
+    if (v.done) v.done(); };
   B.flash = (id, t = .25) => { const v = B.views.get(id); if (!v) return; PIX.setMode(v.model, 2); v.flashT = t; };
   // Walk a unit along a path, one whole art pixel at a time (positions are snapped every frame).
   B.moveAlong = (id, path, speed = 5) => new Promise(res => {
     const v = B.views.get(id); if (!v || path.length < 2) { res(); return; }
+    SFX.play('move', v.k, (path.length - 1) / speed);
     v.moving = true; v.path = path; v.seg = 0; v.segT = 0; v.speed = speed; v.done = res;
   });
   B.snapTo = (id, x, y) => { const v = B.views.get(id); if (!v) return; v.moving = false; v.x = v.fx = x; v.y = v.fy = y; place(v); };

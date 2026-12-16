@@ -9,9 +9,9 @@ a friend on one device (hot-seat) or online, peer to peer.
 
 - **Turns.** Each day both sides take one turn. In your turn every unit may move once and then act once.
 - **Select → move → act.** Tap a unit to see where it can go (blue) and what it could hit (red).
-  Tap a blue tile to move there, then pick an action: **Fire**, **Capture**, **Board**, **Unload**, **Supply**, **Wait**.
+  Tap a blue tile to move there, then pick an action: **Fire**, **Capture** (the button says how many turns it takes), **Board**, **Unload**, **Supply**, **Wait**.
   **Cancel** puts the unit back where it started; nothing is final until you choose an action.
-- **Fire.** You get a forecast of the damage both ways before you confirm. Direct-fire units shoot adjacent enemies, and
+- **Fire.** You get a forecast of both units' remaining HP (lowest–highest luck) before you confirm. Direct-fire units shoot adjacent enemies, and
   the target shoots back if it survives and can reach. Indirect units (Mortar, Tesla) fire at range but cannot move and
   fire in the same turn, and nobody can counter them.
 - **Damage** depends on the matchup, the attacker's health (a unit at 5 HP hits about half as hard), the defender's
@@ -34,6 +34,7 @@ a friend on one device (hot-seat) or online, peer to peer.
 | Unit details | long press | right click on a unit | — |
 | Pan the map | drag | drag | arrows at the screen edge |
 | Zoom (whole-pixel steps) | pinch | wheel | — |
+| Next ready unit | Next unit button | Next unit button | N |
 | End turn | End turn button | | E |
 | Skip a battle scene | tap | click | Enter / Space / Esc |
 
@@ -71,6 +72,7 @@ a friend on one device (hot-seat) or online, peer to peer.
 5. Copperhead Coast (24×16): sea cliffs and harbour towns, airship docks.
 6. The Great Exhibition (28×18): a sprawling capital.
 7. The Iron Crown (30×20): the big finale.
+8. Foundry Rush (11×7): a short skirmish over one neutral factory in the middle.
 
 ### Online play
 
@@ -86,7 +88,7 @@ online menu only says so.
 
 ## Settings
 
-Pixel size (auto or ×1–×8), palette quantization, outlines, battle scenes on/off, fast computer turns, sound.
+Pixel size (auto or ×1–×8), palette quantization, outlines, battle scenes on/off, fast computer turns, sound, volume (with a sound preview).
 Stored in `localStorage['bst-settings']`. Saved games: `bst-save` (vs computer / hot-seat), `bst-net-<id>` (online).
 
 ## Code
@@ -97,7 +99,7 @@ Classic scripts in one global scope, in the order of `index.html`, like the othe
 |---|---|
 | `data.js` | `stData()` → terrain, units, damage table, commanders, rules. Pure data. |
 | `core.js` | `stCore(D)` → the rules engine: movement, damage, capture, income, commands → events. Deterministic, no DOM. |
-| `maps.js` | `ST_MAPS`: the 7 hand-made maps. |
+| `maps.js` | `ST_MAPS`: the 8 hand-made maps. |
 | `ai.js` | `stAI(C)` → computer opponent; runs in a Web Worker built from the source of the three functions above. |
 | `pixel.js` | `PIX`: low-resolution render target, outlines, palette quantization, toon materials, pixel-snapped camera. |
 | `mats.js` | Palette `M` and team colours for the models. |
@@ -107,7 +109,7 @@ Classic scripts in one global scope, in the order of `index.html`, like the othe
 | `battle.js` | Side-view battle scenes. |
 | `fx.js` | Pixel particles, explosions, lightning, screen shake. |
 | `portraits.js` | Procedural 32×32 commander portraits. |
-| `sfx.js` | Sound effects from recorded samples (`lib/audio/battlesamples-data.js`, Scratch library, built by `tools/battlesamples.mjs`). |
+| `sfx.js` | Sound effects from recorded samples: `lib/audio/battlesamples-data.js` (Scratch library, built by `tools/battlesamples.mjs`) and `lib/audio/gunsamples-data.js` (gunshot, propeller, mechanisms; see CREDITS.md). |
 | `ui.js` | HUD, menus, forecast, build menu, settings. |
 | `net.js` | Online play. |
 | `game.js` | Screens, input, turn flow, saves, `?test` API. |

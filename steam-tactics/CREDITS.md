@@ -7,10 +7,18 @@ this game, in code. No downloaded game assets are used.
 
 Sound effects are edited excerpts from the [Scratch sound library](https://scratch.mit.edu/), Scratch Foundation and
 contributors, https://scratch.mit.edu/credits/, licensed [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/):
-Boom Cloud, Clang, Crank, Crash Cymbal, Crunch, Door Closing, Drum Bass3, Drum Roll, Engine, Finger Snap, Flam Snare,
-Footsteps, High Whoosh, Kick Drum, Laser1, Laser2, Lose, Low Whoosh, Machine, Rattle, Ricochet, Ship Bell, Sidestick Snare,
-Snare Drum, Tap Snare, Thunder Storm, Triumph, Trumpet1, Whistle Thump, Wood Tap. Trimmed, peak-normalised and resampled
-by `tools/battlesamples.mjs` into `lib/audio/battlesamples-data.js` (same licence).
+Boom Cloud, Clang, Crank, Crash Cymbal, Crunch, Door Closing, Drum Bass3, Drum Roll, Engine, Footsteps, High Whoosh,
+Kick Drum, Laser1, Laser2, Lose, Low Whoosh, Machine, Rattle, Ricochet, Ship Bell, Sidestick Snare, Thunder Storm, Triumph,
+Trumpet1, Whistle Thump. Trimmed, peak-normalised and resampled by `tools/battlesamples.mjs` into
+`lib/audio/battlesamples-data.js` (same licence).
+
+Gunfire, propeller and mechanism layers are in `lib/audio/gunsamples-data.js` (prepared outside this repo, no rebuild tool):
+
+| Sounds | Source | Licence |
+|---|---|---|
+| `report` (gunshot), `propeller` | "Gun Shot" and "Helicopter" from the [TimGM6mb](https://github.com/arbruijn/TimGM6mb) soundfont, Tim Brechbill (2004) and David Bolton (2010); trimmed, looped, resampled | GPL-2.0 (full text at the end of the data file) |
+| `breech`, `latch` | edited "camera-shutter" by horsthorstensen, [sound-theme-freedesktop](https://gitlab.freedesktop.org/xdg/sound-theme-freedesktop) | CC BY-SA 3.0 |
+| `scrap` | edited "trash-empty" by Dr. Richard Boulanger et al., sound-theme-freedesktop | CC BY 3.0 |
 
 ## Libraries and fonts
 
