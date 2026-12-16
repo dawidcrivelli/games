@@ -18,7 +18,7 @@
 
 <div id="hud" hidden>
   <div id="pbar" class="panel"><img id="pImg" alt=""><div class="who"><b id="pName"></b><span id="pFac"></span><div id="funds"></div><div id="gauge"></div></div><button id="bPow" class="btn" hidden>Overdrive</button></div>
-  <div id="topR"><span id="net" class="panel" hidden></span><span id="day" class="panel"></span><button id="bMenu" class="btn dark" aria-label="Menu">≡</button></div>
+  <div id="topR"><span id="net" class="panel" hidden></span><span id="day" class="panel"></span><button id="bChat" class="btn dark" aria-label="Quick chat" hidden>💬</button><button id="bMenu" class="btn dark" aria-label="Menu">≡</button></div>
   <div id="info"><div id="tileInfo" class="panel tile"></div><div id="unitInfo" class="panel" hidden></div></div>
   <button id="bEnd" class="btn">End turn</button>
   <div id="acts" class="panel" hidden></div>
@@ -32,6 +32,7 @@
   <h1>Brass &amp; Steam<small>Tactics</small></h1>
   <div class="menu">
     <button id="bCont" class="btn" hidden>Continue</button>
+    <button id="bNetRes" class="btn" hidden>Resume online game</button>
     <button id="bVsAI" class="btn">Vs Computer</button>
     <button id="bHot" class="btn dark">2 Players · 1 Device</button>
     <button id="bOnline" class="btn dark">Play Online</button>
@@ -44,11 +45,11 @@
 <div id="setup" class="screen dim" hidden>
   <div class="panel">
     <div><h2 id="setupTitle">Choose a battlefield</h2><div id="maps"></div></div>
-    <div class="opt">
+    <div class="opt"><div class="optBody">
       <h3>Your army</h3><div class="seg" id="sideSeg"></div>
       <h3 id="coH0">Your commander</h3><div class="cos" id="cos0"></div>
       <h3 id="coH1">Enemy commander</h3><div class="cos" id="cos1"></div>
-      <div id="diffBox"><h3>Difficulty</h3><div class="seg" id="diffSeg"></div></div>
+      <div id="diffBox"><h3>Difficulty</h3><div class="seg" id="diffSeg"></div></div></div>
       <div id="startRow"><button id="bBack" class="btn dark">Back</button><button id="bStart" class="btn">Start</button></div>
     </div>
   </div>

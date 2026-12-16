@@ -72,8 +72,9 @@ test('damage: matchup table × HP × terrain, seeded luck, counterattack', () =>
   const s = game([{ k: 'tank', x: 4, y: 4, o: 0 }, { k: 'tank', x: 5, y: 4, o: 1 }]);
   const [a, d] = s.units;
   const lo = C.calcDamage(s, a, d, 5, 4, 0), hi = C.calcDamage(s, a, d, 5, 4, D.RULES.luck);
-  // 50 base, plains = 1 star (−8%), Cogsworth +10% direct; Grimsteel +10% defence
-  assert.equal(lo, Math.floor(50 * 1.1 * .92 / 1.1));
+  // 50 base, plains = 1 star (−8%), Cogsworth's direct-fire bonus, Grimsteel's defence bonus (read from the data)
+  const atk = 1 + D.COS.cogsworth.passive.atkDirect / 100, def = 1 + D.COS.grimsteel.passive.def / 100;
+  assert.equal(lo, Math.floor(50 * atk * .92 / def));
   assert.ok(hi > lo);
   const ev = act(s, a.id, [[4, 4]], 'fire', { tx: 5, ty: 4 });
   const f = ev.find(e => e.e === 'fire');
@@ -83,7 +84,7 @@ test('damage: matchup table × HP × terrain, seeded luck, counterattack', () =>
   assert.equal(a.ammo, D.UNITS.tank.ammo - 1, 'primary weapon used ammo');
   // half-HP attacker deals about half
   const s2 = game([{ k: 'tank', x: 4, y: 4, o: 0, hp: 50 }, { k: 'tank', x: 5, y: 4, o: 1 }]);
-  assert.equal(C.calcDamage(s2, s2.units[0], s2.units[1], 5, 4, 0), Math.floor(50 * 1.1 * .5 * .92 / 1.1));
+  assert.equal(C.calcDamage(s2, s2.units[0], s2.units[1], 5, 4, 0), Math.floor(50 * atk * .5 * .92 / def));
   // forest gives the defender more protection than road
   const s3 = game([{ k: 'rifle', x: 3, y: 1, o: 0 }, { k: 'rifle', x: 3, y: 2, o: 1 }, { k: 'rifle', x: 5, y: 3, o: 1 }]);
   assert.ok(C.calcDamage(s3, s3.units[0], s3.units[1], 3, 2, 0) < C.calcDamage(s3, s3.units[0], s3.units[2], 5, 3, 0));
@@ -223,13 +224,20 @@ test('determinism: the same command log gives the same hash', () => {
 test('AI plays a full legal game on every map (if ai.js present)', { skip: !hasAI }, () => {
   const AI = vm.runInContext('stAI(stCore(stData()))', ctx);
   for (const m of ST_MAPS) {
-    let s = C.newGame(m, { seed: 99 });
-    let turns = 0;
+    let s = C.newGame(m, { seed: 99, bonus: [0, 15] });
+    let turns = 0, overlaps = 0;
     while (!s.win && turns < 60) {
-      const plan = AI.planTurn(s, { level: 'normal' });
-      for (const c of plan) { C.exec(s, c); if (s.win) break; }
+      const plan = AI.planTurn(s, { level: s.cur ? 'hard' : 'easy' });
+      for (const c of plan) {
+        C.exec(s, c);
+        // "collisions": one unit per tile, and every unit on terrain it may enter
+        const seen = new Set();
+        for (const u of s.units) { const k = u.x + ',' + u.y; if (seen.has(k) || !(C.moveCost(u, C.tAt(s, u.x, u.y)) > 0)) overlaps++; seen.add(k); }
+        if (s.win) break;
+      }
       turns++;
     }
     assert.ok(turns > 2, m.id + ' game lasted more than 2 turns');
+    assert.equal(overlaps, 0, m.id + ': units sharing a tile or standing on impassable terrain');
   }
 });

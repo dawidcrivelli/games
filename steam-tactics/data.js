@@ -89,20 +89,20 @@ function stData() {
   const COS = {
     cogsworth:  { fac: 0, name: 'Field Marshal Augusta Cogsworth', short: 'Cogsworth',
       line: 'Chin up, chaps! Victory is served at four o\'clock sharp.',
-      passive: { text: 'Parade Drill: direct-fire ground units +10% attack.', atkDirect: 10 },
-      od: { name: 'Full Steam Ahead!', text: 'All units +1 move and +20% attack until your next turn.', move: 1, atk: 20 }, charge: 30 },
+      passive: { text: 'Parade Drill: direct-fire ground units +15% attack.', atkDirect: 15 },
+      od: { name: 'Full Steam Ahead!', text: 'All units +1 move and +30% attack until your next turn.', move: 1, atk: 30 }, charge: 28 },
     fizzlewick: { fac: 0, name: 'Professor Barnaby Fizzlewick', short: 'Fizzlewick',
       line: 'Stand back! This is either genius or an explosion.',
-      passive: { text: 'Calibrated Optics: indirect units +1 max range.', range: 1 },
-      od: { name: 'Galvanic Storm', text: 'Lightning deals 2 HP to every enemy (never below 1 HP). Indirect +20% attack.', zap: 20, atkIndirect: 20 }, charge: 34 },
+      passive: { text: 'Calibrated Optics: indirect units +10% attack.', atkIndirect: 10 },
+      od: { name: 'Galvanic Storm', text: 'Lightning deals 1 HP to every enemy (never below 1 HP). Indirect units +1 range and +20% attack.', zap: 10, atkIndirect: 20, range: 1 }, charge: 34 },
     grimsteel:  { fac: 1, name: 'Baron Ottokar Grimsteel', short: 'Grimsteel',
       line: 'Iron does not bend. Neither do I.',
-      passive: { text: 'Riveted Plating: all units +10% defence.', def: 10 },
+      passive: { text: 'Riveted Plating: all units +5% defence.', def: 5 },
       od: { name: 'Iron Bulwark', text: 'All units +30% defence and repair 2 HP.', def: 30, heal: 20 }, charge: 30 },
     lark:       { fac: 1, name: 'Captain Vesper Lark', short: 'Lark',
       line: 'Last one above the clouds buys the tea!',
-      passive: { text: 'Tailwind: air units +15% attack and burn 1 less fuel per turn.', atkAir: 15, burn: 1 },
-      od: { name: 'Second Wind', text: 'Every unit that already acted this turn may act again. Air units refuel.', refresh: true }, charge: 38 },
+      passive: { text: 'Tailwind: all units +5% attack; air units +15% more and burn 1 less fuel per turn.', atk: 5, atkAir: 15, burn: 1 },
+      od: { name: 'Second Wind', text: 'Every unit that already acted this turn may act again. Air units refuel.', refresh: true }, charge: 32 },
   };
 
   const RULES = {

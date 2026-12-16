@@ -6,8 +6,9 @@
 //  • infantry walk to buildings worth capturing (distance fields), indirect units keep out of enemy reach
 //  • HQ defence: enemies near the HQ pull units back and become priority targets
 //  • builds: counters the enemy mix, keeps enough infantry, caps artillery share
-//  • easy: noisy scores and random slips · normal: greedy per unit · hard: greedy rollouts over several unit
-//    orders within the turn (lookahead over its own moves), keeps the best final position
+//  • easy: noisy scores, random slips and purchases · normal and hard: greedy per unit; hard also earns +15% income
+//    (set by the game through newGame's bonus). Rollouts over unit orders were tried and played worse (DECISIONS.md).
+//  • aggression rises with the day count and with a material lead, so games end
 // wymaga: stCore (core.js) — no DOM
 'use strict';
 function stAI(C) {
@@ -63,6 +64,10 @@ function stAI(C) {
     cx.hqDanger = 0;
     if (cx.myHQ) for (const e of foes) { const d = C.dist(e.x, e.y, cx.myHQ.x, cx.myHQ.y); if (d <= 7 && U[e.k].cls !== 'air') cx.hqDanger += (8 - d) * (U[e.k].capture ? 2 : 1); }
     if (cx.myHQ && cx.myHQ.cb) cx.hqDanger += 30;
+    // closing the game: aggression grows with the day count and with a material lead
+    const worth = us => us.reduce((a, u) => a + U[u.k].cost * u.hp / 100, 0);
+    cx.dom = (worth(s.units.filter(u => u.o === me)) + 1000) / (worth(foes) + 1000);
+    cx.agg = Math.min(2.2, Math.max(1, 1 + (s.day - 14) / 18)) * (cx.dom > 1.6 ? 1.5 : 1) * (cx.dom > 3 ? 1.3 : 1);
     // distance fields per movement type
     const targets = s.props.filter(p => p.o !== me).map(p => [p.x, p.y, p.k === 'hq' ? 0 : p.k === 'factory' ? 1 : 2]);
     for (const mt of D.MT) {
@@ -94,13 +99,13 @@ function stAI(C) {
     const val = d.cost, mv = Math.max(1, d.move);
     let sc = 0;
     const gain = (fl, w) => { if (!fl || fl[i0] >= INF) return 0; const a = fl[i0], b = Math.min(fl[i], a + mv * 2); return (a - b) / mv * w; };
-    if (d.capture) sc += gain(F.props, val * .6 + 600);
+    if (d.capture) { sc += gain(F.props, val * .6 + 600); if (cx.agg > 1.3) sc += gain(F.foeHQ, val * .5 * (cx.agg - 1)); }
     else if (d.supply) sc += gain(F.mine, val * .05);
     else if (C.isIndirect(u)) {
       // indirect: want enemies at firing distance next turn, but not inside their reach
       const fd = F.foes[i]; const [mn, mx] = C.rangeOf(s, u);
       sc += fd < INF ? -Math.abs(fd - (mn + mx) / 2 - mv * .5) * val * .05 : 0;
-    } else sc += gain(F.foes, val * .25) + gain(F.foeHQ, val * .05);
+    } else sc += gain(F.foes, val * .25 * cx.agg) + gain(F.foeHQ, val * .05 * cx.agg);
     if (cx.hqDanger > 0 && F.hq && !C.isAir(u)) sc += gain(F.hq, val * .03 * Math.min(10, cx.hqDanger));
     // air: go home before the tank runs dry
     if (C.isAir(u)) {
@@ -111,7 +116,7 @@ function stAI(C) {
     // terrain cover and danger
     const stars = C.isAir(u) ? 0 : D.TERRAIN[C.tAt(s, x, y)].def;
     sc += stars * val * .02;
-    const risk = opt.level === 'hard' ? .8 : .6;
+    const risk = .6 / cx.agg;
     sc -= threatAt(s, cx, u, x, y) / 100 * val * risk * (C.isIndirect(u) || u.k === 'wagon' ? 1.8 : 1);
     // don't park on our own factory (blocks building) unless defending it
     const p = C.propAt(s, x, y);
@@ -190,13 +195,18 @@ function stAI(C) {
       if (cmd.a !== 'wait' || cmd.path.length > 1) cx = context(s, me);
     }
   }
-  // Final-position evaluation for the hard AI's rollouts.
-  function evaluate(s, me) {
+  // Position evaluation (material, buildings, exposure) — exported for tests and tools.
+  function evaluate(s, me, opt) {
     if (s.win) return s.win.p === me ? 1e9 : -1e9;
     let v = 0; const cx = context(s, me);
     for (const u of s.units) { const w = u.hp / 100 * U[u.k].cost; v += u.o === me ? w : -w; }
     for (const p of s.props) v += (p.o === me ? 1 : p.o === 1 - me ? -1 : 0) * (PROPV[p.k] || 2000) * .5 + (p.cb && C.unitById(s, p.cb) && C.unitById(s, p.cb).o === me ? (PROPV[p.k] || 0) * .25 : 0);
-    for (const u of s.units) if (u.o === me) v -= threatAt(s, cx, u, u.x, u.y) / 100 * U[u.k].cost * .7;
+    for (const u of s.units) if (u.o === me) {
+      v -= threatAt(s, cx, u, u.x, u.y) / 100 * U[u.k].cost * .35 / cx.agg;
+      // progress: how far each unit still is from its job (props for capturers, enemies for the rest)
+      const F = cx.f[U[u.k].mt], i = u.y * s.w + u.x, d = U[u.k].capture ? F.props[i] : C.isIndirect(u) || u.k === 'wagon' ? 0 : F.foes[i];
+      if (d < INF && opt && opt.progress) v -= Math.min(d, 30) * U[u.k].cost * .02 * cx.agg;
+    }
     return v;
   }
   // ── production ─────────────────────────────────────────────────────────────
@@ -213,28 +223,32 @@ function stAI(C) {
       if (!opts.length) continue;
       let pick;
       if (opt.level === 'easy') {
-        const w = opts.map(k => (k === 'rifle' ? 4 : k === 'tank' ? 2 : 1)); let r = rnd() * w.reduce((a, b) => a + b), i = 0; while ((r -= w[i]) > 0) i++; pick = opts[i];
+        const rich = s.pl[me].funds > 14000, w = opts.map(k => (k === 'rifle' ? (rich ? 1 : 4) : k === 'tank' ? 2 : 1) * (rich && U[k].cost > 6000 ? 3 : 1)); let r = rnd() * w.reduce((a, b) => a + b), i = 0; while ((r -= w[i]) > 0) i++; pick = opts[i];
         if (rnd() < .25) continue;
       } else {
         let best = -INF;
         for (const k of opts) {
           const fake = { id: -1, k, o: me, x: site.x, y: site.y, hp: 100, ammo: U[k].ammo, fuel: U[k].fuel };
-          // usefulness vs enemy mix minus vulnerability, per cost
-          let good = 0, bad = 0;
+          // absolute usefulness vs the enemy mix (funds of damage dealt) minus vulnerability (funds lost);
+          // one unit per factory per turn, so with money to spare the best *unit* wins, not the best per-cost one
+          let good = 0, bad = 0, n = 0;
           for (const e of foes) {
-            const w1 = C.weapon(fake, e), w2 = C.weapon(e, fake), ev = U[e.k].cost * e.hp / 100;
-            if (w1) good += w1.base / 100 * ev * (C.isIndirect(fake) ? 1.2 : 1);
-            if (w2) bad += w2.base / 100 * U[k].cost * e.hp / 100;
+            const w1 = C.weapon(fake, e), w2 = C.weapon(e, fake), hp = e.hp / 100; n += hp;
+            if (w1) good += w1.base / 100 * U[e.k].cost * hp * (C.isIndirect(fake) ? 1.25 : 1);
+            if (w2) bad += Math.min(100, w2.base * hp) / 100 * U[k].cost;
           }
-          let sc = (good - bad * .5) / Math.sqrt(U[k].cost) + Math.sqrt(U[k].cost) * 2;
-          if (U[k].capture) sc += (inf < Math.max(3, Math.ceil(unowned / 3)) ? 600 : inf > 8 ? -300 : 0) + (s.day < 4 ? 400 : 0);
-          if (C.isIndirect(fake) && ind >= Math.max(1, mine.length * .3)) sc -= 500;
-          if (k === 'wagon') sc += wag === 0 && mine.length > 8 ? 50 : -800;
-          if (k === 'flak' && !foes.some(e => U[e.k].cls === 'air')) sc -= 200;
-          if (k === 'ornith' && !foes.some(e => U[e.k].cls === 'air')) sc -= 600;
-          if (k === 'scout' && foes.length > 6) sc -= 150;
-          // keep a little money for the next factory in line if this one would take everything
-          if (sites.length > 1 && s.pl[me].funds - U[k].cost < 1000 && k !== 'rifle') sc -= 80;
+          n = Math.max(1, n);
+          let sc = (good - bad * .5) / n + U[k].cost * .08;
+          // cheap units are worth more when money is short (keep fielding something every turn)
+          const budget = s.pl[me].funds / Math.max(1, sites.length);
+          if (U[k].cost > budget * .7 && budget < 9000) sc -= (U[k].cost - budget * .7) * .3;
+          if (U[k].capture) sc += (inf < Math.max(3, Math.ceil(unowned / 3)) ? 4000 : inf > 7 ? -2500 : 0) + (s.day < 4 ? 2000 : 0);
+          if (C.isIndirect(fake) && ind >= Math.max(1, mine.length * .3)) sc -= 3000;
+          if (k === 'wagon') sc += wag === 0 && mine.length > 8 ? 500 : -8000;
+          if (k === 'flak' && !foes.some(e => U[e.k].cls === 'air')) sc -= 1500;
+          if (k === 'ornith' && !foes.some(e => U[e.k].cls === 'air')) sc -= 4000;
+          if (k === 'scout' && foes.length > 6) sc -= 1000;
+          sc *= .1;
           sc += rnd() * 30;
           if (sc > best) { best = sc; pick = k; }
         }
@@ -253,18 +267,14 @@ function stAI(C) {
   function planTurn(s0, opt = {}) {
     opt = { level: 'normal', ...opt };
     const me = s0.cur, rnd = rngFor(s0);
-    const tries = opt.level === 'hard' ? 8 : 1;
-    let best = null;
-    for (let k = 0; k < tries; k++) {
-      const s = C.clone(s0), out = [];
-      usePower(s, me, opt, out, 'start');
-      playUnits(s, me, opt, rnd, k > 0, out);
-      usePower(s, me, opt, out, 'mid');
-      if (s.pl[me].od && D.COS[s.pl[me].co].od.refresh) playUnits(s, me, opt, rnd, false, out);
-      if (!s.win) builds(s, me, opt, rnd, out);
-      const sc = tries > 1 ? evaluate(s, me) : 0;
-      if (!best || sc > best.sc) best = { sc, out, s };
-    }
+    // one pass; Hard's edge is economic (income bonus set at game start) — tested: rollouts over unit orders made it weaker
+    const s = C.clone(s0), out = [];
+    usePower(s, me, opt, out, 'start');
+    playUnits(s, me, opt, rnd, false, out);
+    usePower(s, me, opt, out, 'mid');
+    if (s.pl[me].od && D.COS[s.pl[me].co].od.refresh) playUnits(s, me, opt, rnd, false, out);
+    if (!s.win) builds(s, me, opt, rnd, out);
+    const best = { out, s };
     if (!best.s.win) best.out.push({ t: 'end' });
     return best.out;
   }

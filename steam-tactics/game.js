@@ -80,7 +80,7 @@ const progress = store.get('bst-progress', {});
 function startGame(cfg, log = []) {
   G.cfg = cfg; G.log = []; G.ui = { st: 'idle' }; G.busy = false;
   const map = ST_MAPS[cfg.map];
-  G.S = CORE.newGame(map, { seed: cfg.seed, cos: cfg.cos });
+  G.S = CORE.newGame(map, { seed: cfg.seed, cos: cfg.cos, bonus: cfg.bonus });
   for (const c of log) { CORE.exec(G.S, c, c.t === 'resign' ? c.p : undefined); G.log.push(c); }
   G.stats = { built: [0, 0], lost: [0, 0] };
   WORLD.build(G.S, DATA, scene); PIX.setTint(map.tint); FX.init(scene); BOARD.init(scene); BOARD.sync(G.S, camera);
@@ -95,6 +95,7 @@ function startGame(cfg, log = []) {
 function showScreen(s) {
   G.screen = s;
   $('title').hidden = s !== 'title'; $('setup').hidden = s !== 'setup'; $('hud').hidden = s !== 'game';
+  $('bChat').hidden = !(G.cfg && G.cfg.mode === 'net');
   $('pass').hidden = true; $('end').hidden = true; $('pause').hidden = true;
   BOARD.cursor(G.cursor[0], G.cursor[1], s === 'game');
 }
@@ -104,7 +105,7 @@ function refreshHUD() { if (!G.S) return; UI.hud(G.S, viewer()); UI.tileInfo(G.S
 async function beginTurnFlow(first) {
   const S = G.S, o = S.cur, p = S.pl[o], fac = DATA.FACTIONS[o];
   refreshHUD();
-  if (G.cfg.mode === 'hot' && !IS_TEST) await passDevice(o);
+  if (G.cfg.mode === 'hot' && (!IS_TEST || window.TEST_PASS)) await passDevice(o);
   SFX.play('turn');
   await UI.banner(`<img class="px" src="${PORTRAIT.portraitURL(p.co, 'calm')}" alt=""><div><b>Day ${S.day}</b><span style="color:${o ? '#8fc6f6' : '#ff7f5c'}">${fac.name}</span></div>`, 't' + o, 1300);
   refreshHUD();
@@ -114,7 +115,7 @@ async function beginTurnFlow(first) {
 function passDevice(o) {
   return new Promise(res => {
     const p = G.S.pl[o], el = $('pass');
-    el.innerHTML = `<img class="px" style="width:128px;height:128px" src="${PORTRAIT.portraitURL(p.co, 'happy')}" alt=""><h2>${DATA.FACTIONS[o].name}</h2><p class="help">${DATA.COS[p.co].line}</p><button class="btn" id="passGo">Start turn</button>`;
+    el.innerHTML = `<img class="px" style="width:128px;height:128px" src="${PORTRAIT.portraitURL(p.co, 'happy')}" alt=""><p class="help">Hand the device to</p><h2>${DATA.FACTIONS[o].name} · Day ${G.S.day}</h2><p class="help">${DATA.COS[p.co].line}</p><button class="btn" id="passGo">Start turn</button>`;
     el.hidden = false; $('passGo').onclick = () => { el.hidden = true; SFX.init(); res(); };
   });
 }
@@ -202,7 +203,7 @@ async function endGame() {
   const co = DATA.COS[S.pl[w.p].co], why = { hq: 'HQ captured', rout: 'All enemy units destroyed', resign: 'The opponent resigned', time: 'Time limit reached' }[w.why];
   SFX.play(vsAI && !won ? 'lose' : 'win');
   if (vsAI && won) { const m = ST_MAPS[G.cfg.map].id, pr = progress[m] || {}; progress[m] = { won: true, best: Math.min(pr.best || 999, S.day), level: G.cfg.level }; store.set('bst-progress', progress); }
-  store.del(saveKey());
+  store.del(saveKey()); if (G.cfg.mode === 'net') NET.ended();
   $('endBody').innerHTML = `<img class="px" src="${PORTRAIT.portraitURL(S.pl[w.p].co, 'happy')}" alt="">
     <h2>${vsAI ? (won ? 'Victory!' : 'Defeat') : DATA.FACTIONS[w.p].name + ' wins!'}</h2>
     <div class="stats">${why} on day ${S.day}.<br>${co.short}: “${co.line}”<br>Units built ${G.stats.built.join(' / ')} · lost ${G.stats.lost.join(' / ')}</div>
@@ -426,6 +427,7 @@ document.addEventListener('pointerdown', e => { if (BATTLE.active && !e.target.c
 // ── buttons & screens ───────────────────────────────────────────────────────
 const on = (id, fn) => $(id).addEventListener('click', e => { e.preventDefault(); SFX.init(); fn(); });
 on('bEnd', endTurn); on('bPow', power);
+on('bChat', () => { const r = $('bChat').getBoundingClientRect(); UI.chat(NET.emotes, r.left, r.bottom, i => NET.chat(i)); });
 function openPause() { if (G.screen === 'game') { $('pause').hidden = false; SFX.play('blip'); } }
 on('bMenu', openPause); on('bResume', () => $('pause').hidden = true);
 on('bSet', openSettings); on('bSet2', openSettings);
@@ -440,20 +442,25 @@ on('bResign', async () => {
 });
 on('bQuit', () => { save(); toTitle(); });
 function toTitle() {
-  if (G.cfg && G.cfg.mode === 'net') NET.leave && NET.leave();
+  if (G.cfg && G.cfg.mode === 'net') NET.leave(false);
   G.cfg = null; G.S = null; G.busy = false; BATTLE.skip();
   $('end').hidden = true; $('pause').hidden = true; titleScene(); showScreen('title');
   $('bCont').hidden = !store.get('bst-save', null);
+  $('bNetRes').hidden = !store.get('bst-net-last', null);
 }
 on('bCont', () => { const sv = store.get('bst-save', null); if (sv) startGame(sv.cfg, sv.log); });
+on('bNetRes', () => NET.resume());
 on('bVsAI', () => openSetup('ai')); on('bHot', () => openSetup('hot'));
 on('bOnline', () => NET.open ? NET.open() : UI.toast('Online play works in the GitHub Pages version — here try Vs Computer or 2 Players.'));
 on('bBack', toTitle);
 // level select + army setup
+const HARD_BONUS = 15;                                     // Hard: the computer earns +15% funds
+const DIFF_TEXT = { easy: 'Makes mistakes and buys at random.', normal: 'Plays sensibly.', hard: 'Plays sensibly and earns +' + HARD_BONUS + '% funds.' };
 const SETUP = { mode: 'ai', map: 0, side: 0, cos: ['cogsworth', 'grimsteel'], level: 'normal' };
 function openSetup(mode) {
   SETUP.mode = mode; showScreen('setup');
-  $('setupTitle').textContent = mode === 'hot' ? 'Two players · one device' : 'Choose a battlefield';
+  $('setupTitle').textContent = mode === 'hot' ? 'Two players · one device' : mode === 'net' ? 'Host an online battle' : 'Choose a battlefield';
+  $('bStart').textContent = mode === 'net' ? 'Host' : 'Start';
   renderSetup();
 }
 function renderSetup() {
@@ -472,14 +479,16 @@ function renderSetup() {
     `<button class="co${S2.cos[fac] === id ? ' sel' : ''}" data-id="${id}" data-f="${fac}"><img src="${PORTRAIT.portraitURL(id, S2.cos[fac] === id ? 'happy' : 'calm')}" alt=""><div><b>${c.short}</b>“${UI.esc(c.line)}”<br><i>${UI.esc(c.passive.text)}</i><br><i>Overdrive · ${UI.esc(c.od.name)}:</i> ${UI.esc(c.od.text)}</div></button>`).join('');
   $('cos0').innerHTML = coCards(me, 0); $('cos1').innerHTML = coCards(1 - me, 1);
   document.querySelectorAll('#setup .co').forEach(b => b.onclick = () => { S2.cos[+b.dataset.f] = b.dataset.id; SFX.play('blip'); renderSetup(); });
-  $('diffBox').hidden = hot;
-  $('diffSeg').innerHTML = ['easy', 'normal', 'hard'].map(l => `<button class="btn dark${S2.level === l ? ' on' : ''}" data-l="${l}">${l}</button>`).join('');
+  $('diffBox').hidden = hot || S2.mode === 'net';
+  $('diffSeg').innerHTML = ['easy', 'normal', 'hard'].map(l => `<button class="btn dark${S2.level === l ? ' on' : ''}" data-l="${l}">${l}</button>`).join('') + `<span class="dtext">${DIFF_TEXT[S2.level]}</span>`;
   $('diffSeg').querySelectorAll('button').forEach(b => b.onclick = () => { S2.level = b.dataset.l; SFX.play('blip'); renderSetup(); });
 }
 on('bStart', () => {
   const S2 = SETUP, hot = S2.mode === 'hot';
+  if (S2.mode === 'net') { NET.host({ map: S2.map, cos: S2.cos.slice(), side: S2.side }); return; }
   const ctrl = hot ? ['human', 'human'] : S2.side === 0 ? ['human', 'ai'] : ['ai', 'human'];
-  startGame({ mode: S2.mode, map: S2.map, cos: S2.cos.slice(), ctrl, level: S2.level, seed: (Math.random() * 1e9) | 0 });
+  const bonus = ctrl.map(c => c === 'ai' && S2.level === 'hard' ? HARD_BONUS : 0);
+  startGame({ mode: S2.mode, map: S2.map, cos: S2.cos.slice(), ctrl, level: S2.level, bonus, seed: (Math.random() * 1e9) | 0 });
 });
 
 // ── title diorama ───────────────────────────────────────────────────────────
@@ -512,7 +521,7 @@ function frame(dt, draw = true) {
 addEventListener('resize', () => { PIX.resize(); clampCam(); });
 
 // ── online hooks (net.js calls these) ───────────────────────────────────────
-const GAMEAPI = { startGame, execute, get G() { return G; }, showScreen, toTitle, refreshHUD, store, save, wait };
+const GAMEAPI = { startGame, execute, get G() { return G; }, showScreen, toTitle, refreshHUD, store, save, wait, openSetup };
 
 // ── boot ────────────────────────────────────────────────────────────────────
 if (Q.has('gallery')) {
@@ -521,7 +530,7 @@ if (Q.has('gallery')) {
   ST_MAPS.push(GMAP); startGame({ mode: 'demo', demo: true, map: ST_MAPS.length - 1, cos: ['cogsworth', 'grimsteel'], ctrl: ['none', 'none'], seed: 1 }); showScreen('none');
 } else if (Q.has('map')) {
   const lvl = Q.get('ai') || 'normal', m = +Q.get('map');
-  showScreen('game'); startGame({ mode: Q.has('hot') ? 'hot' : 'ai', map: m, cos: ['cogsworth', 'grimsteel'], ctrl: Q.has('hot') ? ['human', 'human'] : Q.has('aivai') ? ['ai', 'ai'] : ['human', 'ai'], level: lvl, seed: +(Q.get('seed') || 7) });
+  showScreen('game'); startGame({ mode: Q.has('hot') ? 'hot' : 'ai', map: m, cos: ['cogsworth', 'grimsteel'], ctrl: Q.has('hot') ? ['human', 'human'] : Q.has('aivai') ? ['ai', 'ai'] : ['human', 'ai'], level: lvl, bonus: [0, lvl === 'hard' ? HARD_BONUS : 0], seed: +(Q.get('seed') || 7) });
 } else { toTitle(); if (Q.get('join') && NET.open) NET.open(Q.get('join')); }
 
 if (IS_TEST) {

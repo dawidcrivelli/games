@@ -140,6 +140,13 @@ img.px,canvas.px{image-rendering:pixelated}
   .mapc{padding:5px}.mapc canvas{width:64px}.mapc b{font-size:10px}
   .opt h3{margin:8px 0 4px}
   .co{padding:5px;line-height:1.55}.co img{width:44px;height:44px}.co b{font-size:10px}
-  #setup #startRow{position:sticky;bottom:0;margin:8px 0 0;padding:6px 0 2px;background:var(--ink1)}
+  #setup .opt{display:flex;flex-direction:column;overflow:hidden!important}#setup .optBody{flex:1;min-height:0;overflow:auto;padding-right:4px}
+  #setup #startRow{margin:8px 0 0;flex:none}
 }
 body.inBattle #hud,body.inBattle .pop{visibility:hidden}
+/* online */
+#onlineBody input{font:inherit;font-size:12px;padding:10px;background:var(--ink0);color:var(--wht);border:0;box-shadow:inset 0 0 0 2px var(--ink2);min-width:0;flex:1}
+.netcode{font-size:28px;letter-spacing:6px;color:var(--br4);text-align:center;margin:10px 0;text-shadow:3px 3px 0 var(--ink0)}
+.netqr{display:flex;justify-content:center;margin:8px 0}.netqr canvas{image-rendering:pixelated;width:132px;height:132px}
+#bChat{font-size:14px;padding:6px 8px}
+.dtext{flex-basis:100%;font-size:8px;color:var(--g6);margin-top:2px}

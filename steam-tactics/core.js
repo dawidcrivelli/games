@@ -47,6 +47,8 @@ function stCore(D) {
     const c = co(s, a.o), p = s.pl[a.o], u = U(a); let m = 0;
     if (c.passive.atkDirect && u.cls !== 'air' && isDirect(a)) m += c.passive.atkDirect;
     if (c.passive.atkAir && u.cls === 'air') m += c.passive.atkAir;
+    if (c.passive.atkIndirect && isIndirect(a)) m += c.passive.atkIndirect;
+    if (c.passive.atk) m += c.passive.atk;
     if (p.od) { if (c.od.atk) m += c.od.atk; if (c.od.atkIndirect && isIndirect(a)) m += c.od.atkIndirect; }
     return m;
   }
@@ -58,7 +60,8 @@ function stCore(D) {
   const moveOf = (s, u) => U(u).move + (s.pl[u.o].od && co(s, u.o).od.move || 0);
   function rangeOf(s, u) {
     const r = U(u).rng; let max = r[1];
-    if (r[0] > 1 && co(s, u.o).passive.range) max += co(s, u.o).passive.range;
+    const c = co(s, u.o);
+    if (r[0] > 1) max += (c.passive.range || 0) + (s.pl[u.o].od && c.od.range || 0);
     return [r[0], max];
   }
   const burnOf = (s, u) => Math.max(1, (U(u).burn || 0) - (co(s, u.o).passive.burn || 0));
@@ -292,7 +295,8 @@ function stCore(D) {
     if (c.od.refresh) for (const u of s.units) if (u.o === o) { u.done = false; if (isAir(u)) refill(u); }
   }
 
-  function income(s, o) { return s.props.reduce((a, p) => a + (p.o === o ? TERRAIN[p.k].income : 0), 0); }
+  // bonus: per-player income percentage (the Hard computer opponent gets one; 0 otherwise)
+  function income(s, o) { const b = s.pl[o].bonus || 0; return Math.round(s.props.reduce((a, p) => a + (p.o === o ? TERRAIN[p.k].income : 0), 0) * (100 + b) / 100); }
   function beginTurn(s, ev) {
     s.cur = 1 - s.cur; if (s.cur === 0) s.day++;
     const o = s.cur, p = s.pl[o];
@@ -335,7 +339,7 @@ function stCore(D) {
     const cos = opt.cos || ['cogsworth', 'grimsteel'];
     const s = {
       v: 1, map: map.id, w: map.w, h: map.h, rows: map.rows.slice(), props, units: [],
-      pl: [0, 1].map(i => ({ co: cos[i], fac: COS[cos[i]].fac, funds: (opt.funds || map.funds || [0, 0])[i], charge: 0, od: false, had: false })),
+      pl: [0, 1].map(i => ({ co: cos[i], fac: COS[cos[i]].fac, funds: (opt.funds || map.funds || [0, 0])[i], charge: 0, od: false, had: false, bonus: (opt.bonus || [0, 0])[i] })),
       cur: 0, day: 1, rng: (opt.seed >>> 0) || 1, nid: 1, win: null, n: 0,
     };
     for (const m of map.units || []) {

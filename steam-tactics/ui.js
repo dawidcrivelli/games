@@ -92,6 +92,14 @@ const UI = (() => {
     const f = el.querySelector('button'); if (f && UIx.keyboard) f.focus();
   };
   UIx.hideActions = () => { $('acts').hidden = true; };
+  // quick-chat picker (online): reuses the action list panel under the chat button
+  UIx.chat = (list, sx, sy, cb) => {
+    const el = $('acts');
+    el.innerHTML = list.map((t, i) => `<button class="btn dark" data-i="${i}">${UIx.esc(t)}</button>`).join('') + '<button class="btn dark" data-i="-1">Close</button>';
+    el.hidden = false; const w = el.offsetWidth;
+    el.style.left = Math.max(8, Math.min(innerWidth - w - 8, sx - w / 2)) + 'px'; el.style.top = (sy + 6) + 'px';
+    el.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); el.hidden = true; if (+b.dataset.i >= 0) cb(+b.dataset.i); });
+  };
   UIx.forecast = (S, a, ax, ay, d, onFire, onBack) => {
     const pv = CORE.expDamage(S, a, ax, ay, d), A = U()[a.k], Dd = U()[d.k];
     const pct = v => v < 0 ? '—' : Math.min(100, v) + '%';
