@@ -155,6 +155,7 @@ const UI = (() => {
     <p><b>Money.</b> Every building you own pays £1000 a turn. Tap your empty Factory (ground) or Airship Dock (air) to build. New units wait a turn. Units on your buildings repair 2 HP (paid) and refill.</p>
     <p><b>Supply.</b> Wagons carry one infantry unit and refill neighbours. Air units burn fuel every turn and crash at zero.</p>
     <p><b>Overdrive.</b> Fighting fills your commander's gauge. When full, unleash their Overdrive.</p>
-    <p><b>Controls.</b> Drag to pan, wheel or pinch to zoom, right-click or Esc to cancel, long-press or right-click a unit for details. Keys: arrows/WASD, Enter/Space, Esc.</p>`;
+    <p><b>Controls.</b> Drag to pan, wheel or pinch to zoom, right-click or Esc to cancel, long-press or right-click a unit for details. Keys: arrows/WASD, Enter/Space, Esc.</p>
+    <p><small>Sounds: Scratch sound library, Scratch Foundation and contributors (scratch.mit.edu/credits), CC BY-SA 2.0, edited. Font: Press Start 2P (OFL).</small></p>`;
   return UIx;
 })();

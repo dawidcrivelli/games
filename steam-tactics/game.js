@@ -167,7 +167,7 @@ async function playEvents(ev, opt) {
   for (const e of ev) {
     if (e.e === 'move') {
       if (opt.preview === e.id) continue;
-      SFX.play('move'); await BOARD.moveAlong(e.id, e.path, 6 * sp);
+      SFX.play('move', (CORE.unitById(S, e.id) || {}).k); await BOARD.moveAlong(e.id, e.path, 6 * sp);
     } else if (e.e === 'fire') {
       const a = BOARD.view(e.id), d = BOARD.view(e.tid);
       const info = { aO: a ? a.o : 0, dO: d ? d.o : 1, aT: CORE.tAt(S, e.from[0], e.from[1]), dT: CORE.tAt(S, e.to[0], e.to[1]), aHp: (CORE.unitById(S, e.id) || { hp: 0 }).hp };
@@ -277,7 +277,7 @@ async function moveSelected(x, y) {
   const u = G.ui, unit = CORE.unitById(G.S, u.id);
   if (!(u.path.length && u.path[u.path.length - 1][0] === x && u.path[u.path.length - 1][1] === y)) u.path = CORE.pathTo(G.S, u.reach, x, y);
   const path = u.path; G.ui = { ...u, st: 'moving' }; redraw();
-  if (path.length > 1) { SFX.play('move'); G.busy = true; await BOARD.moveAlong(unit.id, path, 8); G.busy = false; }
+  if (path.length > 1) { SFX.play('move', unit.k); G.busy = true; await BOARD.moveAlong(unit.id, path, 8); G.busy = false; }
   G.ui = { ...u, st: 'menu', path }; openMenu();
 }
 function openMenu() {

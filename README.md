@@ -123,6 +123,7 @@ flowchart LR
 | `lib/3d/zoo-kit.js` | 6 | pralnia arka piraci klinika | Pomocniki 3D z modułu ZOO (models/animals.js) jako nazwy globalne — styl „słodziaków”: Pralnia, Arka, Piraci, Klinika. |
 | `lib/audio/ambience.js` | 19 | ciuchcia taxi | Dźwięk gier z pojazdami (Ciuchcia, Taxi): initAudio() zakłada AU (kontekst, kompresor, bufor szumu) i stałe pętle: |
 | `lib/audio/aud.js` | 43 | bryki klinika | Dźwięki syntezowane w Web Audio (bez plików) — klocki z własnym stanem AUD (styl Dzikich Bryk). |
+| `lib/audio/battlesamples-data.js` | 187 | — | Wygenerowane przez tools/battlesamples.mjs — nie edytować. Próbki [głośność, PCM16 22,05 kHz mono base64] dla lib/audio/samples.js. |
 | `lib/audio/cartoonsamples-data.js` | 230 | kurnik | Wygenerowane przez tools/extractsamples.mjs — nie edytować. Próbki [głośność, PCM16 22,05 kHz mono base64] dla lib/audio/samples.js. |
 | `lib/audio/cats.js` | 57 | kuweta | Odgłosy kotów (syntezowane, bez plików) na wspólnym stanie AU z lib/audio/synth.js: |
 | `lib/audio/catsamples-data.js` | 94 | kuweta | Wygenerowane przez tools/catsamples.mjs — nie edytować. Kocie nagrania (mp3 base64) dla lib/audio/catsamples.js. |

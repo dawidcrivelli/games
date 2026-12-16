@@ -107,7 +107,7 @@ Classic scripts in one global scope, in the order of `index.html`, like the othe
 | `battle.js` | Side-view battle scenes. |
 | `fx.js` | Pixel particles, explosions, lightning, screen shake. |
 | `portraits.js` | Procedural 32×32 commander portraits. |
-| `sfx.js` | Synthesised sound effects (`lib/audio/synth.js`). |
+| `sfx.js` | Sound effects from recorded samples (`lib/audio/battlesamples-data.js`, Scratch library, built by `tools/battlesamples.mjs`). |
 | `ui.js` | HUD, menus, forecast, build menu, settings. |
 | `net.js` | Online play. |
 | `game.js` | Screens, input, turn flow, saves, `?test` API. |

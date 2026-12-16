@@ -1,7 +1,16 @@
 # Credits
 
-All art (3D models, pixel textures, portraits, effects), sounds, maps, unit and commander designs, names and numbers were
-made for this game, in code. No downloaded game assets are used.
+All art (3D models, pixel textures, portraits, effects), maps, unit and commander designs, names and numbers were made for
+this game, in code. No downloaded game assets are used.
+
+## Sounds
+
+Sound effects are edited excerpts from the [Scratch sound library](https://scratch.mit.edu/), Scratch Foundation and
+contributors, https://scratch.mit.edu/credits/, licensed [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/):
+Boom Cloud, Clang, Crank, Crash Cymbal, Crunch, Door Closing, Drum Bass3, Drum Roll, Engine, Finger Snap, Flam Snare,
+Footsteps, High Whoosh, Kick Drum, Laser1, Laser2, Lose, Low Whoosh, Machine, Rattle, Ricochet, Ship Bell, Sidestick Snare,
+Snare Drum, Tap Snare, Thunder Storm, Triumph, Trumpet1, Whistle Thump, Wood Tap. Trimmed, peak-normalised and resampled
+by `tools/battlesamples.mjs` into `lib/audio/battlesamples-data.js` (same licence).
 
 ## Libraries and fonts
 
