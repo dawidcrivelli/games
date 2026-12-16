@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Brass &amp; Steam">
+<title>Brass &amp; Steam Tactics</title>
+<meta name="claude:search" content="Brass &amp; Steam Tactics is a turn-based tactics war game on a square grid map in chunky steampunk pixel art. Two Victorian armies move units, fight, capture buildings and build new machines at factories, against a computer opponent or a friend. Genre: turn-based strategy, grid tactics.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚙️</text></svg>">
+<link rel="stylesheet" href="font.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" hidden>
+  <div id="pbar" class="panel"><img id="pImg" alt=""><div class="who"><b id="pName"></b><span id="pFac"></span><div id="funds"></div><div id="gauge"></div></div><button id="bPow" class="btn" hidden>Overdrive</button></div>
+  <div id="topR"><span id="net" class="panel" hidden></span><span id="day" class="panel"></span><button id="bMenu" class="btn dark" aria-label="Menu">≡</button></div>
+  <div id="info"><div id="tileInfo" class="panel tile"></div><div id="unitInfo" class="panel" hidden></div></div>
+  <button id="bEnd" class="btn">End turn</button>
+  <div id="acts" class="panel" hidden></div>
+  <div id="forecast" class="panel" hidden></div>
+</div>
+<div id="battle" hidden></div>
+<div id="banner"></div>
+<div id="toast" class="panel"></div>
+
+<div id="title" class="screen dim">
+  <h1>Brass &amp; Steam<small>Tactics</small></h1>
+  <div class="menu">
+    <button id="bCont" class="btn" hidden>Continue</button>
+    <button id="bVsAI" class="btn">Vs Computer</button>
+    <button id="bHot" class="btn dark">2 Players · 1 Device</button>
+    <button id="bOnline" class="btn dark">Play Online</button>
+    <button id="bSet" class="btn dark">Settings</button>
+    <button id="bHelp" class="btn dark">How to play</button>
+  </div>
+  <div class="foot">Two steam-powered empires. One small war.</div>
+</div>
+
+<div id="setup" class="screen dim" hidden>
+  <div class="panel">
+    <div><h2 id="setupTitle">Choose a battlefield</h2><div id="maps"></div></div>
+    <div class="opt">
+      <h3>Your army</h3><div class="seg" id="sideSeg"></div>
+      <h3 id="coH0">Your commander</h3><div class="cos" id="cos0"></div>
+      <h3 id="coH1">Enemy commander</h3><div class="cos" id="cos1"></div>
+      <div id="diffBox"><h3>Difficulty</h3><div class="seg" id="diffSeg"></div></div>
+      <div id="startRow"><button id="bBack" class="btn dark">Back</button><button id="bStart" class="btn">Start</button></div>
+    </div>
+  </div>
+</div>
+
+<div id="online" class="modal" hidden><div class="panel"><h2>Play online</h2><div id="onlineBody"></div></div></div>
+<div id="settings" class="modal" hidden><div class="panel"><h2>Settings</h2><div class="set" id="setList"></div><div id="startRow"><button id="bSetOk" class="btn">Done</button></div></div></div>
+<div id="help" class="modal" hidden><div class="panel"><h2>How to play</h2><div class="help" id="helpBody"></div><div id="startRow"><button id="bHelpOk" class="btn">Got it</button></div></div></div>
+<div id="pause" class="modal" hidden><div class="panel"><h2>Paused</h2><div class="seg" style="flex-direction:column">
+  <button id="bResume" class="btn">Resume</button><button id="bSet2" class="btn dark">Settings</button><button id="bHelp2" class="btn dark">How to play</button>
+  <button id="bResign" class="btn red">Resign</button><button id="bQuit" class="btn dark">Save &amp; quit</button></div></div></div>
+<div id="build" class="modal" hidden><div class="panel"><h2 id="buildTitle">Factory</h2><div class="list" id="buildList"></div><div id="startRow"><button id="bBuildX" class="btn dark">Close</button></div></div></div>
+<div id="unitDlg" class="modal" hidden><div class="panel" id="unitDlgBody"></div></div>
+<div id="confirm" class="modal" hidden><div class="panel"><h2 id="confTitle"></h2><div class="help" id="confBody"></div><div id="startRow"><button id="confNo" class="btn dark">No</button><button id="confYes" class="btn">Yes</button></div></div></div>
+<div id="end" class="modal" hidden><div class="panel" id="endBody"></div></div>
+<div id="pass" class="screen" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../lib/3d/three.js"></script>
+<script src="../lib/common/dom.js"></script>
+<script src="../lib/3d/shapes.js"></script>
+<script src="../lib/audio/synth.js"></script>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="maps.js"></script>
+<script src="ai.js"></script>
+<script src="pixel.js"></script>
+<script src="mats.js"></script>
+<script src="../models/steam-town.js"></script>
+<script src="../models/steam-army.js"></script>
+<script src="world.js"></script>
+<script src="fx.js"></script>
+<script src="board.js"></script>
+<script src="battle.js"></script>
+<script src="portraits.js"></script>
+<script src="sfx.js"></script>
+<script src="net.js"></script>
+<script src="ui.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
