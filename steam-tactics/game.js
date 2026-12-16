@@ -51,8 +51,18 @@ function camFocus(x, y) {
   const [hw, hh] = viewHalf(); const dx = x + .5 - G.cam.x, dz = y + .5 - G.cam.z;
   if (Math.abs(dx) > hw * .62 || Math.abs(dz) > hh * .55) camTo(x + .5, y + .5);
 }
+// Tile under a screen point: what you see there wins — a unit's model first, then a building, then the ground
+// (tall buildings and leaning units cover the tile behind them, so a ground-only hit picked the wrong tile).
+const PICK_RAY = new T.Raycaster();
 function tileAt(cx, cy) {
-  const ndc = PIX.toNDC(cx, cy), ray = new T.Raycaster(); ray.setFromCamera(ndc, camera);
+  const ndc = PIX.toNDC(cx, cy), ray = PICK_RAY; ray.setFromCamera(ndc, camera);
+  if (G.S) {
+    const units = [...BOARD.views.values()].filter(v => !v.dying).map(v => v.root);
+    const hu = ray.intersectObjects(units, true)[0];
+    if (hu) { for (const v of BOARD.views.values()) { let o = hu.object; while (o && o !== v.root) o = o.parent; if (o) return [Math.round(v.fx), Math.round(v.fy)]; } }
+    const blds = [...WORLD.props.values()].map(e => e.g), hb = ray.intersectObjects(blds, true)[0];
+    if (hb) { for (const [k, e] of WORLD.props) { let o = hb.object; while (o && o !== e.g) o = o.parent; if (o) return k.split(',').map(Number); } }
+  }
   const t = -ray.ray.origin.y / ray.ray.direction.y; if (!(t > 0)) return null;
   const p = ray.ray.origin.clone().addScaledVector(ray.ray.direction, t);
   const x = Math.floor(p.x), y = Math.floor(p.z);
@@ -229,7 +239,7 @@ function attackSet(u, moveSet) {
 let pulse = 0;
 function redraw() {
   const u = G.ui; const o = { pulse };
-  if (u.st === 'sel') { o.move = u.move; o.path = u.path; }
+  if (u.st === 'sel') { o.move = u.move; o.attack = u.attack; o.path = u.path; }
   else if (u.st === 'show') { o.move = u.move; o.attack = u.attack; }
   else if (u.st === 'target') { o.attack = u.range; o.targets = u.targets.map(d => [d.x, d.y]); }
   else if (u.st === 'unload') o.drops = u.drops;
@@ -237,7 +247,8 @@ function redraw() {
 }
 function select(u) {
   const r = CORE.reach(G.S, u);
-  G.ui = { st: 'sel', id: u.id, from: [u.x, u.y], reach: r, move: reachSet(u), path: [[u.x, u.y]] };
+  const move = reachSet(u);
+  G.ui = { st: 'sel', id: u.id, from: [u.x, u.y], reach: r, move, attack: attackSet(u, move), path: [[u.x, u.y]] };
   SFX.play('select'); redraw(); UI.unitInfo(G.S, u);
 }
 function cancel() {
@@ -389,10 +400,13 @@ function endPtr(e) {
   if (drag && !drag.moved && !drag.long && ptrs.size === 0) {
     const t = tileAt(e.clientX, e.clientY);
     if (drag.btn === 2) { if (G.ui.st !== 'idle') cancel(); else if (t) longPress(t); }
-    else if (t) { if (drag.touch) onHover(t[0], t[1]); onTap(t[0], t[1]); }
+    else if (t) { tapGuard = performance.now(); if (drag.touch) onHover(t[0], t[1]); onTap(t[0], t[1]); }
   }
   if (ptrs.size === 0) drag = null;
 }
+// A tap on the map can open a menu right under the finger; the browser's click from that same tap must not press it.
+let tapGuard = 0;
+document.addEventListener('click', e => { if (e.target !== cv && performance.now() - tapGuard < 450) { e.stopPropagation(); e.preventDefault(); } }, true);
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); drag = null; pinch = null; });
 cv.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1 : -1); }, { passive: false });
 function pan(dx, dy) {

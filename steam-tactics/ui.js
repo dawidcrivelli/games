@@ -125,7 +125,9 @@ const UI = (() => {
     $('buildList').innerHTML = CORE.buildable(S, prop).map(k => { const d = U()[k];
       return `<button class="u" data-k="${k}"${d.cost > funds ? ' disabled' : ''}><img src="${UIx.thumb(k, S.cur)}" alt=""><div><b>${d.name}</b><span>£${d.cost}</span><small>${d.desc}</small></div></button>`; }).join('');
     $('build').hidden = false;
-    $('buildList').querySelectorAll('.u').forEach(b => b.onclick = () => { if (b.disabled) return; $('build').hidden = true; cb(b.dataset.k); });
+    // only a press that started inside the menu counts (the tap that opened it must not buy anything)
+    let armed = !!UIx.keyboard; $('build').onpointerdown = () => { armed = true; };
+    $('buildList').querySelectorAll('.u').forEach(b => b.onclick = () => { if (b.disabled || !armed) return; $('build').hidden = true; cb(b.dataset.k); });
     $('bBuildX').onclick = () => { $('build').hidden = true; SFX.play('cancel'); cb(null); };
   };
   UIx.confirm = (title, body, yes = 'Yes', no = 'No') => new Promise(res => {
