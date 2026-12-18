@@ -2,12 +2,12 @@
 // Skóra to gładkie powłoki rozpięte na przekrojach (monLoft), nie sklejone kule; brzuch, grzbiet i pręgi malowane w wierzchołkach.
 // buildMonster(kind) → m = { g, kind, S, H, R, quad, mouth, P:{ hips, head, jaw, arms[], legs[], tail[], lids }, a:{…stan ruchu} }
 //   kind: 'lizard' | 'rex' | 'tri'; przód +Z, stopy na y = 0; H wysokość, R promień zderzeń (metry), mouth — pysk w układzie głowy.
-// monsterAct(m, gest) — 'punch' | 'bite' | 'ram' | 'stomp' | 'roar' | 'spit' | 'fart' | 'flinch' | 'cheer' | 'eat'; zwraca czas do uderzenia (s).
+// monsterAct(m, gest) — 'punch' | 'bite' | 'ram' | 'stomp' | 'roar' | 'spit' | 'fart' | 'flinch' | 'cheer' | 'eat' | 'kick' | 'spin' (obrót wokół osi robi gra) | 'fire'; zwraca czas do uderzenia (s).
 // monsterAnim(m, dt, walk) — co klatkę: chód (walk −1…1) z kolanami, oddech, ogon, mruganie, gest; m.a.step = true w klatce, gdy stopa stawia krok;
 //   m.a.sleep = true — przysiada i śpi; m.a.look — obrót głowy w bok (rad, ±MON_LOOK).
 // wymaga: lib/3d/three.js, lib/common/math.js (clamp), lib/3d/shapes.js (ell, cone, bakeVC, K, propMat)
 'use strict';
-const MON_ACTS = { punch:[.5, .45], bite:[.55, .5], ram:[.6, .45], stomp:[.6, .6], roar:[1.3, .25], spit:[.4, .3], fart:[1.1, .3], flinch:[.6, .5], cheer:[2.4, .5], eat:[1.5, .3] };      // gest: [czas, chwila uderzenia 0–1]
+const MON_ACTS = { punch:[.5, .45], bite:[.55, .5], ram:[.6, .45], stomp:[.6, .6], roar:[1.3, .25], spit:[.4, .3], fart:[1.1, .3], flinch:[.6, .5], cheer:[2.4, .5], eat:[1.5, .3], kick:[.5, .45], spin:[.8, .5], fire:[1.2, .3] };      // gest: [czas, chwila uderzenia 0–1]
 const MON_LOOK = .6, MON_UP = new T.Vector3(0, 1, 0), MON_FW = new T.Vector3(0, 0, 1), MON_DN = new T.Vector3(0, -1, 0);
 
 // powłoka na przekrojach wzdłuż krzywej. rings: [[x, y, z, rx, ra, rb], …] — środek, promień w bok, promień po stronie „ref" i po przeciwnej
@@ -168,6 +168,9 @@ function monsterAnim(m, dt, walk) {
   else if (act === 'fart') { const q = Math.min(1, bell*1.6); lean += .3*q; tailUp = 1*q; wig = Math.sin(t*20)*.04*q; jaw = .25*q; }
   else if (act === 'flinch') { lean -= .15*bell; jaw = .85*bell; headX = -.25*bell; }
   else if (act === 'cheer') { lift = Math.abs(Math.sin(t*8))*.5*Math.min(1, bell*3); armX[0] = armX[1] = -2.4; armZ[0] = -.3; armZ[1] = .3; jaw = .5; twist = Math.sin(t*8)*.2; }
+  else if (act === 'kick') { legX[si] = -1.35*bell; knee[si] = .25*bell; lean -= .16*bell; armX[0] = armX[1] = .5*bell; }
+  else if (act === 'spin') { armZ[0] = -.9*bell; armZ[1] = .9*bell; lean += .12*bell; tailUp = .2*bell; jaw = .4*bell; }
+  else if (act === 'fire') { const q = Math.min(1, bell*2.2); lean += .14*q; lunge = .2*q; headX = .05*q; jaw = .95*q; wig = Math.sin(t*38)*.012*q; }
   else if (act === 'eat') { const q = Math.min(1, bell*2.5); headX = -.3*q; jaw = u < .3 ? .9*u/.3 : .45 + .45*Math.sin(t*16); armX[si] = -1.9*q; }
   if (sl > .01) { jaw = Math.max(jaw, (.12 + .1*Math.sin(t*2.6))*sl); headX += .45*sl; lean += (m.quad ? 0 : .18)*sl; tailUp += sl*m.drop/m.tailLenSum; }
   a.jaw += (jaw - a.jaw)*Math.min(1, dt*18); a.lookS += (clamp(a.look, -MON_LOOK, MON_LOOK)*(1 - sl) - a.lookS)*Math.min(1, dt*6);

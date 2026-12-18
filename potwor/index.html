@@ -32,6 +32,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);font-family
 .stat{background:var(--panel);border-radius:16px;padding:4px 11px 4px 8px;height:38px;display:flex;align-items:center;gap:5px;white-space:nowrap;
   font-weight:800;font-size:1.3rem;box-shadow:0 3px 0 var(--plate-edge);font-variant-numeric:tabular-nums}
 .stat .e{font-size:1.25rem}
+#combo{color:#e8552b;font-weight:800;margin-left:4px}
 /* pasek senności: zielony → żółty → fioletowy; pełny = potwór zasypia */
 #sleepBar{width:clamp(90px,20vw,170px);height:14px;border-radius:8px;background:rgba(120,90,40,.28);overflow:hidden}
 #sleepBar i{display:block;height:100%;width:0;background:#3fa64a;border-radius:8px;transition:width .2s}
@@ -85,7 +86,7 @@ h1{font-size:clamp(1.8rem,8vmin,3rem);line-height:.95;margin:0;font-weight:800;c
 
 <div id="hud" hidden>
   <div id="stats">
-    <div class="stat"><span class="e">⭐</span><span id="score">0</span></div>
+    <div class="stat"><span class="e">⭐</span><span id="score">0</span><span id="combo"></span></div>
     <div class="stat"><span class="e">🏚️</span><span id="done">0</span>/<span id="goal">5</span></div>
     <div class="stat" id="sleepBox"><span class="e" id="sleepIco">😀</span><div id="sleepBar"><i></i></div><span class="e">😴</span></div>
   </div>

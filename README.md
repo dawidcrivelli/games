@@ -165,7 +165,7 @@ flowchart LR
 | `models/grass.js` | 48 | zniwa ogrodek | Kępki trawy i zboża: tuftGeo(rodzaj) → geometria do InstancedMesh (pszenica, kukurydza, trawa…). |
 | `models/hats.js` | 10 | pralnia | Czapki dla zwierzaków (Pralnia): mkHat(rodzaj) → Group. Wariant mkHat w models/pirates.js — nie ładować obu. |
 | `models/landmarks.js` | 210 | ciuchcia taxi potwor | Budynki Ciuchciowa: dworce (CIUCHCIOWO, BOCIANOWO), domki, kopalnia, tartak, las, zoo, staw z przystankiem, elektrownia. |
-| `models/monsters.js` | 180 | potwor | Wielkie stwory do gier o potworach: jaszczur-kaiju na dwóch nogach z płytami na grzbiecie, tyranozaur, triceratops. |
+| `models/monsters.js` | 183 | potwor | Wielkie stwory do gier o potworach: jaszczur-kaiju na dwóch nogach z płytami na grzbiecie, tyranozaur, triceratops. |
 | `models/nature.js` | 7 | pralnia klinika | Przyroda w stylu „słodziaków”: duck (kaczka), tree (drzewo), palm (palma) — (rodzic, x, y, z, skala). |
 | `models/people.js` | 19 | ciuchcia taxi potwor zniwa ogrodek | Ludzie: makeFarmer(ręka w górze) — rolnik/kierowca w kapeluszu; pedGroup, pedMats — piesi na chodniku. |
 | `models/pets.js` | 259 | kuweta | Koty domowe w stylu „słodziaków” (budulec z models/animals.js): dachowiec pręgowany, szary, rudy, czarno-biały, czarny, |
@@ -177,7 +177,7 @@ flowchart LR
 | `models/steam-army.js` | 242 | steam-tactics | Steampunk army units for a tile map (1 world unit = 1 tile), chunky toy-like proportions that stay readable as pixel art: |
 | `models/steam-town.js` | 115 | steam-tactics | Steampunk town buildings for a tile map (1 world unit = 1 tile): Victorian houses, factory, airship dock, HQ palace. |
 | `models/town.js` | 520 | taxi potwor | Miasto z siatki ulic (Taxi i inne gry w tym samym mieście): losowe kwartały, kamienice, bloki, domki, targ, gospodarstwo, |
-| `models/toy-army.js` | 29 | potwor | Zabawkowe wojsko do gier o potworach (bez strzelania na serio): czołg z armatą na poduszki, superbohater w pelerynie, spadochron, poduszka. |
+| `models/toy-army.js` | 43 | potwor | Zabawkowe wojsko do gier o potworach (bez strzelania na serio): czołg z armatą na poduszki, superbohater w pelerynie, spadochron, poduszka. |
 | `models/tractor.js` | 90 | ciuchcia taxi zniwa ogrodek | Ursus C-330: kabina, maska, koła z bieżnikiem, światła, kierowca, tablica rejestracyjna (M.uPlate). |
 | `models/trains.js` | 166 | ciuchcia taxi potwor | Pociągi: parowóz z tendrem, wagony osobowe i towarowe, EU07, Pendolino; koła szynowe, sprzęgi, zderzaki. |
 | `models/vehicle-parts.js` | 27 | ciuchcia taxi potwor zniwa ogrodek | Części pojazdów: makeWheel (koło z felgą i bieżnikiem), makeSteeringWheel (kierownica), gaugeNeedle (wskazówka zegara). |
