@@ -115,7 +115,7 @@ const starGeo = (() => { const s = new T.Shape(); for (let k = 0; k < 10; k++) {
   const g = new T.ExtrudeGeometry(s, { depth:.3, bevelEnabled:false }); g.translate(0, 0, -.15); return g; })();
 const starMat = pho(0xffd21f, { metalness:.5, roughness:.25, emissive:0x8a5c00, emissiveIntensity:.9 });
 
-const TOWN = townInit({ anims }), { sgn, RW, BL, PITCH, NX, NZ, RAILJ, stX, stZ, ZR, XMAX, ZMAX, HE, VE, polyRoads, onRoad, innerP, LAKE, BND, RAIL, railAt, railD, FAC, solids, circles, treesAt, propsAt, POIS, pedPaths, chickHomes, cowHomes, ramps, slowZones, mapIcons, blocks, PLOTS, lotW, HALTS, spinners, groundH, trafStart, trafNext } = TOWN;
+const TOWN = townInit({ anims }), { sgn, trafDist, trafMove, RW, BL, PITCH, NX, NZ, RAILJ, stX, stZ, ZR, XMAX, ZMAX, HE, VE, polyRoads, onRoad, innerP, LAKE, BND, RAIL, railAt, railD, FAC, solids, circles, treesAt, propsAt, POIS, pedPaths, chickHomes, cowHomes, ramps, slowZones, mapIcons, blocks, PLOTS, lotW, HALTS, spinners, groundH, trafStart, trafNext } = TOWN;
 
 const { PT, props } = townPropsInit(propsAt, onRoad), fountains = [];
 
@@ -123,9 +123,7 @@ const { PT, props } = townPropsInit(propsAt, onRoad), fountains = [];
    LUDZIE I ZWIERZĘTA: przechodnie odskakują, kury uciekają, krowy się nie spieszą
    ===================================================================== */
 
-const PEDC = [0xd8452f, 0x2f7fd8, 0xf2b632, 0x3f9a4a, 0x8e4fc2], PEDN = 35, peds = [];
-{ const ims = PEDC.map(c => { const im = new T.InstancedMesh(bakeVC(pedGroup(K(c), K(0xf1c7a0), K(0x1f2c44), K([0x4a3524, 0x1c1c1e, 0xc9953c, 0x7a2f1c, 0x8a8a8a][PEDC.indexOf(c)])), 0), propMat, PEDN/5); im.castShadow = true; im.frustumCulled = false; scene.add(im); return im; });
-  for (let k = 0; k < PEDN; k++) { const p = pedPaths[(rnd()*pedPaths.length) | 0]; peds.push({ im:ims[k % 5], i:(k/5) | 0, p, t:rnd(), dir:rnd() < .5 ? 1 : -1, sp:rr(1, 1.9), j:0, x:0, z:0, len:Math.hypot(p.bx - p.ax, p.bz - p.az) }); } }
+const PEDN = 35, { peds } = townPedsInit(pedPaths, PEDN);
 for (let n = 0; n < 9; n++) { const p = pedPaths[(rnd()*pedPaths.length) | 0], t = rnd(); chickHomes.push({ x:p.ax + (p.bx - p.ax)*t, z:p.az + (p.bz - p.az)*t }); }       // kury spacerują też po mieście
 const chicks = chickHomes.slice(0, 44).map(h => ({ hx:h.x, hz:h.z, x:h.x, z:h.z, y:0, vy:0, h:rnd()*6.28, tx:h.x, tz:h.z, st:0, t:rnd()*3, spin:0 }));
 const chickIM = (() => { const g = new T.Group(), W = K(0xfaf8f0), R = K(0xd8301f), O = K(0xf29a1f); ell(.2, .2, .28, W, 0, .36, 0, g, 8); ell(.11, .12, .11, W, 0, .6, .2, g, 8); box(.04, .1, .12, R, 0, .73, .2, g);
@@ -378,10 +376,7 @@ function propsStep(dt) {
     if (p.st !== 1) { if (drive) { const dx = p.x - fx, dz = p.z - fz; if (Math.abs(dx) < 4 && Math.abs(dz) < 4) { const rr2 = (p.d.r + cr)*(p.d.r + cr), ex = p.x - c.x, ez = p.z - c.z; if (dx*dx + dz*dz < rr2 || ex*ex + ez*ez < rr2) hitProp(p, c, sp); } }
       if (p.st === 2) { p.t += dt; if (p.t > 45 && Math.abs(p.x - c.x) + Math.abs(p.z - c.z) > 110) { p.st = 0; p.x = p.hx; p.z = p.hz; p.y = p.d.h/2; p.ex = p.ez = 0; p.ey = p.hr; setProp(p); } }
       continue; }
-    p.vy -= 22*dt; p.x += p.vx*dt; p.y += p.vy*dt; p.z += p.vz*dt; p.ex += p.wx*dt; p.ey += p.wy*dt; p.ez += p.wz*dt; p.t += dt;
-    if (p.y < p.d.lay) { p.y = p.d.lay; if (p.vy < -3) { p.vy = -p.vy*.38; p.vx *= .7; p.vz *= .7; p.wx *= .6; p.wz *= .6; } else { p.vy = 0; const f = 1 - Math.min(1, dt*4); p.vx *= f; p.vz *= f; p.wx *= f; p.wy *= f; p.wz *= f;
-        if (Math.abs(p.vx) + Math.abs(p.vz) < .5 || p.t > 6) { p.st = 2; p.t = 0; if (p.d.name === 'pcar') { p.ex = p.ez = 0; } else if (p.d.name !== 'bale' && p.d.name !== 'pumpkin') { p.ex = Math.PI/2; p.ez = 0; } } } }
-    setProp(p); }
+    propFly(p, dt); }
   for (let n = fountains.length - 1; n >= 0; n--) { const f = fountains[n]; f.t -= dt; for (let i = 0; i < 2; i++) emit(f.x + rr(-.1, .1), .3, f.z + rr(-.1, .1), rr(-1.2, 1.2), rr(9, 13), rr(-1.2, 1.2), 1.4, .6, .82, 1, 14); if (f.t <= 0) fountains.splice(n, 1); }
 }
 
@@ -417,12 +412,8 @@ function trafStep(dt) {
     let want = c.vmax; const blk = (ox, oz, R) => { const ax = ox - c.x, az = oz - c.z, ah = ax*c.hx + az*c.hz; if (ah > 0 && ah < c.R + R + 6 && Math.abs(az*c.hx - ax*c.hz) < 2.6) want = 0; };
     if (!c.flee) { if (P) blk(P.x, P.z, 2); for (let m = 0; m < traffic.length; m++) if (m !== n && !traffic[m].off) blk(traffic[m].x, traffic[m].z, traffic[m].R); for (let m = 0; m < cows.length; m++) blk(cows[m].x, cows[m].z, 1.5); }
     const sirN = P && sirenOn && AK === 'police' && !c.flee && Math.abs(P.x - c.x) + Math.abs(P.z - c.z) < 45; if (sirN) want = 0; c.side = (c.side || 0) + ((sirN ? 1.6 : 0) - (c.side || 0))*Math.min(1, dt*3);
-    if (c.mode === 0) { const ex = stX(c.b[0]) - c.fx*RW - c.fz*c.lane, ez = stZ(c.b[1]) - c.fz*RW + c.fx*c.lane, dist = (ex - c.x)*c.fx + (ez - c.z)*c.fz;
-      if (c.b[1] === RAILJ && xings[c.b[0]].closed && dist < 6) want = 0; if (dist < 12) want = Math.min(want, 6);
-      c.v += clamp(want - c.v, -16*dt, 5*dt); c.x += c.fx*c.v*dt; c.z += c.fz*c.v*dt; c.hx = c.fx; c.hz = c.fz; c.h = Math.atan2(c.fx, c.fz); if (dist <= c.v*dt + .05) trafNext(c, pc); }
-    else { const tr = c.turn; c.v += clamp(Math.min(want, 6) - c.v, -16*dt, 5*dt); tr.t = Math.min(1, tr.t + c.v*dt/tr.len); const t = tr.t, u = 1 - t;
-      c.x = u*u*tr.p0.x + 2*u*t*tr.q.x + t*t*tr.p2.x; c.z = u*u*tr.p0.z + 2*u*t*tr.q.z + t*t*tr.p2.z; const dx = u*(tr.q.x - tr.p0.x) + t*(tr.p2.x - tr.q.x), dz = u*(tr.q.z - tr.p0.z) + t*(tr.p2.z - tr.q.z), l = Math.hypot(dx, dz) || 1;
-      c.hx = dx/l; c.hz = dz/l; c.h = Math.atan2(dx, dz); if (t >= 1) c.mode = 0; }
+    if (c.mode === 0 && c.b[1] === RAILJ && xings[c.b[0]].closed && trafDist(c) < 6) want = 0;
+    trafMove(c, want, dt, pc);
     c.g.position.set(c.x - c.hz*c.side, 0, c.z + c.hx*c.side); c.g.rotation.y = c.h; if (c.g.userData.reel) c.g.userData.reel.rotation.x += dt*3; if (c.wheels) c.wheels.forEach(w => { w.n.rotation.x += c.v*dt/w.r; }); }
 }
 

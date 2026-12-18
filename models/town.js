@@ -6,6 +6,8 @@
 //   blocks, POIS, treesAt, propsAt, ramps…), funkcje (onRoad, groundH, railAt, trafStart, trafNext…). Opcje: anims — tablica gry
 //   na ruchy zwierząt; ramps:false — bez skoczni; split:true — każdy budynek osobną grupą w TOWN.lots (do burzenia), nie w jednej siatce.
 // const { PT, props } = townPropsInit(propsAt, onRoad) — rekwizyty jako InstancedMesh; setProp(p) przepisuje macierz po ruchu.
+// propFly(p, dt) — lot kopniętego rekwizytu. const { peds } = townPedsInit(pedPaths, n) — przechodnie (PEDC: kolory).
+// TOWN.trafStart / trafMove(c, want, dt, P) / trafDist — auto po prawym pasie i przez skrzyżowania (c.smart ucieka od P, c.hunt jedzie do P).
 // TOWN_WEATHERS — pogody dnia dla applyWeather. bakeVC, K, propMat, vc, pdum — siatka z kolorami w wierzchołkach.
 // wymaga: lib/3d/three.js, lib/3d/shapes.js, lib/common/random.js, lib/common/noise.js, models/buildings.js, models/landmarks.js,
 //         models/trains.js (GAUGE, RAIL_TOP), models/cars.js (GLD, aiModel); od gry: scene, paleta M (z townPalette)
@@ -99,7 +101,7 @@ function townScenery() {
       g.add(rot); g.position.set(t[0], 0, t[1]); g.scale.setScalar(s); g.rotation.y = .5; scene.add(g); turbines.push(rot); }); }
   return { clouds, birds, turbines };
 }
-function townInit(o = {}) {
+function townInit(opt = {}) {
   const RW = 7, BL = 46, PITCH = BL + 2*RW, NX = 8, NZ = 7, RAILJ = 3, FLOOR = 3.1, BAY = 3.2;     // ulica ma 14 m: cztery pasy
   const X0 = -NX*PITCH/2, Z0 = -NZ*PITCH/2, stX = i => X0 + i*PITCH, stZ = j => Z0 + j*PITCH, ZR = stZ(RAILJ), XMAX = -X0, ZMAX = -Z0;
   const HE = [], VE = [];                            // odcinki ulic: poziome HE[j][i], pionowe VE[j][i]
@@ -208,7 +210,8 @@ function townInit(o = {}) {
   }
 
   /* ---------- fasady, szyldy, markizy ---------- */
-  const FAC = [['#eadfc6', '#8fb3cc'], ['#e7b9a6', '#9cc0d6'], ['#b9c6cf', '#7fa6c0'], ['#f0d27a', '#86aecb'], ['#b5654a', '#a9cbe0'], ['#cfd2d0', '#8db1c9', 'p'], ['#d9cdb8', '#8db1c9', 'p']].map((s, n) => {
+  const FACS = [['#eadfc6', '#8fb3cc'], ['#e7b9a6', '#9cc0d6'], ['#b9c6cf', '#7fa6c0'], ['#f0d27a', '#86aecb'], ['#b5654a', '#a9cbe0'], ['#cfd2d0', '#8db1c9', 'p'], ['#d9cdb8', '#8db1c9', 'p']];      // elewacje: [ściana, szyba, p = panele]
+  const FAC = FACS.map((s, n) => {
     const map = tex(256, 256, (g, w, h) => { g.fillStyle = s[0]; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 1100; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.05)'; g.fillRect(rnd()*w, rnd()*h, rr(2, 10), rr(1, 3)); }
       if (n === 4) { g.strokeStyle = 'rgba(60,20,10,.4)'; g.lineWidth = 1; for (let y = 4; y < h; y += 8) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y/8 % 2)*8; x < w; x += 16) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 8); g.stroke(); } } }
@@ -238,6 +241,9 @@ function townInit(o = {}) {
   const outG = new T.Group();
   const addProp = (type, x, z, ry) => propsAt.push({ type, x, z, ry:ry === undefined ? rnd()*6.28 : ry });
   const addTree = (x, z, s, fir) => { treesAt.push({ x, z, s:s || rr(.8, 1.4), fir:!!fir }); circles.push({ x, z, r:.6, tree:1 }); };
+  const lots = [];                                   // opt.split: budynki osobno { g, kind:'bldg'|'house'|'barn', x, z, w, d, h, fl, solid }
+  const lot = (g, kind, x, z, w, d, h, fl) => { if (!opt.split) return g; const n = new T.Group(); lots.push({ g:n, kind, x, z, w, d, h, fl:fl || 1, si:solids.length }); return n; };
+  const lotG = g => opt.split ? lots[lots.length - 1].g : g;       // grupa ostatniego budynku (szyld, balkony)
   const addSolid = (x0, z0, x1, z1, h) => solids.push({ x0:Math.min(x0, x1), x1:Math.max(x0, x1), z0:Math.min(z0, z1), z1:Math.max(z0, z1), h:h || 9 });
 
   function addPOI(B, k, u, name, ico) {
@@ -246,10 +252,10 @@ function townInit(o = {}) {
   }
   function freePOI(x, z, px, pz, h, name, ico) { POIS.push({ name, ico, x, z, px, pz, h }); mapIcons.push({ x:px, z:pz, ico }); }
   function lotAt(key, x, z, s, bx) {                 // działka budynku z Ciuchci; bx: [x0, x1, z0, z1] bryły w układzie działki
-    PLOTS[key] = [x, z, s]; if (!bx) return; const a = ROTK[s], c = Math.cos(a), n = Math.sin(a), W = (lx, lz) => [x + lx*c + lz*n, z - lx*n + lz*c], p = W(bx[0], bx[2]), q = W(bx[1], bx[3]); addSolid(p[0], p[1], q[0], q[1], 11);
+    PLOTS[key] = [x, z, s]; if (!bx) return; const a = ROTK[s], c = Math.cos(a), n = Math.sin(a), W = (lx, lz) => [x + lx*c + lz*n, z - lx*n + lz*c], p = W(bx[0], bx[2]), q = W(bx[1], bx[3]); addSolid(p[0], p[1], q[0], q[1], 11); solids[solids.length - 1].key = key;
   }
   const lotW = (key, lx, lz) => { const p = PLOTS[key], a = ROTK[p[2]], c = Math.cos(a), n = Math.sin(a); return { x:p[0] + lx*c + lz*n, z:p[1] - lx*n + lz*c }; };
-  function addRamp(x, z, h) { ramps.push({ x, z, h, fx:Math.sin(h), fz:Math.cos(h), L:7, H:2.3, w:4.6 }); }
+  function addRamp(x, z, h) { if (opt.ramps === false) return; ramps.push({ x, z, h, fx:Math.sin(h), fz:Math.cos(h), L:7, H:2.3, w:4.6 }); }
 
   const HMAT = [[0xf6d9a8, 0x9a4a36], [0xd9e8c8, 0x5a6f7a], [0xf2c9c0, 0x7a4a36], [0xe6e0f2, 0xa6432f], [0xfff1c9, 0x3f6f9a]].map(c => [lam(c[0]), lam(c[1]), lam(c[0], { side:T.DoubleSide })]);
 
@@ -283,8 +289,8 @@ function townInit(o = {}) {
       addTree(B.cx + rr(-4, 4), B.cz + rr(-4, 4)); addProp('trzepak', B.cx + rr(-5, 5), B.cz + 5); if (rnd() < .7) addProp('pcar' + ((rnd()*3) | 0), B.cx + rr(-5, 5), B.cz - 4, rr(0, 6)); },
     bloki(B, g) { inner(B, 'grass'); const hz = rnd() < .5, st = 5 + ((rnd()*2) | 0);
       [-12.5, 12.5].forEach(o => { const fl = 7 + ((rnd()*5) | 0), bx = hz ? B.cx : B.cx + o, bz = hz ? B.cz + o : B.cz; bldg(g, bx, bz, hz ? 34 : 10.5, hz ? 10.5 : 34, fl, st, M.concrete);
-        for (let f = 1; f < fl; f++) [-1, 1].forEach(sd => { box(hz ? 31 : 1.2, .14, hz ? 1.2 : 31, M.concrete, bx + (hz ? 0 : sd*5.8), f*FLOOR + .25, bz + (hz ? sd*5.8 : 0), g); box(hz ? 31 : .07, .9, hz ? .07 : 31, DISP[(f + (sd > 0 ? 2 : 0)) % 5], bx + (hz ? 0 : sd*6.35), f*FLOOR + .75, bz + (hz ? sd*6.35 : 0), g); });
-        [-9, 9].forEach(e => box(hz ? 3 : 2, .2, hz ? 2 : 3, M.dark, bx + (hz ? e : -Math.sign(o)*6.2), 2.7, bz + (hz ? -Math.sign(o)*6.2 : e), g)); });
+        for (let f = 1; f < fl; f++) [-1, 1].forEach(sd => { box(hz ? 31 : 1.2, .14, hz ? 1.2 : 31, M.concrete, bx + (hz ? 0 : sd*5.8), f*FLOOR + .25, bz + (hz ? sd*5.8 : 0), lotG(g)); box(hz ? 31 : .07, .9, hz ? .07 : 31, DISP[(f + (sd > 0 ? 2 : 0)) % 5], bx + (hz ? 0 : sd*6.35), f*FLOOR + .75, bz + (hz ? sd*6.35 : 0), lotG(g)); });
+        [-9, 9].forEach(e => box(hz ? 3 : 2, .2, hz ? 2 : 3, M.dark, bx + (hz ? e : -Math.sign(o)*6.2), 2.7, bz + (hz ? -Math.sign(o)*6.2 : e), lotG(g))); });
       addProp('pcar' + ((rnd()*3) | 0), B.cx + (hz ? 9 : -2), B.cz + (hz ? -2 : 9), hz ? Math.PI/2 : 0); addProp('pcar' + ((rnd()*3) | 0), B.cx + (hz ? 14 : 2), B.cz + (hz ? 2 : 14), hz ? Math.PI/2 : 0);
       addProp('trzepak', B.cx - 4, B.cz); addProp('bench', B.cx + 4, B.cz + 1); addProp('bin', B.cx + 6, B.cz - 1); quad(innerP.top, B.cx - 1.5, B.cz - 2, B.cx + 2, B.cz + 2);
       [[-17, 0], [17, 0], [0, 0]].forEach(q => addTree(B.cx + (hz ? q[0] : q[1]) + rr(-1, 1), B.cz + (hz ? q[1] : q[0]) + rr(-1, 1)));
@@ -378,7 +384,8 @@ function townInit(o = {}) {
   flatMesh(roadP, roadMat, .03); flatMesh(walkP, walkMat, .04); flatMesh(lineP, lineMat, .055); flatMesh(curbP, lam(0xf0ebdd, PO(2)), .05); flatMesh(manP, lam(0x2f3236, PO(3)), .056); Object.keys(innerP).forEach(k => flatMesh(innerP[k], INNER[k], k === 'sand' ? .045 : k === 'top' ? .085 : .065));
   { // łan zboża: niska złota bryła nad polem
     const g = new T.Group(), P = innerP.wheat; for (let k = 0; k < P.length; k += 18) box(P[k + 6] - P[k], .55, P[k + 5] - P[k + 2], INNER.wheat, (P[k] + P[k + 6])/2, .3, (P[k + 2] + P[k + 5])/2, g); const b = bake(g); b.children.forEach(m => { m.castShadow = false; }); scene.add(b); }
-  const spinners = buildLandmarks(PLOTS, o.anims);
+  const nLand = scene.children.length, spinners = buildLandmarks(PLOTS, opt.anims), landmarks = scene.children.slice(nLand);     // obiekty budynków z działek (PLOTS)
+  lots.forEach(l => { l.solid = solids[l.si]; });
   cityG.forEach(g => scene.add(bake(g))); scene.add(bake(outG));
 
   { // kwiaty na trawnikach
@@ -399,24 +406,33 @@ function townInit(o = {}) {
   }
 
   /* ---------- drzewa ---------- */
+  let treeIM = null;                                 // drzewo n: pień n, korony albo świerki od t.i0 (3 sztuki)
   { const N = treesAt.length, trunks = new T.InstancedMesh(new T.CylinderGeometry(.26, .42, 3, 6), lam(0x6d4b2c), N), crowns = new T.InstancedMesh(new T.IcosahedronGeometry(2, 1), lam(0xffffff), N*3),
       firs = new T.InstancedMesh(new T.ConeGeometry(2, 3, 7), lam(0xffffff), N*3), d = new T.Object3D(), c = new T.Color(); let nc = 0, nf = 0;
-    treesAt.forEach((t, n) => { const x = t.x, z = t.z, s = t.s, fir = t.fir;
+    treesAt.forEach((t, n) => { const x = t.x, z = t.z, s = t.s, fir = t.fir; t.i0 = fir ? nf : nc;
       d.rotation.set(0, 0, 0); d.position.set(x, 1.5*s, z); d.scale.set(s*(fir ? .7 : 1), s, s*(fir ? .7 : 1)); d.updateMatrix(); trunks.setMatrixAt(n, d.matrix);
       if (fir) for (let k = 0; k < 3; k++) { d.position.set(x, (2.6 + k*1.7)*s, z); const q = s*(1.15 - k*.3); d.scale.set(q, s*1.05, q); d.rotation.set(0, rnd()*6, 0); d.updateMatrix(); firs.setMatrixAt(nf, d.matrix); c.setHSL(rr(.36, .4), rr(.4, .5), rr(.17, .24)); firs.setColorAt(nf++, c); }
       else { const hue = rr(.25, .34), lt = rr(.24, .33); for (let k = 0; k < 3; k++) { const a = k*2.1 + rnd(), o = k ? 1.05*s : 0;
         d.position.set(x + Math.sin(a)*o, (4.3 + (k ? rr(-.5, .5) : .9))*s, z + Math.cos(a)*o); d.scale.set(s*rr(.8, 1.05), s*rr(.75, 1), s*rr(.8, 1.05)); d.rotation.set(rnd(), rnd()*6, 0); d.updateMatrix();
         crowns.setMatrixAt(nc, d.matrix); c.setHSL(hue + rr(-.015, .015), rr(.45, .6), lt + rr(-.03, .03)); crowns.setColorAt(nc++, c); } } });
-    crowns.count = nc; firs.count = nf; [trunks, crowns, firs].forEach(m => { m.castShadow = true; m.frustumCulled = false; scene.add(m); }); }
+    crowns.count = nc; firs.count = nf; treeIM = { trunks, crowns, firs }; [trunks, crowns, firs].forEach(m => { m.castShadow = true; m.frustumCulled = false; scene.add(m); }); }
   function trafStart(c) {
     for (;;) { const i = (Math.random()*(NX + 1)) | 0, j = (Math.random()*(NZ + 1)) | 0, nb = nbrs(i, j); if (!nb.length) continue; c.a = [i, j]; c.b = nb[(Math.random()*nb.length) | 0]; break; }
     c.fx = c.b[0] - c.a[0]; c.fz = c.b[1] - c.a[1]; c.hx = c.fx; c.hz = c.fz; c.h = Math.atan2(c.fx, c.fz); const t = RW + (PITCH - 2*RW)*(.2 + Math.random()*.6);
     c.x = stX(c.a[0]) + c.fx*t - c.fz*c.lane; c.z = stZ(c.a[1]) + c.fz*t + c.fx*c.lane; c.mode = 0; c.v = c.vmax;
   }
+  const trafDist = c => (stX(c.b[0]) - c.fx*RW - c.fz*c.lane - c.x)*c.fx + (stZ(c.b[1]) - c.fz*RW + c.fx*c.lane - c.z)*c.fz;      // do wjazdu na skrzyżowanie
+  function trafMove(c, want, dt, P) {                // krok po pasie (mode 0) albo po łuku skrętu (mode 1); P: gracz (dla c.smart / c.hunt)
+    if (c.mode === 0) { const dist = trafDist(c); if (dist < 12) want = Math.min(want, 6);
+      c.v += clamp(want - c.v, -16*dt, 5*dt); c.x += c.fx*c.v*dt; c.z += c.fz*c.v*dt; c.hx = c.fx; c.hz = c.fz; c.h = Math.atan2(c.fx, c.fz); if (dist <= c.v*dt + .05) trafNext(c, P); }
+    else { const tr = c.turn; c.v += clamp(Math.min(want, 6) - c.v, -16*dt, 5*dt); tr.t = Math.min(1, tr.t + c.v*dt/tr.len); const t = tr.t, u = 1 - t;
+      c.x = u*u*tr.p0.x + 2*u*t*tr.q.x + t*t*tr.p2.x; c.z = u*u*tr.p0.z + 2*u*t*tr.q.z + t*t*tr.p2.z; const dx = u*(tr.q.x - tr.p0.x) + t*(tr.p2.x - tr.q.x), dz = u*(tr.q.z - tr.p0.z) + t*(tr.p2.z - tr.q.z), l = Math.hypot(dx, dz) || 1;
+      c.hx = dx/l; c.hz = dz/l; c.h = Math.atan2(dx, dz); if (t >= 1) c.mode = 0; }
+  }
   function trafNext(c, P) {
     const B = c.b, opts = nbrs(B[0], B[1]).filter(n => n[0] !== c.a[0] || n[1] !== c.a[1]); let nx = opts.length ? opts[(Math.random()*opts.length) | 0] : c.a;
     const st = opts.find(n => n[0] - B[0] === c.fx && n[1] - B[1] === c.fz); if (st && Math.random() < .5) nx = st;
-    if (c.smart && opts.length > 1) { let bd = -1; opts.forEach(o => { const d = Math.hypot(stX(o[0]) - P.x, stZ(o[1]) - P.z); if (d > bd) { bd = d; nx = o; } }); }      // sprytny uciekinier skręca tam, gdzie dalej od gracza
+    if ((c.smart || c.hunt) && opts.length > 1) { let bd = -1e9; opts.forEach(o => { const d = (c.hunt ? -1 : 1)*Math.hypot(stX(o[0]) - P.x, stZ(o[1]) - P.z); if (d > bd) { bd = d; nx = o; } }); }      // sprytny uciekinier skręca tam, gdzie dalej od gracza
     const f2x = nx[0] - B[0], f2z = nx[1] - B[1], bx = stX(B[0]), bz = stZ(B[1]), L = c.lane, p0 = { x:c.x, z:c.z }, p2 = { x:bx + f2x*RW - f2z*L, z:bz + f2z*RW + f2x*L };
     const q = (f2x === c.fx && f2z === c.fz) ? { x:(p0.x + p2.x)/2, z:(p0.z + p2.z)/2 } : (f2x === -c.fx && f2z === -c.fz) ? { x:bx + c.fx*RW, z:bz + c.fz*RW } : { x:bx - c.fz*L - f2z*L, z:bz + c.fx*L + f2x*L };
     c.turn = { p0, q, p2, t:0, len:Math.hypot(q.x - p0.x, q.z - p0.z) + Math.hypot(p2.x - q.x, p2.z - q.z) }; c.a = B; c.b = nx; c.fx = f2x; c.fz = f2z; c.mode = 1;
@@ -424,7 +440,7 @@ function townInit(o = {}) {
   function roofPrism(g, x, y, z, w, d, rise, mat) { const along = w >= d, a = along ? d : w, L = along ? w : d, sh = new T.Shape(); sh.moveTo(-a/2 - .35, 0); sh.lineTo(a/2 + .35, 0); sh.lineTo(0, rise); sh.lineTo(-a/2 - .35, 0);
     const geo = new T.ExtrudeGeometry(sh, { depth:L + .7, bevelEnabled:false }); geo.translate(0, 0, -(L + .7)/2); if (along) geo.rotateY(Math.PI/2); mesh(geo, mat, x, y, z, g); }
   function bldg(g, x, z, w, d, fl, st, roof) {
-    const h = fl*FLOOR, geo = new T.BoxGeometry(w, h, d), uv = geo.attributes.uv, ru = Math.max(1, Math.round(w/BAY))/2, rd = Math.max(1, Math.round(d/BAY))/2;
+    g = lot(g, 'bldg', x, z, w, d, fl*FLOOR, fl); if (opt.split) lots[lots.length - 1].st = st; const h = fl*FLOOR, geo = new T.BoxGeometry(w, h, d), uv = geo.attributes.uv, ru = Math.max(1, Math.round(w/BAY))/2, rd = Math.max(1, Math.round(d/BAY))/2;
     for (let i = 0; i < 24; i++) { const f = i >> 2; if (f === 2 || f === 3) uv.setXY(i, .02, .02); else uv.setXY(i, uv.getX(i)*(f < 2 ? rd : ru), uv.getY(i)*fl/2); }
     mesh(geo, FAC[st], x, h/2, z, g); box(w + .25, .55, d + .25, M.stone, x, .27, z, g);
     if (!roof && fl <= 3 && rnd() < .6) { box(w + .6, .25, d + .6, M.cream, x, h + .12, z, g); roofPrism(g, x, h + .24, z, w, d, Math.min(w, d)*.32, rnd() < .6 ? M.roof : ROOF2); if (rnd() < .7) box(.7, 1.5, .7, M.brick, x + rr(-w/4, w/4), h + Math.min(w, d)*.2 + .7, z + rr(-1, 1), g); }
@@ -443,19 +459,19 @@ function townInit(o = {}) {
     if (name) box(Math.min(w, 7.5), .85, .18, sgn(name, ['#1f4e8c', '#8c2f1f', '#2f6a43', '#5a3a7a'][a], '#fff'), 0, 3.1, .12, s);
     for (let i = -1; i <= 1; i++) box(w*.16, rr(.4, .95), .22, DISP[(rnd()*5) | 0], i*w*.22 - w*.08, .75, .2, s);
     if (ico) { box(.12, 1, 1, emo(ico), -w/2 + .25, 3.45, .75, s); box(.06, .06, .8, M.dark, -w/2 + .25, 4, .4, s); }
-    const aw = box(w + .3, .1, 1.6, AWN[a], 0, 2.5, .85, s); aw.rotation.x = .3; g.add(s);
+    const aw = box(w + .3, .1, 1.6, AWN[a], 0, 2.5, .85, s); aw.rotation.x = .3; lotG(g).add(s);
   }
   function barn(g, x, z, k) {
     const b = new T.Group(); gableHouse(b, 11, 5, 15, M.wood, M.roof, .62, lam(0x9b6a3c, { side:T.DoubleSide })); box(4.2, 4, .2, M.inside, 0, 2, 7.55, b); box(4.6, .3, .25, M.white, 0, 4.1, 7.6, b);
     [-1, 1].forEach(s => { const d = box(.25, 4.7, .12, M.white, s*1.05, 2, 7.62, b); d.rotation.z = s*.45; });
-    b.position.set(x, 0, z); b.rotation.y = ROTK[k]; g.add(b); if (k % 2) addSolid(x - 7.5, z - 5.5, x + 7.5, z + 5.5); else addSolid(x - 5.5, z - 7.5, x + 5.5, z + 7.5);
+    b.position.set(x, 0, z); b.rotation.y = ROTK[k]; lot(g, 'barn', x, z, k % 2 ? 15 : 11, k % 2 ? 11 : 15, 9).add(b); if (k % 2) addSolid(x - 7.5, z - 5.5, x + 7.5, z + 5.5); else addSolid(x - 5.5, z - 7.5, x + 5.5, z + 7.5);
   }
   function house(g, x, z, k) {
     const h = new T.Group(), c = HMAT[(rnd()*HMAT.length) | 0]; gableHouse(h, 6.4, 3.1, 8, c[0], c[1], .72, c[2]); box(1, 1.9, .1, M.woodL, 0, .95, 4.03, h); [-1.9, 1.9].forEach(xx => box(1, 1, .1, M.win, xx, 1.8, 4.03, h)); box(.6, 1.2, .6, M.brick, 1.4, 4.9, -1.5, h);
-    h.position.set(x, 0, z); h.rotation.y = ROTK[k]; g.add(h); if (k % 2) addSolid(x - 4, z - 3.2, x + 4, z + 3.2); else addSolid(x - 3.2, z - 4, x + 3.2, z + 4);
+    h.position.set(x, 0, z); h.rotation.y = ROTK[k]; lot(g, 'house', x, z, k % 2 ? 8 : 6.4, k % 2 ? 6.4 : 8, 5.5).add(h); if (k % 2) addSolid(x - 4, z - 3.2, x + 4, z + 3.2); else addSolid(x - 3.2, z - 4, x + 3.2, z + 4);
   }
 
-  return { RW, BL, PITCH, NX, NZ, RAILJ, FLOOR, BAY, X0, Z0, stX, stZ, ZR, XMAX, ZMAX, HE, VE, nbrs, connected, removed, polyRoads, onRoad, PO, roadMat, lineMat, walkMat, INNER, innerP, quad, triUp, flatMesh, roadP, lineP, walkP, curbP, manP, arrowXZ, polyRoad, COUNTRY, SPUR, LAKE, BND, RAIL, railAt, railD, nearRail, FAC, EMO, emo, ROOF2, DISP, BILL, SG, sgn, AWN, ROTK, SNX, SNZ, sidePt, solids, circles, treesAt, propsAt, POIS, pedPaths, chickHomes, cowHomes, ramps, slowZones, mapIcons, blocks, PLOTS, cityG, outG, addProp, addTree, addSolid, addPOI, freePOI, lotAt, lotW, addRamp, HMAT, SHOPS, nice, rowAlong, furniture, inner, TENT, BUILD, HALTS, halt, innerInWheat, spinners, groundH, trafStart, trafNext, roofPrism, bldg, shop, barn, house };
+  return { lots, landmarks, treeIM, FACS, trafDist, trafMove, RW, BL, PITCH, NX, NZ, RAILJ, FLOOR, BAY, X0, Z0, stX, stZ, ZR, XMAX, ZMAX, HE, VE, nbrs, connected, removed, polyRoads, onRoad, PO, roadMat, lineMat, walkMat, INNER, innerP, quad, triUp, flatMesh, roadP, lineP, walkP, curbP, manP, arrowXZ, polyRoad, COUNTRY, SPUR, LAKE, BND, RAIL, railAt, railD, nearRail, FAC, EMO, emo, ROOF2, DISP, BILL, SG, sgn, AWN, ROTK, SNX, SNZ, sidePt, solids, circles, treesAt, propsAt, POIS, pedPaths, chickHomes, cowHomes, ramps, slowZones, mapIcons, blocks, PLOTS, cityG, outG, addProp, addTree, addSolid, addPOI, freePOI, lotAt, lotW, addRamp, HMAT, SHOPS, nice, rowAlong, furniture, inner, TENT, BUILD, HALTS, halt, innerInWheat, spinners, groundH, trafStart, trafNext, roofPrism, bldg, shop, barn, house };
 }
 function bakeVC(src, cy) {                         // jedna siatka z kolorami w wierzchołkach (do InstancedMesh)
   src.updateMatrixWorld(true); const P = [], N = [], C = [], n3 = new T.Matrix3(), v = new T.Vector3();
@@ -466,6 +482,19 @@ function bakeVC(src, cy) {                         // jedna siatka z kolorami w 
 const K = c => ({ color:new T.Color(c) }), propMat = lam(0xffffff, { vertexColors:true }), pdum = new T.Object3D();
 const vc = g => { const m = new T.Mesh(bakeVC(g, 0), propMat); m.castShadow = true; return m; };       // cała bryła jako jedna siatka: mniej rysowań
 function setProp(p) { pdum.position.set(p.x, p.y, p.z); pdum.rotation.set(p.ex, p.ey, p.ez); pdum.updateMatrix(); p.d.im.setMatrixAt(p.i, pdum.matrix); p.d.im.instanceMatrix.needsUpdate = true; }
+function propFly(p, dt) {                           // rekwizyt w locie (p.st 1): grawitacja, odbicie, leży (p.st 2)
+    p.vy -= 22*dt; p.x += p.vx*dt; p.y += p.vy*dt; p.z += p.vz*dt; p.ex += p.wx*dt; p.ey += p.wy*dt; p.ez += p.wz*dt; p.t += dt;
+    if (p.y < p.d.lay) { p.y = p.d.lay; if (p.vy < -3) { p.vy = -p.vy*.38; p.vx *= .7; p.vz *= .7; p.wx *= .6; p.wz *= .6; } else { p.vy = 0; const f = 1 - Math.min(1, dt*4); p.vx *= f; p.vz *= f; p.wx *= f; p.wy *= f; p.wz *= f;
+        if (Math.abs(p.vx) + Math.abs(p.vz) < .5 || p.t > 6) { p.st = 2; p.t = 0; if (p.d.name === 'pcar') { p.ex = p.ez = 0; } else if (p.d.name !== 'bale' && p.d.name !== 'pumpkin') { p.ex = Math.PI/2; p.ez = 0; } } } }
+  setProp(p);
+}
+const PEDC = [0xd8452f, 0x2f7fd8, 0xf2b632, 0x3f9a4a, 0x8e4fc2];
+function townPedsInit(pedPaths, PEDN) {            // przechodnie na chodnikach: 5 kolorów po PEDN/5 sztuk; zwraca { peds, ims }
+  const peds = [];
+  const ims = PEDC.map(c => { const im = new T.InstancedMesh(bakeVC(pedGroup(K(c), K(0xf1c7a0), K(0x1f2c44), K([0x4a3524, 0x1c1c1e, 0xc9953c, 0x7a2f1c, 0x8a8a8a][PEDC.indexOf(c)])), 0), propMat, PEDN/5); im.castShadow = true; im.frustumCulled = false; scene.add(im); return im; });
+    for (let k = 0; k < PEDN; k++) { const p = pedPaths[(rnd()*pedPaths.length) | 0]; peds.push({ im:ims[k % 5], i:(k/5) | 0, p, t:rnd(), dir:rnd() < .5 ? 1 : -1, sp:rr(1, 1.9), j:0, x:0, z:0, len:Math.hypot(p.bx - p.ax, p.bz - p.az) }); }
+  return { peds, ims };
+}
 function townPropsInit(propsAt, onRoad) {
   const PT = {}, props = [];
   function defProp(name, h, r, m, lay, fx, build) { const g = new T.Group(); build(g); PT[name] = { name, geo:bakeVC(g, h/2), h, r, m, lay, fx, list:[] }; }
