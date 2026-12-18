@@ -2,7 +2,7 @@
 
 Gry dla dzieci (3D: three.js r128; 2D: canvas), wcześniej artefakty Claude — teraz wspólny kod.
 
-**Launcher:** https://dawidcrivelli.github.io/games/ · gra bezpośrednio: `…/games/<id>/`, np. [ciuchcia](https://dawidcrivelli.github.io/games/ciuchcia/), [taxi](https://dawidcrivelli.github.io/games/taxi/), [zniwa](https://dawidcrivelli.github.io/games/zniwa/), [pralnia](https://dawidcrivelli.github.io/games/pralnia/), [arka](https://dawidcrivelli.github.io/games/arka/), [rafa](https://dawidcrivelli.github.io/games/rafa/), [piraci](https://dawidcrivelli.github.io/games/piraci/), [zle-owoce](https://dawidcrivelli.github.io/games/zle-owoce/) (2D), [bryki](https://dawidcrivelli.github.io/games/bryki/), [klinika](https://dawidcrivelli.github.io/games/klinika/), [ogrodek](https://dawidcrivelli.github.io/games/ogrodek/), [narty](https://dawidcrivelli.github.io/games/narty/), [egzorcysta](https://dawidcrivelli.github.io/games/egzorcysta/), [kuweta](https://dawidcrivelli.github.io/games/kuweta/), [mikrodoktor](https://dawidcrivelli.github.io/games/mikrodoktor/), [brzuszek](https://dawidcrivelli.github.io/games/brzuszek/), [kosmopatologia](https://dawidcrivelli.github.io/games/kosmopatologia/) (2D), [zoopatologia](https://dawidcrivelli.github.io/games/zoopatologia/) (2D), [steam-tactics](https://dawidcrivelli.github.io/games/steam-tactics/) (taktyka, pixel-art).
+**Launcher:** https://dawidcrivelli.github.io/games/ · gra bezpośrednio: `…/games/<id>/`, np. [ciuchcia](https://dawidcrivelli.github.io/games/ciuchcia/), [taxi](https://dawidcrivelli.github.io/games/taxi/), [potwor](https://dawidcrivelli.github.io/games/potwor/), [zniwa](https://dawidcrivelli.github.io/games/zniwa/), [pralnia](https://dawidcrivelli.github.io/games/pralnia/), [arka](https://dawidcrivelli.github.io/games/arka/), [rafa](https://dawidcrivelli.github.io/games/rafa/), [piraci](https://dawidcrivelli.github.io/games/piraci/), [zle-owoce](https://dawidcrivelli.github.io/games/zle-owoce/) (2D), [bryki](https://dawidcrivelli.github.io/games/bryki/), [klinika](https://dawidcrivelli.github.io/games/klinika/), [ogrodek](https://dawidcrivelli.github.io/games/ogrodek/), [narty](https://dawidcrivelli.github.io/games/narty/), [egzorcysta](https://dawidcrivelli.github.io/games/egzorcysta/), [kuweta](https://dawidcrivelli.github.io/games/kuweta/), [mikrodoktor](https://dawidcrivelli.github.io/games/mikrodoktor/), [brzuszek](https://dawidcrivelli.github.io/games/brzuszek/), [kosmopatologia](https://dawidcrivelli.github.io/games/kosmopatologia/) (2D), [zoopatologia](https://dawidcrivelli.github.io/games/zoopatologia/) (2D), [steam-tactics](https://dawidcrivelli.github.io/games/steam-tactics/) (taktyka, pixel-art).
 
 **Galeria modeli 3D:** https://dawidcrivelli.github.io/games/galeria/ — wszystkie warianty zwierząt, pojazdów, pociągów obok siebie (obrót, zoom). Zakładka „dźwięki”: klaksony i silniki z `lib/` do odsłuchania. Lista w `galeria/modele.js`; model budowany w ukrytej ramce z jego grą.
 
@@ -19,7 +19,7 @@ flowchart LR
 
 - Zwykłe skrypty, wspólny zasięg globalny; kolejność `<script>` w `<gra>/index.html`: three.js → `lib/` → `models/` → pliki gry → `game.js` → `lib/common/screen.js`.
 - **Biblioteki wg funkcji, nie wg gier.** `lib/<obszar>/<nazwa>.js` (`common` — DOM, liczby, losowanie, szum, ekran; `3d` — bryły, niebo, cząsteczki, widok; `audio`; `input`; `ui`), `models/<kategoria>.js`. Nazwy plików po angielsku i bez nazw gier: gra, która zaczyna używać pliku, dodaje tylko `<script>`. Kto używa czego — katalog niżej (`node tools/catalog.mjs`).
-- Kod tylko jednej gry leży w jej katalogu (`bryki/tracks.js`, `klinika/patients.js`, `rafa/reef.js`, `taxi/town.js`…).
+- Kod tylko jednej gry leży w jej katalogu (`bryki/tracks.js`, `klinika/patients.js`, `rafa/reef.js`, `potwor/game.js`…).
 - Pliki wspólne nie biorą nic z gry poza **kontraktem 3D**: `scene` i paleta materiałów `M` (modele „miasta” są barwione paletą gry). Reszta przez parametry (`applyWeather(w, świat)`, `updateRain(dt, camera)`, `fitView(renderer, camera)`) albo stan w samym pliku (`skyInit`, `particlesInit`, `smokeInit`, `trainsInit`; `AU` w `lib/audio/synth.js`, `seed` w `lib/common/random.js`, `tilt` w `lib/input/tilt.js`). Sprawdza to `node tools/deps.mjs` (też klucze `M` i kolizje nazw).
 - Nagłówek każdego pliku: co zawiera, sposób użycia, `wymaga:` (inne pliki, kontrakt).
 - Dwa zestawy pomocników 3D z tymi samymi nazwami (`mesh`, `box`, `M`) — nie łączyć w jednej grze: `lib/3d/shapes.js` (Ciuchcia, Taxi, Żniwa; `M` = paleta) i `lib/3d/zoo-kit.js` (pomocniki `ZOO`: Pralnia, Arka, Piraci, Klinika; `M()` = materiał). Podobnie `tone` w `lib/audio/synth.js` i `lib/audio/music.js`, warianty `mkHat` (`models/hats.js`, `models/pirates.js`).
@@ -113,16 +113,16 @@ flowchart LR
 | `lib/3d/comic.js` | 64 | bryki klinika egzorcysta | Styl „komiks”: kreskówkowe cieniowanie (toon) + czarny kontur odwróconą skorupą, bryły wyciągane z obrysu 2D. |
 | `lib/3d/guide-arrow.js` | 16 | taxi piraci | Strzałka „jak w Crazy Taxi” (Taxi, Piraci): płaska, z ciemnym obrysem, zawsze na wierzchu (bez testu głębi), nad pojazdem. |
 | `lib/3d/icons.js` | 27 | klinika ogrodek kurnik kuweta mikrodoktor brzuszek | Ikony z prawdziwych modeli 3D (zamiast emoji): osobny mały renderer z przezroczystym tłem, kamera dopasowana do bryły. |
-| `lib/3d/particles.js` | 28 | ciuchcia taxi zniwa ogrodek kurnik narty kuweta mikrodoktor | Cząsteczki (iskry, kurz, krople, plewy): jedna chmura punktów w scenie, bufor cykliczny. |
+| `lib/3d/particles.js` | 28 | ciuchcia taxi potwor zniwa ogrodek kurnik narty kuweta mikrodoktor | Cząsteczki (iskry, kurz, krople, plewy): jedna chmura punktów w scenie, bufor cykliczny. |
 | `lib/3d/post.js` | 46 | mikrodoktor brzuszek | Efekty ekranowe (bez dodatków three.js): poświata jasnych miejsc (bloom), lekkie rozmycie góry i dołu kadru (wygląd miniatury), winieta. |
-| `lib/3d/shapes.js` | 59 | ciuchcia taxi zniwa ogrodek kurnik narty kuweta mikrodoktor brzuszek steam-tactics | Bryły „miasta” (Ciuchcia, Taxi, Żniwa): tex(w, h, rysuj) — tekstura z płótna, lam/pho — materiały, mesh/box/cylX/Y/Z/rbox/ell/cone |
-| `lib/3d/sky.js` | 39 | ciuchcia taxi zniwa ogrodek kurnik | Niebo i pogoda dla gier „z miastem” (Ciuchcia, Taxi, Żniwa): kopuła z gradientem, słońce, księżyc, gwiazdy, |
-| `lib/3d/smoke.js` | 20 | ciuchcia taxi kurnik | Dym i para (kłęby z komina, rury wydechowej): 48 duszków, rosną i bledną, znosi je wiatr z pogody (WX.wind). |
-| `lib/3d/three.js` | 4 | ciuchcia taxi zniwa pralnia arka rafa piraci bryki klinika ogrodek kurnik narty kuweta mikrodoktor brzuszek steam-tactics | Skróty three.js wspólne dla gier 3D i plików lib/3d, models/: T = THREE, PI, TAU = 2π. |
-| `lib/3d/view.js` | 6 | ciuchcia taxi zniwa ogrodek kurnik narty | Dopasowanie widoku do okna: const resize = fitView(renderer, camera); addEventListener('resize', resize) |
-| `lib/3d/weather.js` | 18 | ciuchcia taxi zniwa ogrodek kurnik | Pogoda „miasta” (Ciuchcia, Taxi, Żniwa): applyWeather(w, świat) ustawia niebo, mgłę, słońce, światło nieba, chmury, okna nocą, |
+| `lib/3d/shapes.js` | 69 | ciuchcia taxi potwor zniwa ogrodek kurnik narty kuweta mikrodoktor brzuszek steam-tactics | Bryły „miasta” (Ciuchcia, Taxi, Żniwa): tex(w, h, rysuj) — tekstura z płótna, lam/pho — materiały, mesh/box/cylX/Y/Z/rbox/ell/cone |
+| `lib/3d/sky.js` | 39 | ciuchcia taxi potwor zniwa ogrodek kurnik | Niebo i pogoda dla gier „z miastem” (Ciuchcia, Taxi, Żniwa): kopuła z gradientem, słońce, księżyc, gwiazdy, |
+| `lib/3d/smoke.js` | 20 | ciuchcia taxi potwor kurnik | Dym i para (kłęby z komina, rury wydechowej): 48 duszków, rosną i bledną, znosi je wiatr z pogody (WX.wind). |
+| `lib/3d/three.js` | 4 | ciuchcia taxi potwor zniwa pralnia arka rafa piraci bryki klinika ogrodek kurnik narty kuweta mikrodoktor brzuszek steam-tactics | Skróty three.js wspólne dla gier 3D i plików lib/3d, models/: T = THREE, PI, TAU = 2π. |
+| `lib/3d/view.js` | 6 | ciuchcia taxi potwor zniwa ogrodek kurnik narty | Dopasowanie widoku do okna: const resize = fitView(renderer, camera); addEventListener('resize', resize) |
+| `lib/3d/weather.js` | 18 | ciuchcia taxi potwor zniwa ogrodek kurnik | Pogoda „miasta” (Ciuchcia, Taxi, Żniwa): applyWeather(w, świat) ustawia niebo, mgłę, słońce, światło nieba, chmury, okna nocą, |
 | `lib/3d/zoo-kit.js` | 6 | pralnia arka piraci klinika | Pomocniki 3D z modułu ZOO (models/animals.js) jako nazwy globalne — styl „słodziaków”: Pralnia, Arka, Piraci, Klinika. |
-| `lib/audio/ambience.js` | 19 | ciuchcia taxi | Dźwięk gier z pojazdami (Ciuchcia, Taxi): initAudio() zakłada AU (kontekst, kompresor, bufor szumu) i stałe pętle: |
+| `lib/audio/ambience.js` | 19 | ciuchcia taxi potwor | Dźwięk gier z pojazdami (Ciuchcia, Taxi): initAudio() zakłada AU (kontekst, kompresor, bufor szumu) i stałe pętle: |
 | `lib/audio/aud.js` | 43 | bryki klinika | Dźwięki syntezowane w Web Audio (bez plików) — klocki z własnym stanem AUD (styl Dzikich Bryk). |
 | `lib/audio/battlesamples-data.js` | 150 | steam-tactics | Wygenerowane przez tools/battlesamples.mjs — nie edytować. Próbki [głośność, PCM16 22,05 kHz mono base64] dla lib/audio/samples.js. |
 | `lib/audio/cartoonsamples-data.js` | 230 | kurnik | Wygenerowane przez tools/extractsamples.mjs — nie edytować. Próbki [głośność, PCM16 22,05 kHz mono base64] dla lib/audio/samples.js. |
@@ -134,49 +134,53 @@ flowchart LR
 | `lib/audio/engine.js` | 50 | taxi | Silnik spalinowy z biegami: stałe generatory sterowane obrotami, strzały z wydechu, pisk opon, syrena. |
 | `lib/audio/gunsamples-data.js` | 368 | steam-tactics | Próbki [głośność, PCM16 22,05 kHz mono base64] dla lib/audio/samples.js: strzał, śmigło, zamek, zatrzask, złom. |
 | `lib/audio/horns.js` | 31 | ciuchcia taxi | Klaksony i gwizdki pojazdów: hornKind, hornStart (trzymany klakson), whistleStart, trainHornStart, hornStop, hornTap. |
+| `lib/audio/monstersamples-data.js` | 209 | potwor | Wygenerowane przez tools/battlesamples.mjs — nie edytować. Próbki [głośność, PCM16 22,05 kHz mono base64] dla lib/audio/samples.js. |
 | `lib/audio/music.js` | 32 | pralnia arka piraci | Dźwięk w stylu Pralni / Arki / Piratów: musicInit zakłada AC (AudioContext), master, sfx i mus (efekty, muzyka), nbuf (szum). |
-| `lib/audio/samples.js` | 31 | kurnik steam-tactics | Nagrane próbki zamiast syntezy: sampleBank(DANE) — DANE z pliku *-data.js ({ bank: [[głośność, PCM16 22,05 kHz mono base64], …] }). |
+| `lib/audio/samples.js` | 31 | potwor kurnik steam-tactics | Nagrane próbki zamiast syntezy: sampleBank(DANE) — DANE z pliku *-data.js ({ bank: [[głośność, PCM16 22,05 kHz mono base64], …] }). |
 | `lib/audio/songplayer.js` | 148 | brzuszek | Odtwarzacz piosenek z warstwami (w stylu Rez): muzyka grana na żywo syntezą Web Audio, bez plików — miękkie instrumenty |
 | `lib/audio/songs.js` | 74 | brzuszek | Melodie do lib/audio/songplayer.js — SONG.play(SONGS.nazwa). Każdy utwór ma 4 warstwy: 1 serce i bas, 2 główny puls, 3 tło, 4 melodia na górze. |
 | `lib/audio/speech.js` | 15 | ogrodek kurnik narty kuweta mikrodoktor brzuszek | Lektor: krótkie polskie zdania mową syntetyczną przeglądarki (dla dzieci, które jeszcze nie czytają). |
-| `lib/audio/synth.js` | 15 | ciuchcia taxi zniwa ogrodek kurnik narty kuweta mikrodoktor brzuszek steam-tactics | Syntezator na wspólnym stanie AU (Web Audio): tone(częstotliwość, czas, fala, głośność, f2, opóźnienie) — ton ze zjazdem, |
-| `lib/common/angle.js` | 3 | ciuchcia taxi zniwa kurnik | Kąty: wrap(a) → a w przedziale [-π, π] (różnica kierunków, skręcanie najkrótszą drogą). |
-| `lib/common/dom.js` | 4 | ciuchcia taxi zniwa pralnia arka rafa piraci bryki klinika ogrodek kurnik narty zle-owoce kuweta mikrodoktor brzuszek steam-tactics | DOM: $(id) → element; tap(id, fn) — kliknięcie / dotknięcie przycisku (bez domyślnej akcji). |
-| `lib/common/math.js` | 4 | ciuchcia taxi zniwa pralnia arka rafa piraci ogrodek kurnik narty kuweta mikrodoktor brzuszek | Liczby: clamp(v, a, b) — przytnij do [a, b]; lerp(a, b, t) — interpolacja liniowa. |
-| `lib/common/noise.js` | 5 | ciuchcia taxi zniwa arka rafa | Szum wartości 2D: hash2(x, y) → [0, 1), vnoise(x, y) — gładki szum (plamy na łące, piasek, fale). |
-| `lib/common/random.js` | 6 | ciuchcia taxi zniwa rafa ogrodek kurnik narty kuweta mikrodoktor brzuszek | Losowanie z ziarnem (ten sam świat dla tego samego seed): rnd() → [0, 1), rr(a, b) → [a, b). |
-| `lib/common/screen.js` | 52 | ciuchcia taxi zniwa pralnia arka rafa piraci bryki klinika ogrodek kurnik narty kuweta mikrodoktor brzuszek | Ekran telefonu: goFS() — pełny ekran; obrotInit({ pion }) — plansza „Obróć telefon poziomo/pionowo” + pełny ekran |
+| `lib/audio/synth.js` | 15 | ciuchcia taxi potwor zniwa ogrodek kurnik narty kuweta mikrodoktor brzuszek steam-tactics | Syntezator na wspólnym stanie AU (Web Audio): tone(częstotliwość, czas, fala, głośność, f2, opóźnienie) — ton ze zjazdem, |
+| `lib/common/angle.js` | 3 | ciuchcia taxi potwor zniwa kurnik | Kąty: wrap(a) → a w przedziale [-π, π] (różnica kierunków, skręcanie najkrótszą drogą). |
+| `lib/common/dom.js` | 4 | ciuchcia taxi potwor zniwa pralnia arka rafa piraci bryki klinika ogrodek kurnik narty zle-owoce kuweta mikrodoktor brzuszek steam-tactics | DOM: $(id) → element; tap(id, fn) — kliknięcie / dotknięcie przycisku (bez domyślnej akcji). |
+| `lib/common/math.js` | 4 | ciuchcia taxi potwor zniwa pralnia arka rafa piraci ogrodek kurnik narty kuweta mikrodoktor brzuszek | Liczby: clamp(v, a, b) — przytnij do [a, b]; lerp(a, b, t) — interpolacja liniowa. |
+| `lib/common/noise.js` | 5 | ciuchcia taxi potwor zniwa arka rafa | Szum wartości 2D: hash2(x, y) → [0, 1), vnoise(x, y) — gładki szum (plamy na łące, piasek, fale). |
+| `lib/common/random.js` | 6 | ciuchcia taxi potwor zniwa rafa ogrodek kurnik narty kuweta mikrodoktor brzuszek | Losowanie z ziarnem (ten sam świat dla tego samego seed): rnd() → [0, 1), rr(a, b) → [a, b). |
+| `lib/common/screen.js` | 52 | ciuchcia taxi potwor zniwa pralnia arka rafa piraci bryki klinika ogrodek kurnik narty kuweta mikrodoktor brzuszek | Ekran telefonu: goFS() — pełny ekran; obrotInit({ pion }) — plansza „Obróć telefon poziomo/pionowo” + pełny ekran |
 | `lib/input/tilt.js` | 31 | taxi zniwa rafa narty brzuszek | Przechylanie telefonu (żyroskop) jako sterowanie: stan tilt = {on, x, y, …} (x w prawo, y od siebie, od -1 do 1). |
-| `lib/ui/comic.css` | 26 | bryki klinika ogrodek kurnik kuweta | Styl „komiks”: tabliczki-przyciski, okienka, komiksowe napisy w gwieździe, konfetti — Dzikie Bryki, Klinika Zoo. |
-| `lib/ui/comic.js` | 8 | bryki klinika ogrodek kuweta | Komiksowy napis w gwieździe (CSS .bub z lib/ui/comic.css) w punkcie ekranu X, Y; znika sam |
-| `lib/ui/controls.js` | 8 | ciuchcia taxi narty | Przyciski sterowania: holdBtn(id, klucz, keys) — trzymany przycisk ustawia keys[klucz] = 1 (klasa .on); |
-| `lib/ui/toast.js` | 6 | ciuchcia taxi zniwa rafa narty | Krótki komunikat: toast(tekst, ms = 3200) — wstawia tekst do #toast i dodaje klasę .show na ms milisekund |
+| `lib/ui/comic.css` | 26 | potwor bryki klinika ogrodek kurnik kuweta | Styl „komiks”: tabliczki-przyciski, okienka, komiksowe napisy w gwieździe, konfetti — Dzikie Bryki, Klinika Zoo. |
+| `lib/ui/comic.js` | 8 | potwor bryki klinika ogrodek kuweta | Komiksowy napis w gwieździe (CSS .bub z lib/ui/comic.css) w punkcie ekranu X, Y; znika sam |
+| `lib/ui/controls.js` | 8 | ciuchcia taxi potwor narty | Przyciski sterowania: holdBtn(id, klucz, keys) — trzymany przycisk ustawia keys[klucz] = 1 (klasa .on); |
+| `lib/ui/toast.js` | 6 | ciuchcia taxi potwor zniwa rafa narty | Krótki komunikat: toast(tekst, ms = 3200) — wstawia tekst do #toast i dodaje klasę .show na ms milisekund |
 | `models/anatomy.js` | 358 | klinika | Klinika Zoo — wnętrze pacjenta w rentgenie: kości (świecące, z niebieską poświatą), organy (kreskówkowe, kolorowe), |
 | `models/animal-rides.js` | 33 | zniwa | Zwierzęta jako pojazdy (Żniwa): saddle (siodło), rideAnimal (zwierzak z ZOO + siedzisko i kierowca), buildGiraffe, buildElephant. |
 | `models/animals.js` | 232 | taxi zniwa pralnia arka piraci klinika ogrodek kurnik narty kuweta | Zwierzęta „słodziaki” (z Pralni Zoo) — samodzielny moduł z własnymi helperami, działa w każdej grze z three.js. |
-| `models/buildings.js` | 19 | ciuchcia taxi zniwa ogrodek | Budynki: gableHouse (dom z dwuspadowym dachem), groundPad (płyta), ramp (peron/rampa), nameBoard (tablica z nazwą na słupkach). |
-| `models/cab.js` | 39 | ciuchcia taxi | Taksówka i radiowóz: carFace (światła, zderzaki, atrapa, tablice), buildTaxi, buildPolice. |
-| `models/cars.js` | 89 | ciuchcia taxi | Auta: mkAuto (podwozie, koła, kierownica, kamera), nadwozie z bocznego zarysu (profGeo), szyby, autobus, wyścigówka, auta AI. |
+| `models/buildings.js` | 19 | ciuchcia taxi potwor zniwa ogrodek | Budynki: gableHouse (dom z dwuspadowym dachem), groundPad (płyta), ramp (peron/rampa), nameBoard (tablica z nazwą na słupkach). |
+| `models/cab.js` | 39 | ciuchcia taxi potwor | Taksówka i radiowóz: carFace (światła, zderzaki, atrapa, tablice), buildTaxi, buildPolice. |
+| `models/cars.js` | 89 | ciuchcia taxi potwor | Auta: mkAuto (podwozie, koła, kierownica, kamera), nadwozie z bocznego zarysu (profGeo), szyby, autobus, wyścigówka, auta AI. |
 | `models/farm-animals.js` | 227 | ogrodek kurnik | Zwierzęta z gospodarstwa w stylu „słodziaków” (dopisane do ZOO.MK): królik, kura, krowa, koza, mysz, kurczątko, kura nioska (hen, odmiany), kogut, gęś, pies. |
 | `models/farm.js` | 287 | zniwa | Maszyny rolnicze (Żniwa): makeScrew (ślimak), buildCombine (kombajn z hederem zbożowym / do kukurydzy), buildPlough, buildSeeder, |
 | `models/farmer.js` | 93 | ogrodek | Rolnik-dziadek w stylu „słodziaków” (dopisany do ZOO.MK.farmer): słomkowy kapelusz, siwe wąsy, okrągłe okulary, |
 | `models/forest-animals.js` | 99 | ogrodek kurnik | Zwierzęta z lasu i łąki w stylu „słodziaków” (dopisane do ZOO.MK): sarenka, kret, bóbr, lis. |
 | `models/grass.js` | 48 | zniwa ogrodek | Kępki trawy i zboża: tuftGeo(rodzaj) → geometria do InstancedMesh (pszenica, kukurydza, trawa…). |
 | `models/hats.js` | 10 | pralnia | Czapki dla zwierzaków (Pralnia): mkHat(rodzaj) → Group. Wariant mkHat w models/pirates.js — nie ładować obu. |
-| `models/landmarks.js` | 210 | ciuchcia taxi | Budynki Ciuchciowa: dworce (CIUCHCIOWO, BOCIANOWO), domki, kopalnia, tartak, las, zoo, staw z przystankiem, elektrownia. |
+| `models/landmarks.js` | 210 | ciuchcia taxi potwor | Budynki Ciuchciowa: dworce (CIUCHCIOWO, BOCIANOWO), domki, kopalnia, tartak, las, zoo, staw z przystankiem, elektrownia. |
+| `models/monsters.js` | 96 | potwor | Wielkie stwory do gier o potworach: jaszczur na dwóch nogach z kolcami na grzbiecie, tyranozaur, triceratops. Łagodne pyski, duże oczy. |
 | `models/nature.js` | 7 | pralnia klinika | Przyroda w stylu „słodziaków”: duck (kaczka), tree (drzewo), palm (palma) — (rodzic, x, y, z, skala). |
-| `models/people.js` | 19 | ciuchcia taxi zniwa ogrodek | Ludzie: makeFarmer(ręka w górze) — rolnik/kierowca w kapeluszu; pedGroup, pedMats — piesi na chodniku. |
+| `models/people.js` | 19 | ciuchcia taxi potwor zniwa ogrodek | Ludzie: makeFarmer(ręka w górze) — rolnik/kierowca w kapeluszu; pedGroup, pedMats — piesi na chodniku. |
 | `models/pets.js` | 259 | kuweta | Koty domowe w stylu „słodziaków” (budulec z models/animals.js): dachowiec pręgowany, szary, rudy, czarno-biały, czarny, |
 | `models/pirates.js` | 91 | piraci klinika | Piraci: ludziki (mkHuman), czapki, opaski, wojownicy (mkFighter: zwierzak z ZOO lub ludzik + broń). |
-| `models/plane.js` | 13 | taxi | Samolot (Taxi): planeBody(kolor) — kadłub ze skrzydłami i śmigłem, buildPlane — samolot jako pojazd (mkAuto). |
+| `models/plane.js` | 13 | taxi potwor | Samolot (Taxi): planeBody(kolor) — kadłub ze skrzydłami i śmigłem, buildPlane — samolot jako pojazd (mkAuto). |
 | `models/plants.js` | 161 | ogrodek | Rośliny ogródka w stylu „słodziaków”: rosną, więdną gryzione, trzęsą się ze strachu. Obiekt globalny PLANTS. |
 | `models/sea.js` | 354 | arka rafa piraci | Zwierzęta morskie (z Rafy koralowej) — samodzielny moduł: geometria, materiał z animacją wierzchołków. |
 | `models/ships.js` | 141 | piraci | Okręty: kadłub (hullGeo, wymiary SH), deski, działa (mkCannon), żagle, flagi, buildShip(opcje) — maszty, wanty, załoga. |
 | `models/steam-army.js` | 242 | steam-tactics | Steampunk army units for a tile map (1 world unit = 1 tile), chunky toy-like proportions that stay readable as pixel art: |
 | `models/steam-town.js` | 115 | steam-tactics | Steampunk town buildings for a tile map (1 world unit = 1 tile): Victorian houses, factory, airship dock, HQ palace. |
+| `models/town.js` | 520 | taxi potwor | Miasto z siatki ulic (Taxi i inne gry w tym samym mieście): losowe kwartały, kamienice, bloki, domki, targ, gospodarstwo, |
+| `models/toy-army.js` | 29 | potwor | Zabawkowe wojsko do gier o potworach (bez strzelania na serio): czołg z armatą na poduszki, superbohater w pelerynie, spadochron, poduszka. |
 | `models/tractor.js` | 90 | ciuchcia taxi zniwa ogrodek | Ursus C-330: kabina, maska, koła z bieżnikiem, światła, kierowca, tablica rejestracyjna (M.uPlate). |
-| `models/trains.js` | 166 | ciuchcia taxi | Pociągi: parowóz z tendrem, wagony osobowe i towarowe, EU07, Pendolino; koła szynowe, sprzęgi, zderzaki. |
-| `models/vehicle-parts.js` | 27 | ciuchcia taxi zniwa ogrodek | Części pojazdów: makeWheel (koło z felgą i bieżnikiem), makeSteeringWheel (kierownica), gaugeNeedle (wskazówka zegara). |
+| `models/trains.js` | 166 | ciuchcia taxi potwor | Pociągi: parowóz z tendrem, wagony osobowe i towarowe, EU07, Pendolino; koła szynowe, sprzęgi, zderzaki. |
+| `models/vehicle-parts.js` | 27 | ciuchcia taxi potwor zniwa ogrodek | Części pojazdów: makeWheel (koło z felgą i bieżnikiem), makeSteeringWheel (kierownica), gaugeNeedle (wskazówka zegara). |
 | `models/weapons.js` | 39 | piraci | Broń biała i pociski (Piraci): bladeGeo, mkWeapon(rodzaj) — szabla, miecz, rapier, katana, topór, łuk, kotwica, trójząb…, |
 | `models/wild-cars.js` | 636 | bryki | Bryki — groźne pojazdy inspirowane zwierzętami, „zespawane” z blach, z nitami i spawami. Bez zwierząt w środku. |
 <!-- /KATALOG -->

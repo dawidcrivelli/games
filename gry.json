@@ -1,6 +1,7 @@
 [
   { "id": "ciuchcia", "title": "Ciuchcia! Układamy tory", "emoji": "🚂", "opis": "Układaj tory, prowadź pociąg, przestawiaj zwrotnice." },
   { "id": "taxi", "title": "Taxi Ciuchciowo!", "emoji": "🚕", "opis": "Szalone taksówki po mieście: klienci, turbo, policja." },
+  { "id": "potwor", "title": "Potwór w mieście!", "emoji": "🦖", "opis": "Wielki stwór burzy miasto, wojsko usypia go poduszkami." },
   { "id": "zniwa", "title": "Żniwa! Kombajn i Ursus", "emoji": "🚜", "opis": "Kombajn, traktor, prasa — zbierz zboże z pola." },
   { "id": "pralnia", "title": "Pralnia Zoo", "emoji": "🧽", "opis": "Myj, susz i strój zwierzaki z zoo." },
   { "id": "arka", "title": "9. pasażer Arki Noego", "emoji": "🚢", "opis": "Pilnuj arki: wygoń szczury za burtę." },

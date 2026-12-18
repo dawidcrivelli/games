@@ -8,8 +8,8 @@
 // const { PT, props } = townPropsInit(propsAt, onRoad) — rekwizyty jako InstancedMesh; setProp(p) przepisuje macierz po ruchu.
 // propFly(p, dt) — lot kopniętego rekwizytu. const { peds } = townPedsInit(pedPaths, n) — przechodnie (PEDC: kolory).
 // TOWN.trafStart / trafMove(c, want, dt, P) / trafDist — auto po prawym pasie i przez skrzyżowania (c.smart ucieka od P, c.hunt jedzie do P).
-// TOWN_WEATHERS — pogody dnia dla applyWeather. bakeVC, K, propMat, vc, pdum — siatka z kolorami w wierzchołkach.
-// wymaga: lib/3d/three.js, lib/3d/shapes.js, lib/common/random.js, lib/common/noise.js, models/buildings.js, models/landmarks.js,
+// TOWN_WEATHERS — pogody dnia dla applyWeather. pdum — pomocniczy Object3D do macierzy instancji.
+// wymaga: lib/3d/three.js, lib/3d/shapes.js (też bakeVC, K, propMat, vc), lib/common/random.js, lib/common/math.js, lib/common/noise.js, models/buildings.js, models/landmarks.js,
 //         models/trains.js (GAUGE, RAIL_TOP), models/cars.js (GLD, aiModel); od gry: scene, paleta M (z townPalette)
 'use strict';
 const TOWN_WEATHERS = [
@@ -473,14 +473,7 @@ function townInit(opt = {}) {
 
   return { lots, landmarks, treeIM, FACS, trafDist, trafMove, RW, BL, PITCH, NX, NZ, RAILJ, FLOOR, BAY, X0, Z0, stX, stZ, ZR, XMAX, ZMAX, HE, VE, nbrs, connected, removed, polyRoads, onRoad, PO, roadMat, lineMat, walkMat, INNER, innerP, quad, triUp, flatMesh, roadP, lineP, walkP, curbP, manP, arrowXZ, polyRoad, COUNTRY, SPUR, LAKE, BND, RAIL, railAt, railD, nearRail, FAC, EMO, emo, ROOF2, DISP, BILL, SG, sgn, AWN, ROTK, SNX, SNZ, sidePt, solids, circles, treesAt, propsAt, POIS, pedPaths, chickHomes, cowHomes, ramps, slowZones, mapIcons, blocks, PLOTS, cityG, outG, addProp, addTree, addSolid, addPOI, freePOI, lotAt, lotW, addRamp, HMAT, SHOPS, nice, rowAlong, furniture, inner, TENT, BUILD, HALTS, halt, innerInWheat, spinners, groundH, trafStart, trafNext, roofPrism, bldg, shop, barn, house };
 }
-function bakeVC(src, cy) {                         // jedna siatka z kolorami w wierzchołkach (do InstancedMesh)
-  src.updateMatrixWorld(true); const P = [], N = [], C = [], n3 = new T.Matrix3(), v = new T.Vector3();
-  src.traverse(o => { if (!o.isMesh) return; const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, p = g.attributes.position, nn = g.attributes.normal, col = o.material.color; n3.getNormalMatrix(o.matrixWorld);
-    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); P.push(v.x, v.y - cy, v.z); v.fromBufferAttribute(nn, i).applyMatrix3(n3).normalize(); N.push(v.x, v.y, v.z); C.push(col.r, col.g, col.b); } });
-  const G = new T.BufferGeometry(); G.setAttribute('position', new T.Float32BufferAttribute(P, 3)); G.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); G.setAttribute('color', new T.Float32BufferAttribute(C, 3)); return G;
-}
-const K = c => ({ color:new T.Color(c) }), propMat = lam(0xffffff, { vertexColors:true }), pdum = new T.Object3D();
-const vc = g => { const m = new T.Mesh(bakeVC(g, 0), propMat); m.castShadow = true; return m; };       // cała bryła jako jedna siatka: mniej rysowań
+const pdum = new T.Object3D();
 function setProp(p) { pdum.position.set(p.x, p.y, p.z); pdum.rotation.set(p.ex, p.ey, p.ez); pdum.updateMatrix(); p.d.im.setMatrixAt(p.i, pdum.matrix); p.d.im.instanceMatrix.needsUpdate = true; }
 function propFly(p, dt) {                           // rekwizyt w locie (p.st 1): grawitacja, odbicie, leży (p.st 2)
     p.vy -= 22*dt; p.x += p.vx*dt; p.y += p.vy*dt; p.z += p.vz*dt; p.ex += p.wx*dt; p.ey += p.wy*dt; p.ez += p.wz*dt; p.t += dt;

@@ -1,0 +1,500 @@
+'use strict';
+if (!window.THREE) { $('err').style.display = 'flex'; $('menu').hidden = true; throw new Error('brak three.js'); }
+
+/* =====================================================================
+   POTWÓR W MIEŚCIE: wielki stwór burzy miasto z Taxi (models/town.js), wojsko usypia go poduszkami.
+   ?test — bez pętli rAF (tools/quick.mjs), ?lite / ?hq — słaba / pełna grafika, ?poziom=3, ?potwor=rex, ?wszystkie — bez kłódek.
+   ===================================================================== */
+const Q = new URLSearchParams([location.search.slice(1), window.GAME_Q || ''].join('&')), IS_TEST = Q.has('test');
+const S = { cam:0, muted:false, running:false, started:false, ended:false, lvl:0, mon:'lizard' };
+const SAVE = { stars:[0, 0, 0, 0, 0], mon:'lizard', muted:false };
+try { Object.assign(SAVE, JSON.parse(localStorage.getItem('potwor') || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem('potwor', JSON.stringify(SAVE)); } catch (e) {} };
+S.muted = !!SAVE.muted;
+seed = (/^#s(\d+)$/.test(location.hash) ? +location.hash.slice(2) : IS_TEST ? 4242 : Math.random()*2147483647) | 0;
+let time = 0, shake = 0;
+const tmpV = new T.Vector3();
+
+/* ---------- renderer, scena, światło ---------- */
+const renderer = new T.WebGLRenderer({ canvas:$('c'), antialias:true, powerPreference:'high-performance' });
+const GLX = renderer.getContext(), GLD_INFO = GLX.getExtension('WEBGL_debug_renderer_info'), GL_NAME = GLD_INFO ? GLX.getParameter(GLD_INFO.UNMASKED_RENDERER_WEBGL) : '';
+const LITE = !Q.has('hq') && (Q.has('lite') || /swiftshader|llvmpipe|software/i.test(GL_NAME));     // bez GPU: bez cieni, mniej pikseli
+renderer.setPixelRatio(+Q.get('q') || (LITE ? 1 : Math.min(window.devicePixelRatio || 1, 2)));
+renderer.shadowMap.enabled = !LITE; renderer.shadowMap.type = T.PCFSoftShadowMap;
+const scene = new T.Scene(); scene.fog = new T.Fog(0xcfe8f3, 110, 420);
+const camera = new T.PerspectiveCamera(58, 1, .3, 1500), resize = fitView(renderer, camera);
+scene.add(camera);
+const hemi = new T.HemisphereLight(0xdff1ff, 0x7d7040, .56), sun = new T.DirectionalLight(0xfff1d0, .72), SUN_DIR = new T.Vector3(26, 46, 20);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0008;
+{ const sc = sun.shadow.camera; sc.left = -50; sc.right = 50; sc.top = 50; sc.bottom = -50; sc.near = 1; sc.far = 220; sc.updateProjectionMatrix(); }
+scene.add(hemi); scene.add(sun); scene.add(sun.target);
+
+/* ---------- miasto (models/town.js): każdy budynek osobno, bez skoczni ---------- */
+const M = townPalette(), anims = [];
+skyInit(scene, TOWN_WEATHERS[0]);
+const { clouds, birds, turbines } = townScenery();
+particlesInit(scene, LITE ? 400 : 900); scene.children[scene.children.length - 1].material.size = 1.5;      // widok z daleka: większe drobinki
+smokeInit(scene, dotTex);
+const WORLD = { scene, renderer, sun, hemi, sunDir:SUN_DIR, cloud:M.cloud, win:M.win };
+AU.muted = () => S.muted;
+const TOWN = townInit({ anims, ramps:false, split:true }),
+  { PITCH, NX, NZ, stX, stZ, HE, BND, FLOOR, FACS, FAC, solids, lots, landmarks, PLOTS, treesAt, treeIM, propsAt, pedPaths, onRoad, trafStart, trafMove } = TOWN;
+const { props } = townPropsInit(propsAt, onRoad), { peds, ims:pedIMs } = townPedsInit(pedPaths, 35);
+const SB = sampleBank(MONSTER_SAMPLES), snd = (k, o) => SB.play(k, o);
+const sndStep = SB.throttled('thud', .22), sndScream = SB.throttled('scream', 2.4), sndSing = SB.throttled('sing', 2.8), sndKick = SB.throttled('boing', .35), sndCrunch = SB.throttled('crunch', .18);
+
+/* =====================================================================
+   CELE DO BURZENIA: kamienice i bloki (piętro po piętrze), domki i stodoły (na placek), duże budynki z działek
+   ===================================================================== */
+const BLD = [], PETS = ['zoo', 'forest', 'pond'];     // PETS: tam mieszkają zwierzaki, potwór ich nie rusza
+function bakeLot(l) {                              // grupa budynku → mało siatek, środek w (x, z): da się opuszczać i przechylać
+  const out = new T.Group(), plain = new T.Group(); out.position.set(l.x, 0, l.z);
+  bake(l.g).children.slice().forEach(m => { if (m.material.map || m.material.side === T.DoubleSide || m.material.transparent) { m.geometry.translate(-l.x, 0, -l.z); out.add(m); } else plain.add(m); });
+  if (plain.children.length) { const g = bakeVC(plain, 0); g.translate(-l.x, 0, -l.z); const m = new T.Mesh(g, propMat); m.castShadow = m.receiveShadow = true; out.add(m); }
+  scene.add(out); return out;
+}
+function addTarget(o) { BLD.push(Object.assign({ dead:false, off:0, drop:0, vy:0, wob:0, tx:0, tz:0, sq:1, sqT:1, fl:o.fl0, hp:o.hp0, cx:(o.x0 + o.x1)/2, cz:(o.z0 + o.z1)/2 }, o)); }
+lots.forEach(l => { const s = l.solid, g = bakeLot(l);
+  if (l.kind === 'bldg') addTarget({ kind:'bldg', objs:[g], x0:s.x0, x1:s.x1, z0:s.z0, z1:s.z1, h0:l.h, fl0:l.fl, hp0:1, col:new T.Color(FACS[l.st][0]), glass:true });
+  else addTarget({ kind:l.kind, small:true, objs:[g], x0:s.x0, x1:s.x1, z0:s.z0, z1:s.z1, h0:l.h, fl0:1, hp0:1, col:new T.Color(l.kind === 'barn' ? 0x9b6a3c : 0xf0d9b0) }); });
+Object.keys(PLOTS).forEach(key => { const p = PLOTS[key], s = solids.find(q => q.key === key), objs = landmarks.filter(o => Math.hypot(o.position.x - p[0], o.position.z - p[1]) < .5);
+  const box = s || { x0:p[0] - 6.5, x1:p[0] + 6.5, z0:p[1] - 6.5, z1:p[1] + 6.5 };
+  addTarget({ kind:PETS.includes(key) ? 'zoo' : 'land', objs, x0:box.x0, x1:box.x1, z0:box.z0, z1:box.z1, h0:9, fl0:1, hp0:3, col:new T.Color(0xc9b99a) }); });
+const curH = B => B.kind === 'bldg' ? B.h0 - B.off + 1 : B.h0*B.sq;
+const boxDist = (B, x, z) => Math.hypot(Math.max(B.x0 - x, 0, x - B.x1), Math.max(B.z0 - z, 0, z - B.z1));
+// promień o + t·d kontra pudło budynku do wysokości h: t wejścia albo −1
+function rayBox(ox, oy, oz, dx, dy, dz, B, h) {
+  let t0 = 0, t1 = 1e9; const sl = (o, d, a, b) => { if (Math.abs(d) < 1e-6) return o >= a && o <= b; const p = (a - o)/d, q = (b - o)/d; t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q)); return t0 <= t1; };
+  return sl(ox, dx, B.x0, B.x1) && sl(oz, dz, B.z0, B.z1) && sl(oy, dy, 0, h) ? t0 : -1;
+}
+
+/* ---------- gruz: latające kostki w kolorze ściany ---------- */
+const DEB_N = LITE ? 140 : 320, debIM = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), lam(0xffffff), DEB_N), deb = [], dum = new T.Object3D(), tmpC = new T.Color();
+for (let i = 0; i < DEB_N; i++) { deb.push({ on:false }); dum.scale.setScalar(0); dum.updateMatrix(); debIM.setMatrixAt(i, dum.matrix); debIM.setColorAt(i, tmpC.setHex(0xffffff)); }
+debIM.castShadow = true; debIM.frustumCulled = false; scene.add(debIM); let debNext = 0;
+function chunk(x, y, z, vx, vy, vz, s, col, life) {
+  const i = debNext; debNext = (debNext + 1) % DEB_N; Object.assign(deb[i], { on:true, x, y, z, vx, vy, vz, s, life, rx:rr(0, 6), ry:rr(0, 6), wx:rr(-7, 7), wy:rr(-7, 7) });
+  debIM.setColorAt(i, col); debIM.instanceColor.needsUpdate = true;
+}
+function debrisStep(dt) {
+  for (let i = 0; i < DEB_N; i++) { const d = deb[i]; if (!d.on) continue;
+    d.life -= dt; d.vy -= 30*dt; d.x += d.vx*dt; d.y += d.vy*dt; d.z += d.vz*dt; d.rx += d.wx*dt; d.ry += d.wy*dt;
+    if (d.y < d.s*.4) { d.y = d.s*.4; if (d.vy < -4) { d.vy *= -.35; d.vx *= .6; d.vz *= .6; d.wx *= .5; d.wy *= .5; } else { d.vy = 0; d.vx *= 1 - Math.min(1, dt*6); d.vz *= 1 - Math.min(1, dt*6); d.wx = d.wy = 0; } }
+    if (d.life <= 0) d.on = false;
+    dum.position.set(d.x, d.y, d.z); dum.rotation.set(d.rx, d.ry, 0); dum.scale.setScalar(d.on ? d.s*Math.min(1, d.life*2) : 0); dum.updateMatrix(); debIM.setMatrixAt(i, dum.matrix); }
+  debIM.instanceMatrix.needsUpdate = true;
+}
+const GRAY = new T.Color(0x9a958c), GLASS = new T.Color(0xa9d4ea);
+// wyrzut gruzu i kurzu ze ściany najbliżej punktu (nx, nz)
+function rubble(B, nx, nz, n) {
+  const h = Math.min(curH(B), 8);
+  for (let i = 0; i < n; i++) { const x = clamp(nx + rr(-6, 6), B.x0, B.x1), z = clamp(nz + rr(-6, 6), B.z0, B.z1), ax = x - B.cx, az = z - B.cz, l = Math.hypot(ax, az) || 1, v = rr(4, 13), k = Math.random();
+    chunk(x, rr(.5, h), z, ax/l*v + rr(-3, 3), rr(5, 14), az/l*v + rr(-3, 3), rr(.5, 1.5), k < .55 ? B.col : k < .8 || !B.glass ? GRAY : GLASS, rr(2.5, 5)); }
+  for (let i = 0; i < 3; i++) puff(clamp(nx + rr(-5, 5), B.x0 - 1, B.x1 + 1), rr(1, 3), clamp(nz + rr(-5, 5), B.z0 - 1, B.z1 + 1), rr(-1, 1), rr(1, 3), rr(-1, 1), rr(1.1, 1.8), rr(4, 7), .82, .9);
+  for (let i = 0; i < 12; i++) emit(nx + rr(-3, 3), rr(1, h), nz + rr(-3, 3), rr(-6, 6), rr(2, 9), rr(-6, 6), rr(.6, 1.2), .82, .78, .7, 9);
+}
+
+/* =====================================================================
+   POTWORY (models/monsters.js) I STAN GRY
+   ===================================================================== */
+const MONS = {
+  lizard:{ name:'Gadzior', ico:'🦎', sub:'łapy jak młoty', v:9.5, turn:1.9, pow:1, act:'punch', need:0 },
+  rex:{ name:'Rex', ico:'🦖', sub:'gryzie po 2 piętra', v:11.5, turn:1.8, pow:2, act:'bite', need:2 },
+  tri:{ name:'Trójróg', ico:'🦏', sub:'taran: 3 piętra', v:8.5, turn:1.6, pow:3, act:'ram', need:4 },
+};
+const LEVELS = [
+  { name:'Śniadanie', goal:5, tanks:0, planes:0, heroes:0, wx:'sun', tip:'Stuknij dom, a potwór go zburzy!' },
+  { name:'Czołgi', goal:8, tanks:3, planes:0, heroes:0, wx:'gold', tip:'Czołgi strzelają poduszkami. Stuknij czołg, żeby go opluć!' },
+  { name:'Samoloty', goal:10, tanks:2, planes:2, heroes:0, wx:'cloud', tip:'Samoloty zrzucają poduszki. Stuknij samolot!' },
+  { name:'Bohaterowie', goal:12, tanks:2, planes:1, heroes:2, wx:'night', tip:'Bohaterowie śpiewają kołysanki. Stuknij ich albo zarycz!' },
+  { name:'Wielki finał', goal:16, tanks:3, planes:2, heroes:3, wx:'sun', tip:'Wszyscy naraz! Rycz, pluj i burz!' },
+];
+const OPEN_ALL = Q.has('wszystkie'), lvlOpen = n => OPEN_ALL || n === 0 || SAVE.stars[n - 1] > 0, monOpen = k => OPEN_ALL || MONS[k].need === 0 || SAVE.stars[MONS[k].need - 1] > 0;
+const monsters = {}, P = { x:0, z:0, h:Math.PI/2, v:0 };
+let mon = null, G = null;
+function setMonster(k) {
+  if (!monOpen(k)) k = 'lizard'; if (mon) mon.g.visible = false;
+  mon = monsters[k] || (monsters[k] = buildMonster(k)); if (!mon.g.parent) scene.add(mon.g);
+  mon.g.visible = true; mon.def = MONS[k]; mon.a.sleep = false; mon.a.act = null; S.mon = SAVE.mon = k;
+}
+const newG = () => ({ score:0, done:0, sleep:0, sleepMax:0, asleep:false, won:false, atkCD:0, spitCD:0, roarCD:0, fartCD:0, boost:0, hitT:0, hitB:null, goto:null, gotoT:0, q:[], army:false, armyT:10,
+  spawnT:{ tank:2, plane:5, hero:8 }, gruntT:5, powT:-9, zooT:-9, snoreT:0, hintT:0 });
+const later = (sec, fn) => { G.q.push({ t:time + sec, fn }); G.q.sort((a, b) => a.t - b.t); };
+const REACH = () => mon.R + 5;
+function addScore(n) { G.score += n; $('score').textContent = G.score; }
+function bigText(msg) { const b = $('big'); b.textContent = msg; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
+function toScreen(x, y, z) { tmpV.set(x, y, z).project(camera); return { X:(tmpV.x*.5 + .5)*innerWidth, Y:(-tmpV.y*.5 + .5)*innerHeight, ok:tmpV.z < 1 }; }
+// komiksowy napis nad miejscem zdarzenia; rzadko (najwyżej co 1,5 s), żeby nie zasłaniał gry
+function pow(list, x, y, z, cls) { if (time - G.powT < 1.5) return; const s = toScreen(x, y, z); if (!s.ok) return; G.powT = time; komiksDymek($('bubs'), list[(Math.random()*list.length) | 0], clamp(s.X, 90, innerWidth - 90), clamp(s.Y, 80, innerHeight - 80), cls || ''); }
+
+/* ---------- burzenie ---------- */
+const marker = mesh(new T.ConeGeometry(1.6, 3, 4), new T.MeshBasicMaterial({ color:0xffd21f, fog:false }), 0, 0, 0, scene); marker.rotation.x = Math.PI; marker.visible = false;
+function hitTarget(B, power) {
+  if (B.dead) return;
+  if (B.kind === 'zoo') { if (time - G.zooT > 3) { G.zooT = time; toast('Tam mieszkają zwierzaki. Tego nie burzymy! 🦒'); snd('oops'); } if (G.goto === B) G.goto = null; return; }
+  const nx = clamp(P.x, B.x0, B.x1), nz = clamp(P.z, B.z0, B.z1); let n = 1;
+  if (B.kind === 'bldg') { n = Math.min(B.fl, power); B.fl -= n; B.drop = (B.fl0 - B.fl)*FLOOR - (B.fl ? 0 : .7); B.wob = 1; B.tx += rr(-.02, .02); B.tz += rr(-.02, .02); }
+  else { B.hp -= B.small ? B.hp : 1; B.sqT = Math.max(.05, B.hp/B.hp0); B.wob = 1; }
+  addScore(10*n); rubble(B, nx, nz, 7 + 4*n); snd('smash', { vol:.8, rate:rr(.85, 1.15) }); if (B.glass && Math.random() < .5) snd('glass', { vol:.5, delay:.08 });
+  shake = Math.max(shake, .45); G.sleep = Math.max(0, G.sleep - 1.5);
+  if ((B.kind === 'bldg' ? B.fl : B.hp) <= 0) collapse(B);
+}
+function collapse(B) {
+  B.dead = true; G.done++; addScore(40 + 10*B.fl0); $('done').textContent = G.done; if (G.goto === B) G.goto = null;
+  for (let i = 0; i < 4; i++) rubble(B, rr(B.x0, B.x1), rr(B.z0, B.z1), 5);
+  snd('smash', { vol:1, rate:.6 }); shake = Math.max(shake, .9); pow(['BUM!', 'ŁUP!', 'TRACH!', 'BĘC!'], B.cx, Math.min(B.h0, 14), B.cz, 'big');
+  for (let i = 0; i < (B.small ? 1 : 3); i++) runner(rr(B.x0, B.x1), rr(B.z0, B.z1), i % 3); sndScream();
+  if (!G.army) { G.army = true; if (LEVELS[S.lvl].tanks) { bigText('ALARM! 🚨'); toast('Jedzie wojsko z poduszkami!'); } }
+  if (!S.ended && G.done >= LEVELS[S.lvl].goal) winLevel();
+}
+function buildingsStep(dt) {
+  for (let n = 0; n < BLD.length; n++) { const B = BLD[n]; if (B.wob < .01 && B.off === B.drop && B.sq === B.sqT) continue;
+    if (B.off < B.drop) { B.vy += 70*dt; B.off = Math.min(B.drop, B.off + B.vy*dt);
+      if (B.off === B.drop) { B.vy = 0; shake = Math.max(shake, .3); snd('thud', { vol:.9, rate:.6 }); for (let i = 0; i < 4; i++) puff(rr(B.x0, B.x1), 1, rr(B.z0, B.z1), rr(-2, 2), rr(1, 3), rr(-2, 2), 1.4, rr(5, 8), .8, .85); } }
+    B.sq += (B.sqT - B.sq)*Math.min(1, dt*14); if (Math.abs(B.sq - B.sqT) < .005) B.sq = B.sqT; B.wob *= Math.exp(-dt*5); if (B.wob < .01) B.wob = 0;
+    const k = B.off/B.h0, w = Math.sin(time*45)*B.wob*.012;
+    B.objs.forEach(o => { o.position.y = -B.off; o.scale.y = B.sq; if (B.kind === 'bldg') o.rotation.set(B.tx*k + w, o.rotation.y, B.tz*k + w); }); }
+}
+function resetWorld() {
+  BLD.forEach(B => { Object.assign(B, { dead:false, off:0, drop:0, vy:0, wob:0, tx:0, tz:0, sq:1, sqT:1, fl:B.fl0, hp:B.hp0 }); B.objs.forEach(o => { o.position.y = 0; o.scale.y = 1; if (B.kind === 'bldg') o.rotation.set(0, 0, 0); }); });
+  deb.forEach(d => { if (d.on) d.life = 0; });
+  [treeIM.trunks, treeIM.crowns, treeIM.firs].forEach((im, k) => { im.instanceMatrix.array.set(TREE0[k]); im.instanceMatrix.needsUpdate = true; }); treesAt.forEach(t => { t.flat = false; });
+  props.forEach(p => { if (p.st) { p.st = 0; p.x = p.hx; p.z = p.hz; p.y = p.d.h/2; p.ex = p.ez = 0; p.ey = p.hr; setProp(p); } });
+  cars.forEach(carSpawn); foes.forEach(e => { e.st = 'off'; e.g.visible = false; }); pillows.forEach(p => { p.on = false; }); slimes.forEach(s => { s.on = false; s.m.visible = false; });
+  runners.forEach(r => { r.on = false; }); chutes.forEach(c => { c.on = false; c.g.visible = false; });
+}
+
+/* ---------- drzewa i rekwizyty pod stopami ---------- */
+const TREE0 = [treeIM.trunks, treeIM.crowns, treeIM.firs].map(im => im.instanceMatrix.array.slice());
+function treesStep() {
+  const r = mon.R + .8;
+  for (let n = 0; n < treesAt.length; n++) { const t = treesAt[n]; if (t.flat || Math.abs(t.x - P.x) > r || Math.abs(t.z - P.z) > r) continue;
+    t.flat = true; const im = t.fir ? treeIM.firs : treeIM.crowns;
+    dum.rotation.set(0, 0, 0); dum.position.set(t.x, .12, t.z); dum.scale.set(t.s*1.6, .06, t.s*1.6); dum.updateMatrix(); treeIM.trunks.setMatrixAt(n, dum.matrix); treeIM.trunks.instanceMatrix.needsUpdate = true;
+    dum.position.set(t.x, .3, t.z); dum.scale.set(t.s*1.5, .12, t.s*1.5); dum.updateMatrix(); im.setMatrixAt(t.i0, dum.matrix); dum.scale.setScalar(0); dum.updateMatrix(); im.setMatrixAt(t.i0 + 1, dum.matrix); im.setMatrixAt(t.i0 + 2, dum.matrix); im.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < 12; i++) emit(t.x + rr(-2, 2), rr(1, 5), t.z + rr(-2, 2), rr(-5, 5), rr(2, 8), rr(-5, 5), 1.1, .3, .62, .22, 8);
+    sndCrunch(); addScore(1); }
+}
+function propsStep(dt) {
+  const r = mon.R, sp = Math.abs(P.v), fx = Math.sin(P.h), fz = Math.cos(P.h);
+  for (let n = 0; n < props.length; n++) { const p = props[n];
+    if (p.st === 1) { propFly(p, dt); continue; }
+    if (sp < 1 || Math.abs(p.x - P.x) > r + 2 || Math.abs(p.z - P.z) > r + 2) continue; const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz) || 1; if (d > r + p.d.r) continue;
+    if (!p.st) addScore(p.d.name === 'pcar' ? 3 : 1); p.st = 1; p.t = 0; const v = rr(9, 17);
+    p.vx = dx/d*v + fx*sp*.6; p.vz = dz/d*v + fz*sp*.6; p.vy = rr(7, 13); p.wx = rr(-9, 9); p.wy = rr(-5, 5); p.wz = rr(-9, 9); if (p.d.name === 'pcar' || p.d.m > .05) sndKick(); else sndCrunch(); }
+}
+
+/* =====================================================================
+   LUDZIE I AUTA: wszyscy uciekają, nikomu nic się nie dzieje
+   ===================================================================== */
+function pedsStep(dt) {
+  for (let n = 0; n < peds.length; n++) { const p = peds[n], ax = p.p.bx - p.p.ax, az = p.p.bz - p.p.az; let x = p.p.ax + ax*p.t, z = p.p.az + az*p.t;
+    const far = Math.abs(x - P.x) + Math.abs(z - P.z), scared = far < 50; if (scared) p.dir = ax*(x - P.x) + az*(z - P.z) >= 0 ? 1 : -1;
+    p.t = clamp(p.t + p.dir*p.sp*(scared ? 3.4 : 1)*dt/p.len, 0, 1); if (!scared && (p.t === 0 || p.t === 1)) p.dir = -p.dir; x = p.p.ax + ax*p.t; z = p.p.az + az*p.t;
+    dum.position.set(x, Math.abs(Math.sin(time*(scared ? 15 : 7) + n))*(scared ? .5 : .06), z); dum.rotation.set(0, Math.atan2(ax*p.dir, az*p.dir), 0); dum.scale.setScalar(1.5); dum.updateMatrix(); p.im.setMatrixAt(p.i, dum.matrix); p.im.instanceMatrix.needsUpdate = true; }
+}
+// uciekinierzy: mieszkańcy z burzonego domu (kolory 0–2), załogi czołgów i piloci (3, zielony mundur)
+const RUN_N = 8, runIMs = [0, 1, 2].map(k => pedIMs[k].geometry).concat([bakeVC(pedGroup(K(0x5d8f4a), K(0xf1c7a0), K(0x3d5a2a), K(0x4d7a3a)), 0)]).map(g => { const im = new T.InstancedMesh(g, propMat, RUN_N); im.castShadow = true; im.frustumCulled = false; scene.add(im); return im; });
+const runners = []; runIMs.forEach((im, k) => { for (let i = 0; i < RUN_N; i++) runners.push({ on:false, im, i, k, x:0, z:0, h:0, t:0 }); });
+function runner(x, z, k) { const r = runners.find(q => !q.on && q.k === k); if (!r) return; r.on = true; r.x = x; r.z = z; r.t = 6; r.h = Math.atan2(x - P.x, z - P.z) + rr(-.6, .6); }
+function runnersStep(dt) {
+  for (let n = 0; n < runners.length; n++) { const r = runners[n]; if (r.on) { r.t -= dt; r.x += Math.sin(r.h)*8*dt; r.z += Math.cos(r.h)*8*dt; if (r.t <= 0) r.on = false; }
+    dum.position.set(r.x, Math.abs(Math.sin(time*15 + n))*.6, r.z); dum.rotation.set(0, r.h, 0); dum.scale.setScalar(r.on ? 1.6*Math.min(1, r.t*2) : 0); dum.updateMatrix(); r.im.setMatrixAt(r.i, dum.matrix); r.im.instanceMatrix.needsUpdate = true; }
+}
+const lane0 = () => ({ v:0, x:0, y:0, z:0, h:0, hx:0, hz:1, lane:5.25, mode:0, a:null, b:null, fx:0, fz:1, turn:null });
+// czy coś stoi tuż przed pojazdem c na jego pasie (inne auto albo czołg)
+function blockedAhead(c) {
+  const chk = o => { if (o === c || o.st !== 'drive') return false; const ax = o.x - c.x, az = o.z - c.z, ah = ax*c.hx + az*c.hz; return ah > 0 && ah < c.R + o.R + 5 && Math.abs(az*c.hx - ax*c.hz) < 2.8; };
+  return cars.some(chk) || tanks.some(chk);
+}
+const cars = [0xd8452f, 0x2f7fd8, 0xf4f4f0, 0x3f9a4a, 0x8e4fc2, 0x20b2aa, 0xff8a3d, 0x9aa3ad, 0xf5c41f].map((c, n) => { const g = vc(aiModel(c, n % 3)); scene.add(g); return Object.assign(lane0(), { g, R:1.9, vmax:rr(8, 12), st:'drive', t:0, vx:0, vy:0, vz:0, sx:0, sy:0 }); });
+function carSpawn(c) { for (let t = 0; t < 12; t++) { trafStart(c); if (Math.hypot(c.x - P.x, c.z - P.z) > 60) break; } c.st = 'drive'; c.y = 0; c.smart = false; c.g.rotation.set(0, c.h, 0); c.g.visible = true; }
+function carsStep(dt) {
+  for (let n = 0; n < cars.length; n++) { const c = cars[n], d = Math.hypot(c.x - P.x, c.z - P.z);
+    if (c.st === 'fly') { c.vy -= 26*dt; c.x += c.vx*dt; c.y += c.vy*dt; c.z += c.vz*dt; c.g.rotation.x += c.sx*dt; c.g.rotation.y += c.sy*dt;
+      if (c.y <= 0) { c.y = 0; if (c.vy < -6) { c.vy *= -.4; c.vx *= .6; c.vz *= .6; sndKick(); } else { c.st = 'rest'; c.t = 6; c.g.rotation.x = Math.PI; c.y = 1.5; } } }
+    else if (c.st === 'rest') { c.t -= dt; if (c.t <= 0 && d > 70) carSpawn(c); }
+    else { c.smart = d < 55; if (d < mon.R + c.R) { c.st = 'fly'; const k = 1/(d || 1), v = rr(12, 18); c.vx = (c.x - P.x)*k*v; c.vz = (c.z - P.z)*k*v; c.vy = rr(10, 15); c.sx = rr(-6, 6); c.sy = rr(-4, 4); addScore(5); sndKick(); pow(['KOP!', 'ZIUUU!'], c.x, 4, c.z, 'small'); }
+      else trafMove(c, blockedAhead(c) ? 0 : c.vmax*(c.smart ? 1.5 : 1), dt, P); }
+    c.g.position.set(c.x, c.y, c.z); if (c.st === 'drive') c.g.rotation.set(0, c.h, 0); }
+}
+
+/* =====================================================================
+   WOJSKO: czołgi i samoloty z poduszkami, bohaterowie z kołysanką (models/toy-army.js)
+   ===================================================================== */
+const pillows = [], PIL_N = 16, pilIM = new T.InstancedMesh(pillowGeo(), propMat, PIL_N); pilIM.castShadow = true; pilIM.frustumCulled = false; scene.add(pilIM);
+for (let i = 0; i < PIL_N; i++) pillows.push({ on:false, x:0, y:0, z:0, vx:0, vy:0, vz:0, val:0, r:0 });
+const feathers = (x, y, z, n) => { for (let i = 0; i < n; i++) emit(x + rr(-1, 1), y + rr(-1, 1), z + rr(-1, 1), rr(-5, 5), rr(1, 7), rr(-5, 5), rr(.9, 1.8), 1, 1, .97, 3); };
+function pillow(x, y, z, vx, vy, vz, val) { const p = pillows.find(q => !q.on); if (!p) return; Object.assign(p, { on:true, x, y, z, vx, vy, vz, val, r:rr(0, 6) }); }
+// poduszka z (x, y, z) łukiem w pierś potwora
+function lob(x, y, z, val) { const tx = P.x + Math.sin(P.h)*P.v*.6, tz = P.z + Math.cos(P.h)*P.v*.6, ty = mon.H*.55, d = Math.hypot(tx - x, tz - z), tt = clamp(d/28, .9, 2.3); pillow(x, y, z, (tx - x)/tt, (ty - y + 10*tt*tt)/tt, (tz - z)/tt, val); snd('pop', { rate:.7, vol:.7 }); }
+function pillowsStep(dt) {
+  for (let n = 0; n < PIL_N; n++) { const p = pillows[n];
+    if (p.on) { p.vy -= 20*dt; p.x += p.vx*dt; p.y += p.vy*dt; p.z += p.vz*dt; p.r += dt*4;
+      if (!G.asleep && Math.hypot(p.x - P.x, p.z - P.z) < mon.R + 1.6 && p.y < mon.H && p.y > 1) { p.on = false; feathers(p.x, p.y, p.z, 14); snd('pop', { vol:.8 }); sleepy(p.val); }
+      else if (p.y < .5) { p.on = false; feathers(p.x, 1, p.z, 8); } }
+    dum.position.set(p.x, p.y, p.z); dum.rotation.set(p.r, p.r*.7, 0); dum.scale.setScalar(p.on ? 1.5 : 0); dum.updateMatrix(); pilIM.setMatrixAt(n, dum.matrix); }
+  pilIM.instanceMatrix.needsUpdate = true;
+}
+function sleepy(v) {
+  if (G.asleep || S.ended) return; G.sleep = Math.min(100, G.sleep + v); G.sleepMax = Math.max(G.sleepMax, G.sleep);
+  if (!mon.a.act) monsterAct(mon, 'flinch');
+  if (G.sleep >= 100) fallAsleep(); else if (G.sleep > 70 && time - G.hintT > 9) { G.hintT = time; toast('Potwór ziewa… Zarycz 🦖, żeby się obudzić!'); }
+}
+const foes = [], tanks = [], planes = [], heroes = [], alive = e => e.st === 'drive' || e.st === 'fly' || e.st === 'in';
+for (let i = 0; i < 4; i++) { const m = buildPillowTank(); m.g.scale.setScalar(1.25); m.g.visible = false; scene.add(m.g); const t = Object.assign(lane0(), { type:'tank', g:m.g, m, R:4, r:4.5, vmax:8, st:'off', cd:0, stun:0, t:0, vx:0, vy:0, vz:0, pts:20 }); tanks.push(t); foes.push(t); }
+[0xd8301f, 0x2f7fd8, 0xf5c41f].forEach(col => { const g = planeBody(col); g.scale.setScalar(1.8); g.visible = false; scene.add(g); const p = { type:'plane', g, x:0, y:0, z:0, h:0, r:7, st:'off', run:true, t:0, bank:0, pts:30 }; planes.push(p); foes.push(p); });
+[[0xd8301f, 0x2f5fd8], [0x2f9a4a, 0xf5c41f], [0x8e4fc2, 0xff8fc8]].forEach((c, k) => { const m = buildHero(c[0], c[1]); m.g.visible = false; scene.add(m.g); const h = { type:'hero', g:m.g, m, k, x:0, y:0, z:0, a:k*2.1, r:4, st:'off', hp:1, t:0, vx:0, vy:0, vz:0, pts:40 }; heroes.push(h); foes.push(h); });
+const chutes = [0, 1, 2].map(() => { const g = buildChute(0xff8a3d), p = new T.Mesh(runIMs[3].geometry, propMat); p.scale.setScalar(1.6); g.add(p); g.visible = false; scene.add(g); return { on:false, g, x:0, y:0, z:0 }; });
+function spawnFoe(e) {
+  const a = Math.random()*6.28; e.t = 0; e.g.rotation.set(0, 0, 0); e.g.visible = true;
+  if (e.type === 'tank') { for (let t = 0; t < 20; t++) { trafStart(e); const d = Math.hypot(e.x - P.x, e.z - P.z); if (d > 100 && d < 280) break; } e.lane = Math.random() < .5 ? 5.25 : 1.75; trafStart(e); e.y = 0; e.st = 'drive'; e.cd = rr(2, 4); e.stun = 0; e.hunt = true; e.smart = false; }
+  else if (e.type === 'plane') { e.x = P.x + Math.sin(a)*280; e.z = P.z + Math.cos(a)*280; e.y = 46; e.h = a + Math.PI; e.st = 'fly'; e.run = true; e.bank = 0; }
+  else { e.x = P.x + Math.sin(a)*200; e.z = P.z + Math.cos(a)*200; e.y = 60; e.st = 'in'; e.hp = S.lvl >= 4 ? 2 : 1; e.t = 0; }
+}
+// trafiony glutem albo kopnięty: nikt nie cierpi, sprzęt fika koziołka
+function hitFoe(e, melee) {
+  if (!alive(e)) return; const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz) || 1;
+  snd('splat'); for (let i = 0; i < 10; i++) emit(e.x, e.y + 2, e.z, rr(-6, 6), rr(1, 8), rr(-6, 6), .8, .55, .9, .25, 12);
+  if (e.type === 'hero' && --e.hp > 0) { e.st = 'dizzy'; e.t = 3.5; e.vx = dx/d*40; e.vz = dz/d*40; e.vy = 8; snd('wobble'); pow(['PAC!'], e.x, e.y, e.z, 'small'); return; }
+  addScore(e.pts);
+  if (e.type === 'tank') { e.st = 'flip'; const v = melee ? 13 : 7; e.vx = dx/d*v; e.vz = dz/d*v; e.vy = melee ? 17 : 13; e.t = 0; snd('boing', { vol:.9 }); pow(['FIK!', 'HOP!', 'PLASK!'], e.x, 6, e.z); }
+  else if (e.type === 'plane') { e.st = 'down'; snd('fall', { vol:.8 }); pow(['PLASK!', 'GLUT!'], e.x, e.y, e.z); const c = chutes.find(q => !q.on); if (c) { c.on = true; c.x = e.x; c.y = e.y - 3; c.z = e.z; c.g.visible = true; } }
+  else { e.st = 'away'; e.t = 2.2; e.vx = dx/d*55; e.vz = dz/d*55; e.vy = 30; snd('ya'); pow(['PAC!', 'ZIUUU!'], e.x, e.y, e.z); }
+}
+function stunFoes(range, sec, behind) {            // ryk albo bąk: wojsko w zasięgu ucieka
+  foes.forEach(e => { if (!alive(e)) return; const dx = e.x - P.x, dz = e.z - P.z, d = Math.hypot(dx, dz); if (d > range || (behind && dx*Math.sin(P.h) + dz*Math.cos(P.h) > 4)) return;
+    if (e.type === 'tank') e.stun = sec; else if (e.type === 'plane') { e.run = false; e.t = sec; } else { e.st = 'dizzy'; e.t = sec*.7; e.vx = dx/(d || 1)*35; e.vz = dz/(d || 1)*35; e.vy = 6; } });
+}
+function foesStep(dt) {
+  const L = LEVELS[S.lvl];
+  if (!S.ended && (G.army || (G.armyT -= dt) <= 0)) { G.army = true; [['tank', tanks, L.tanks, 7], ['plane', planes, L.planes, 10], ['hero', heroes, L.heroes, 12]].forEach(q => {
+    if ((G.spawnT[q[0]] -= dt) > 0 || q[1].filter(e => e.st !== 'off').length >= q[2]) return; G.spawnT[q[0]] = q[3]; const e = q[1].find(o => o.st === 'off'); if (e) spawnFoe(e); }); }
+  for (let n = 0; n < tanks.length; n++) { const e = tanks[n]; if (e.st === 'off') continue; const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz);
+    if (e.st === 'drive') { e.stun -= dt; const run = e.stun > 0; e.hunt = !run; e.smart = run;
+      if (d < mon.R + 3.2 && !G.asleep) { hitFoe(e, true); continue; }
+      trafMove(e, blockedAhead(e) ? 0 : run ? 11 : d < 42 ? 0 : d > 90 ? 15 : 8, dt, P); e.g.rotation.set(0, e.h, 0);
+      e.m.turret.rotation.y += wrap(Math.atan2(dx, dz) - e.h - e.m.turret.rotation.y)*Math.min(1, dt*3);
+      if (!run && !S.ended && d < 75 && (e.cd -= dt) <= 0) { e.cd = rr(3, 4.4); e.m.turret.localToWorld(tmpV.copy(e.m.muzzle)); lob(tmpV.x, tmpV.y, tmpV.z, 7); feathers(tmpV.x, tmpV.y, tmpV.z, 4); } }
+    else if (e.st === 'flip') { e.vy -= 26*dt; e.x += e.vx*dt; e.y += e.vy*dt; e.z += e.vz*dt; e.g.rotation.z += dt*7;
+      if (e.y <= 0 && e.vy < 0) { e.y = 0; e.st = 'dead'; e.t = 3.2; e.g.rotation.z = Math.PI; snd('thud', { rate:.8 }); shake = Math.max(shake, .25); runner(e.x + 2, e.z, 3); runner(e.x - 2, e.z, 3); for (let i = 0; i < 3; i++) puff(e.x + rr(-2, 2), 1, e.z + rr(-2, 2), rr(-1, 1), 2, rr(-1, 1), 1.2, 4, .85, .8); } }
+    else if (e.st === 'dead') { e.t -= dt; e.g.rotation.y = e.h + Math.sin(time*9)*.05*e.t; if (e.t <= 0) { e.st = 'off'; e.g.visible = false; feathers(e.x, 2, e.z, 20); snd('pop'); } }
+    e.g.position.set(e.x, e.st === 'dead' ? 3.6 : e.y + (e.st === 'flip' ? 1.5 : 0), e.z); }
+  for (let n = 0; n < planes.length; n++) { const e = planes[n]; if (e.st === 'off') continue; const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz); let turn = 0;
+    if (e.st === 'fly') { if (e.run) { turn = clamp(wrap(Math.atan2(dx, dz) - e.h)*2, -1, 1); if (d < 10 && !S.ended) { e.run = false; e.t = 4.2; pillow(e.x, e.y - 2, e.z, Math.sin(e.h)*8, 0, Math.cos(e.h)*8, 6); snd('whoosh', { vol:.6 }); } } else if ((e.t -= dt) <= 0) e.run = true;
+      e.h = wrap(e.h + turn*.9*dt); e.x += Math.sin(e.h)*30*dt; e.z += Math.cos(e.h)*30*dt; e.y += (46 + Math.sin(time*.7 + n*2)*3 - e.y)*Math.min(1, dt); e.bank += (-turn*.6 - e.bank)*Math.min(1, dt*3); e.g.rotation.set(0, e.h, e.bank); }
+    else { e.h += dt*3; e.y -= 11*dt; e.x += Math.sin(e.h)*14*dt; e.z += Math.cos(e.h)*14*dt; e.g.rotation.set(.5, e.h, time*6); if (Math.random() < .5) emit(e.x, e.y, e.z, rr(-2, 2), rr(0, 3), rr(-2, 2), 1, 1, 1, 1, 2);
+      if (e.y < 2.5) { e.st = 'off'; e.g.visible = false; feathers(e.x, 2, e.z, 30); snd('boing'); for (let i = 0; i < 3; i++) puff(e.x + rr(-2, 2), 1.5, e.z + rr(-2, 2), rr(-1, 1), 2, rr(-1, 1), 1.3, 5, .95, .8); } }
+    e.g.userData.prop.rotation.z += dt*40; e.g.position.set(e.x, e.y, e.z); }
+  for (let n = 0; n < heroes.length; n++) { const e = heroes[n]; if (e.st === 'off') continue; let fx = e.vx, fz = e.vz;
+    if (e.st === 'in') { e.a += dt*1.5*(e.k % 2 ? 1 : -1); const tx = P.x + Math.sin(e.a)*(mon.R + 7), tz = P.z + Math.cos(e.a)*(mon.R + 7), ty = mon.H*.8 + Math.sin(time*2 + e.k*2)*1.6, dx = tx - e.x, dy = ty - e.y, dz = tz - e.z, d = Math.hypot(dx, dy, dz) || 1, v = Math.min(45, d*3);
+      e.x += dx/d*v*dt; e.y += dy/d*v*dt; e.z += dz/d*v*dt; fx = d > 6 ? dx : Math.cos(e.a)*(e.k % 2 ? 1 : -1); fz = d > 6 ? dz : -Math.sin(e.a)*(e.k % 2 ? 1 : -1); e.g.rotation.set(0, Math.atan2(fx, fz), 0);
+      if (d < 9 && !S.ended) { sleepSing(dt*2.2); sndSing(); if (Math.random() < dt*5) emit(e.x, e.y + 1, e.z, rr(-1, 1), rr(2, 4), rr(-1, 1), 1.6, 1, .85, .3, -1); } }
+    else { e.t -= dt; e.vy -= (e.st === 'dizzy' ? 6 : 0)*dt; e.x += e.vx*dt; e.y = Math.max(4, e.y + e.vy*dt); e.z += e.vz*dt; e.g.rotation.set(time*9, Math.atan2(fx, fz), time*7); const k = Math.exp(-dt*(e.st === 'dizzy' ? 1.6 : 0)); e.vx *= k; e.vz *= k;
+      if (e.st === 'away' && Math.random() < .6) emit(e.x, e.y, e.z, rr(-2, 2), rr(-2, 2), rr(-2, 2), .9, 1, .9, .3, 0);
+      if (e.t <= 0) { if (e.st === 'dizzy') e.st = 'in'; else { e.st = 'off'; e.g.visible = false; snd('star'); } } }
+    e.m.cape.rotation.x = -.2 + Math.sin(time*11 + e.k)*.22; e.g.position.set(e.x, e.y, e.z); }
+  for (let n = 0; n < chutes.length; n++) { const c = chutes[n]; if (!c.on) continue; c.y -= 7*dt; c.g.position.set(c.x + Math.sin(time*1.5 + n)*1.2, c.y, c.z); c.g.rotation.z = Math.sin(time*2 + n)*.15; if (c.y <= 0) { c.on = false; c.g.visible = false; runner(c.x, c.z, 3); } }
+}
+function sleepSing(v) { if (G.asleep) return; G.sleep = Math.min(100, G.sleep + v); G.sleepMax = Math.max(G.sleepMax, G.sleep); if (G.sleep >= 100) fallAsleep(); }
+
+/* ---------- glut: plujemy w to, co stuknięte ---------- */
+const slimes = [0, 1, 2, 3, 4, 5].map(() => { const m = mesh(new T.SphereGeometry(1.1, 10, 8), new T.MeshBasicMaterial({ color:0x8ee04a }), 0, 0, 0, scene); m.visible = false; return { on:false, m, e:null, x:0, y:0, z:0 }; });
+function spit(e) {
+  if (G.spitCD > 0 || G.asleep || S.ended || !alive(e)) return; G.spitCD = .38; if (!mon.a.act || mon.a.act === 'flinch') monsterAct(mon, 'spit');
+  mon.a.look = clamp(wrap(Math.atan2(e.x - P.x, e.z - P.z) - P.h), -1, 1); snd('spit');
+  const s = slimes.find(q => !q.on); if (!s) return; mon.g.updateMatrixWorld(true); mon.P.head.localToWorld(tmpV.copy(mon.mouth)); Object.assign(s, { on:true, e, x:tmpV.x, y:tmpV.y, z:tmpV.z }); s.m.visible = true;
+}
+function slimeStep(dt) {
+  for (let n = 0; n < slimes.length; n++) { const s = slimes[n]; if (!s.on) continue; const e = s.e, dx = e.x - s.x, dy = e.y + 1.5 - s.y, dz = e.z - s.z, d = Math.hypot(dx, dy, dz), v = 110*dt;
+    if (!alive(e)) { s.on = false; s.m.visible = false; continue; }
+    if (d <= v + 2) { s.on = false; s.m.visible = false; hitFoe(e, false); continue; }
+    s.x += dx/d*v; s.y += dy/d*v; s.z += dz/d*v; s.m.position.set(s.x, s.y, s.z); s.m.scale.set(1, 1 + Math.sin(time*30)*.2, 1); if (Math.random() < .5) emit(s.x, s.y, s.z, rr(-1, 1), rr(-1, 1), rr(-1, 1), .4, .55, .9, .25, 6); }
+}
+
+/* =====================================================================
+   RUCH POTWORA, ŁUP, RYK, BĄK
+   ===================================================================== */
+const keys = { fwd:0, back:0, left:0, right:0, hit:0 };
+holdBtn('cU', 'fwd', keys); holdBtn('cD', 'back', keys); holdBtn('cL', 'left', keys); holdBtn('cR', 'right', keys); holdBtn('bHit', 'hit', keys);
+function placePlayer() {
+  for (const j of [2, 1, 4, 5]) for (const i of [3, 4, 2, 5, 1]) if (HE[j][i]) { P.x = stX(i) + PITCH/2; P.z = stZ(j); P.h = Math.PI/2; P.v = 0; return; }
+}
+function collidePlayer() {
+  const R = mon.R;
+  for (let n = 0; n < BLD.length; n++) { const B = BLD[n]; if (B.dead || P.x < B.x0 - R || P.x > B.x1 + R || P.z < B.z0 - R || P.z > B.z1 + R) continue;
+    const nx = clamp(P.x, B.x0, B.x1), nz = clamp(P.z, B.z0, B.z1), dx = P.x - nx, dz = P.z - nz, d = Math.hypot(dx, dz); if (d >= R) continue;
+    if (B.small) { monsterAct(mon, 'stomp'); hitTarget(B, 9); continue; }
+    if (d > .001) { P.x = nx + dx/d*R; P.z = nz + dz/d*R; }
+    else { const a = P.x - B.x0, b = B.x1 - P.x, e = P.z - B.z0, f = B.z1 - P.z, m = Math.min(a, b, e, f); if (m === a) P.x = B.x0 - R; else if (m === b) P.x = B.x1 + R; else if (m === e) P.z = B.z0 - R; else P.z = B.z1 + R; } }
+  P.x = clamp(P.x, BND.x0, BND.x1); P.z = clamp(P.z, BND.z0, BND.z1);
+}
+// najbliższy cel przed pyskiem, w zasięgu łapy
+function frontTarget() {
+  let best = null, bd = 1e9; const fx = Math.sin(P.h), fz = Math.cos(P.h), R = REACH();
+  for (let n = 0; n < BLD.length; n++) { const B = BLD[n]; if (B.dead) continue; const d = boxDist(B, P.x, P.z); if (d > R || d >= bd) continue;
+    const nx = clamp(P.x, B.x0, B.x1) - P.x, nz = clamp(P.z, B.z0, B.z1) - P.z, l = Math.hypot(nx, nz) || 1; if ((nx*fx + nz*fz)/l < .25) continue; bd = d; best = B; }
+  return best;
+}
+function attack(B) {
+  if (G.atkCD > 0 || G.asleep || S.ended) return; const act = mon.def.act;
+  G.hitT = monsterAct(mon, act); G.atkCD = MON_ACTS[act][0] + .06; G.hitB = B || frontTarget(); snd('whoosh', { vol:.5 });
+}
+function impact() {
+  const B = G.hitB; G.hitB = null;
+  if (B && !B.dead && boxDist(B, P.x, P.z) <= REACH() + .5) { hitTarget(B, mon.def.pow); return; }
+  const fx = P.x + Math.sin(P.h)*(mon.R + 2), fz = P.z + Math.cos(P.h)*(mon.R + 2), t = tanks.find(e => e.st === 'drive' && Math.hypot(e.x - fx, e.z - fz) < 8);
+  if (t) hitFoe(t, true); else { snd('thud', { vol:.5 }); for (let i = 0; i < 6; i++) emit(fx + rr(-2, 2), .5, fz + rr(-2, 2), rr(-4, 4), rr(2, 6), rr(-4, 4), .6, .75, .72, .62, 8); }
+}
+function coolBtn(id, sec) { const b = $(id); b.classList.add('cd'); later(sec, () => b.classList.remove('cd')); }
+function roar() {
+  if (G.roarCD > 0 || G.asleep || S.ended) return; G.roarCD = 8; coolBtn('bRoar', 8); monsterAct(mon, 'roar'); G.atkCD = Math.max(G.atkCD, 1);
+  snd('growl', { rate:.55, vol:1 }); snd('growl', { rate:.8, vol:.6, delay:.15 }); shake = Math.max(shake, .8); G.sleep = Math.max(0, G.sleep - 35); stunFoes(80, 5, false); sndScream();
+  for (let i = 0; i < 16; i++) { const a = i/16*6.28; emit(P.x + Math.sin(a)*4, 1, P.z + Math.cos(a)*4, Math.sin(a)*16, 2, Math.cos(a)*16, .9, .9, .88, .8, 2); }
+}
+function fart() {
+  if (G.fartCD > 0 || G.asleep || S.ended) return; G.fartCD = 6; coolBtn('bFart', 6); monsterAct(mon, 'fart'); G.boost = 1.8;
+  snd('fart', { rate:rr(.5, .75), vol:1 }); snd('fart', { rate:rr(.8, 1), vol:.6, delay:.3 }); stunFoes(40, 6, true);
+  const bx = P.x - Math.sin(P.h)*(mon.R + 2), bz = P.z - Math.cos(P.h)*(mon.R + 2);
+  for (let i = 0; i < 8; i++) { puff(bx + rr(-2, 2), rr(2, 5), bz + rr(-2, 2), -Math.sin(P.h)*rr(2, 6), rr(.5, 2), -Math.cos(P.h)*rr(2, 6), rr(1.6, 2.6), rr(4, 7), 1, .85); puffs[(puffNext + puffs.length - 1) % puffs.length].s.material.color.setRGB(.62, .86, .3); }
+  pow(['PRRRT!', 'PIERD!'], bx, 5, bz); if (foes.some(e => e.type === 'tank' && e.stun > 5)) toast('Fuuuj! Czołgi uciekają! 🤢');
+}
+function movePlayer(dt) {
+  let turn = (keys.left ? 1 : 0) - (keys.right ? 1 : 0), go = (keys.fwd ? 1 : 0) - (keys.back ? .6 : 0);
+  if (turn || go) G.goto = null;
+  if (G.goto) { const B = G.goto, d = boxDist(B, P.x, P.z), da = wrap(Math.atan2(clamp(P.x, B.x0, B.x1) - P.x, clamp(P.z, B.z0, B.z1) - P.z) - P.h); G.gotoT += dt;
+    if (B.dead || G.gotoT > 14) G.goto = null; else { turn = clamp(da*3, -1, 1); if (d > REACH() - 1.5) go = Math.abs(da) < .9 ? 1 : .15; else if (Math.abs(da) < .6) attack(B); } }
+  if (mon.a.act === 'roar' || mon.a.act === 'fart' && G.boost <= 0) go = 0;
+  P.h = wrap(P.h + turn*mon.def.turn*dt); P.v += (go*mon.def.v*(G.boost > 0 ? 1.8 : 1) - P.v)*Math.min(1, dt*5); if (Math.abs(P.v) < .05) P.v = 0;
+  P.x += Math.sin(P.h)*P.v*dt; P.z += Math.cos(P.h)*P.v*dt; collidePlayer();
+  if (keys.hit) attack();
+}
+// stuknięcie w ekran: najpierw wojsko (duży margines na mały palec), potem budynek pod palcem, na końcu łup przed siebie
+function pick(cx, cy) {
+  if (!S.running || S.ended || G.asleep) return; let best = null, bd = 1e9; const f = innerHeight/2/Math.tan(camera.fov*Math.PI/360);
+  foes.forEach(e => { if (!alive(e)) return; const s = toScreen(e.x, e.y + 1.5, e.z); if (!s.ok) return; const d = Math.hypot(s.X - cx, s.Y - cy) - (44 + e.r*f/camera.position.distanceTo(tmpV.set(e.x, e.y, e.z))); if (d < 0 && d < bd) { bd = d; best = e; } });
+  if (best) { spit(best); return; }
+  tmpV.set(cx/innerWidth*2 - 1, -(cy/innerHeight*2 - 1), .5).unproject(camera).sub(camera.position).normalize(); const o = camera.position; let hit = null, ht = 1e9;
+  BLD.forEach(B => { if (B.dead) return; const t = rayBox(o.x, o.y, o.z, tmpV.x, tmpV.y, tmpV.z, B, curH(B)); if (t >= 0 && t < ht) { ht = t; hit = B; } });
+  if (hit) { G.goto = hit; G.gotoT = 0; } else attack();
+}
+$('c').addEventListener('pointerdown', e => { initAudio(); pick(e.clientX, e.clientY); });
+const KEYMAP = { ArrowUp:'fwd', w:'fwd', ArrowDown:'back', s:'back', ArrowLeft:'left', a:'left', ArrowRight:'right', d:'right', ' ':'hit' };
+addEventListener('keydown', e => { const k = KEYMAP[e.key]; if (k) { keys[k] = 1; e.preventDefault(); } else if (S.running && !e.repeat) { if (e.key === 'c') nextCam(); else if (e.key === 'r') roar(); else if (e.key === 'f') fart(); } });
+addEventListener('keyup', e => { const k = KEYMAP[e.key]; if (k) keys[k] = 0; });
+addEventListener('blur', () => { Object.keys(keys).forEach(k => { keys[k] = 0; }); });
+document.addEventListener('touchmove', e => { if (S.running) e.preventDefault(); }, { passive:false });
+document.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('gesturestart', e => e.preventDefault());
+tap('bRoar', () => { initAudio(); roar(); }); tap('bFart', () => { initAudio(); fart(); }); tap('bCam', nextCam);
+
+/* =====================================================================
+   KAMERA: zza pleców, z góry, z oczu potwora
+   ===================================================================== */
+const camPos = new T.Vector3(0, 40, 60), camLook = new T.Vector3(), wantPos = new T.Vector3(), wantLook = new T.Vector3();
+let camH = Math.PI/2, camSnap = true, orbitT = 0, camLift = 0;
+function nextCam() { S.cam = (S.cam + 1) % 3; camSnap = true; toast(['Kamera: zza pleców', 'Kamera: z góry', 'Kamera: oczami potwora'][S.cam]); }
+function camBlocked(p) { const ox = P.x, oy = mon.H*.7, oz = P.z, dx = p.x - ox, dy = p.y - oy, dz = p.z - oz; for (let n = 0; n < BLD.length; n++) { const B = BLD[n]; if (B.dead) continue; const t = rayBox(ox, oy, oz, dx, dy, dz, B, curH(B)); if (t >= 0 && t < 1) return true; } return false; }
+function updateCamera(dt) {
+  const portrait = innerHeight > innerWidth, fx = Math.sin(P.h), fz = Math.cos(P.h), H = mon.H; let fov = portrait ? 74 : 58, eyes = false;
+  if (!S.running || S.ended) { orbitT += dt*.18; const r = S.started ? 34 : 40; wantPos.set(P.x + Math.sin(orbitT)*r, S.started ? 16 : 20, P.z + Math.cos(orbitT)*r); wantLook.set(P.x, H*.5, P.z); if (!S.started) camSnap = true; }
+  else if (S.cam === 2) { wantPos.set(P.x + fx*mon.R*.7, H*.86, P.z + fz*mon.R*.7); wantLook.set(P.x + fx*40, H*.45, P.z + fz*40); fov = portrait ? 88 : 74; eyes = true; camSnap = true; }
+  else { camH += wrap(P.h - camH)*Math.min(1, dt*2.4); const top = S.cam === 1, back = top ? 22 : 27, up = top ? 78 : 17, bx = P.x - Math.sin(camH)*back, bz = P.z - Math.cos(camH)*back; let need = 0;
+    for (; need < 9; need++) { const u = 1 - need*.08; wantPos.set(P.x + (bx - P.x)*u, up + need*4.5, P.z + (bz - P.z)*u); if (top || !camBlocked(wantPos)) break; }
+    camLift += (need - camLift)*Math.min(1, dt*(need > camLift ? 8 : 1.4)); const u = 1 - camLift*.08; wantPos.set(P.x + (bx - P.x)*u, up + camLift*4.5, P.z + (bz - P.z)*u);
+    wantLook.set(P.x + fx*(top ? 5 : 9), top ? 0 : H*.55, P.z + fz*(top ? 5 : 9)); }
+  mon.P.head.visible = !eyes;
+  if (camSnap) { camPos.copy(wantPos); camLook.copy(wantLook); camH = P.h; camSnap = false; } else { const k = 1 - Math.exp(-dt*6); camPos.lerp(wantPos, k); camLook.lerp(wantLook, k); }
+  sun.target.position.set(P.x, 0, P.z); sun.position.copy(sun.target.position).add(SUN_DIR);
+  if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov)*Math.min(1, dt*5); camera.updateProjectionMatrix(); }
+  camera.position.copy(camPos); if (shake > .01) { camera.position.x += rr(-1, 1)*shake; camera.position.y += rr(-1, 1)*shake*.6; shake *= Math.exp(-dt*6); }
+  if (camera.position.y < 1) camera.position.y = 1; camera.lookAt(camLook);
+}
+addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 250)); resize();
+
+/* =====================================================================
+   POZIOMY, MENU, KONIEC
+   ===================================================================== */
+function setWeather(id) { const w = TOWN_WEATHERS.find(q => q.id === id) || TOWN_WEATHERS[0]; applyWeather(w, WORLD); FAC.forEach(m => { m.emissive.setHex(w.lamp >= .5 ? 0xffffff : 0); m.emissiveIntensity = Math.min(1, w.lamp)*.85; }); }
+function startLevel(n) {
+  initAudio(); S.lvl = n; G = newG(); setMonster(S.mon); placePlayer(); resetWorld(); setWeather(LEVELS[n].wx);
+  S.started = S.running = true; S.ended = false; camSnap = true; $('menu').hidden = true; $('hud').hidden = false;
+  $('goal').textContent = LEVELS[n].goal; $('done').textContent = 0; addScore(0); ['bRoar', 'bFart'].forEach(id => $(id).classList.remove('cd'));
+  bigText('Poziom ' + (n + 1) + ': ' + LEVELS[n].name); toast(LEVELS[n].tip, 5000); later(.6, () => { snd('growl', { rate:.7 }); monsterAct(mon, 'roar'); });
+}
+function winLevel() {
+  S.ended = true; G.won = true; G.goto = null; const st = G.sleepMax < 40 ? 3 : G.sleepMax < 75 ? 2 : 1; SAVE.stars[S.lvl] = Math.max(SAVE.stars[S.lvl] || 0, st); save();
+  later(.9, () => { monsterAct(mon, 'cheer'); snd('tada'); snd('cheer', { delay:.3 }); bigText('MIASTO ROZWALONE!'); for (let i = 0; i < 40; i++) emit(P.x + rr(-8, 8), mon.H + rr(0, 6), P.z + rr(-8, 8), rr(-6, 6), rr(2, 10), rr(-6, 6), 2.2, Math.random(), Math.random(), Math.random(), 6); });
+  later(3.6, () => showMenu('win', st));
+}
+function fallAsleep() {
+  G.asleep = true; S.ended = true; G.goto = null; mon.a.sleep = true; mon.a.act = null; P.v = 0; snd('lose'); bigText('Chrrr… 😴'); later(3.4, () => showMenu('sleep'));
+}
+function showMenu(kind, st) {
+  if (kind === 'pause') S.running = false; $('menu').hidden = false; Object.keys(keys).forEach(k => { keys[k] = 0; });
+  $('bBack').hidden = kind !== 'pause'; $('bNext').hidden = !(kind === 'win' && S.lvl < LEVELS.length - 1);
+  $('mTitle').textContent = kind === 'win' ? 'Brawo! ' + '⭐'.repeat(st) : kind === 'sleep' ? 'Potwór zasnął 😴' : 'Potwór w mieście!';
+  $('mSub').textContent = kind === 'win' ? (S.lvl < LEVELS.length - 1 ? 'Zburzone: ' + G.done + ' · punkty: ' + G.score : 'Całe miasto w gruzach! Punkty: ' + G.score) : kind === 'sleep' ? 'Poduszki wygrały. Spróbuj jeszcze raz i rycz częściej!' : S.started ? 'Przerwa na drzemkę' : 'Burz domy, kop auta, nie daj się uśpić';
+  drawMenu();
+}
+function drawMenu() {
+  const L = $('lvls'), Mo = $('mons'); L.innerHTML = ''; Mo.innerHTML = '';
+  LEVELS.forEach((l, n) => { const b = document.createElement('button'), open = lvlOpen(n), s = SAVE.stars[n] || 0; b.className = 'btn' + (open ? '' : ' lock');
+    b.innerHTML = '<span class="ico">' + (open ? n + 1 : '🔒') + '</span>' + l.name + '<small>' + (open ? '⭐'.repeat(s) + '☆'.repeat(3 - s) : 'najpierw poziom ' + n) + '</small>';
+    b.addEventListener('click', () => { if (open) startLevel(n); else snd('oops'); }); L.appendChild(b); });
+  Object.keys(MONS).forEach(k => { const m = MONS[k], b = document.createElement('button'), open = monOpen(k); b.className = 'btn' + (open ? '' : ' lock'); b.setAttribute('aria-pressed', String(S.mon === k));
+    b.innerHTML = '<span class="ico">' + (open ? m.ico : '🔒') + '</span>' + m.name + '<small>' + (open ? m.sub : 'po poziomie ' + m.need) + '</small>';
+    b.addEventListener('click', () => { initAudio(); if (!open) { snd('oops'); return; } setMonster(k); save(); snd('grunt'); if (S.started && !S.ended) { mon.g.position.set(P.x, 0, P.z); } drawMenu(); }); Mo.appendChild(b); });
+}
+tap('bBack', () => { initAudio(); S.running = true; $('menu').hidden = true; }); tap('bNext', () => startLevel(S.lvl + 1)); tap('bMenu', () => showMenu('pause'));
+tap('bSnd', () => { S.muted = SAVE.muted = !S.muted; initAudio(); if (AU.master) AU.master.gain.value = S.muted ? 0 : .7; syncSnd(S.muted); save(); });
+syncSnd(S.muted);
+
+/* =====================================================================
+   PĘTLA
+   ===================================================================== */
+let hudT = 0;
+function placeMonster(dt) {
+  monsterAnim(mon, dt, S.ended ? 0 : P.v/mon.def.v);
+  mon.g.position.set(P.x, mon.a.sl*1.3*mon.S, P.z); mon.g.rotation.set(0, P.h, mon.a.sl*1.45);
+  if (mon.a.step && Math.abs(P.v) > 1) { sndStep(); shake = Math.max(shake, .1); for (let i = 0; i < 4; i++) emit(P.x + rr(-2, 2), .4, P.z + rr(-2, 2), rr(-3, 3), rr(1, 4), rr(-3, 3), .7, .75, .72, .62, 6); }
+  if (G && G.asleep) { if ((G.snoreT -= dt) <= 0) { G.snoreT = 2.5; snd('snore', { vol:.8 }); } if (Math.random() < dt*3) emit(P.x + rr(-2, 2), mon.R*1.5, P.z + rr(-2, 2), rr(-.5, .5), rr(2, 4), rr(-.5, .5), 2.2, .8, .85, 1, -1); }
+}
+function update(dt) {
+  time += dt; while (G.q.length && G.q[0].t <= time) G.q.shift().fn();
+  G.atkCD -= dt; G.spitCD -= dt; G.roarCD -= dt; G.fartCD -= dt; G.boost -= dt;
+  if (!S.ended) { movePlayer(dt); G.sleep = Math.max(0, G.sleep - 1.3*dt); if (G.hitT > 0 && (G.hitT -= dt) <= 0) impact();
+    if ((G.gruntT -= dt) <= 0) { G.gruntT = rr(6, 11); if (!mon.a.act) snd('grunt', { vol:.6, rate:rr(.7, .9) }); } if (!G.goto) mon.a.look *= 1 - Math.min(1, dt*2); }
+  else P.v = 0;
+  placeMonster(dt); buildingsStep(dt); treesStep(); propsStep(dt); pedsStep(dt); runnersStep(dt); carsStep(dt); foesStep(dt); pillowsStep(dt); slimeStep(dt); debrisStep(dt);
+  marker.visible = !!G.goto; if (G.goto) { marker.position.set(G.goto.cx, curH(G.goto) + 5 + Math.sin(time*5)*.8, G.goto.cz); marker.rotation.y = time*3; }
+  if ((hudT -= dt) <= 0) { hudT = .15; const s = G.sleep, i = $('sleepBar').firstElementChild; i.style.width = s + '%'; i.style.background = s < 40 ? '#3fa64a' : s < 75 ? '#f2a81f' : '#8e4fc2';
+    $('sleepIco').textContent = s < 40 ? '😀' : s < 75 ? '🥱' : '😪'; $('sleepBox').classList.toggle('low', s >= 75); }
+}
+function ambient(dt, now) {
+  updateBirds(now, birds); turbines.forEach(t => { t.rotation.z += dt*.9; }); TOWN.spinners.forEach(s => { s.m.rotation[s.ax] += dt*s.sp; }); for (let k = 0; k < anims.length; k++) anims[k](now);
+  clouds.forEach(c => { c.position.x += dt*1.6; if (c.position.x > 400) c.position.x = -400; });
+}
+function tick(dt, now) {
+  ambient(dt, now);
+  if (S.running) update(dt); else { time += dt; placeMonster(dt); pedsStep(dt); if (!S.started) carsStep(dt); }
+  updateParticles(dt); updatePuffs(dt); updateRain(dt, camera); updateCamera(dt);
+}
+G = newG(); setMonster(MONS[Q.get('potwor')] ? Q.get('potwor') : SAVE.mon); placePlayer(); cars.forEach(carSpawn); setWeather('sun'); drawMenu();
+let last = performance.now();
+function frame(now) { requestAnimationFrame(frame); const dt = Math.min(.05, (now - last)/1000); last = now; tick(dt, now/1000); renderer.render(scene, camera); }
+if (Q.has('poziom')) startLevel(clamp((+Q.get('poziom') || 1) - 1, 0, LEVELS.length - 1));
+if (IS_TEST) {
+  // bot: pluje w najbliższe wojsko i burzy najbliższy budynek; liczy przenikania (potwór w ścianie) i zacięcia
+  const bot = (sec, dt = 1/30) => { const st = { pen:0, stuck:0 }; let still = 0, t = 0;
+    for (; t < sec && !(S.ended && !G.q.length); t += dt) {
+      if (!S.ended) { const f = foes.filter(alive).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0]; if (f && Math.hypot(f.x - P.x, f.z - P.z) < 160) spit(f); if (G.sleep > 60) roar();
+        if (!G.goto) { const c = BLD.filter(B => !B.dead && B.kind !== 'zoo').sort((a, b) => boxDist(a, P.x, P.z) - boxDist(b, P.x, P.z)); G.goto = c[still > 3 ? 1 + ((Math.random()*4) | 0) : 0]; G.gotoT = 0; still = 0; }
+        const x = P.x, z = P.z; update(dt); tickFx(dt); if (Math.hypot(P.x - x, P.z - z) < .01 && G.goto && boxDist(G.goto, P.x, P.z) > REACH()) { still += dt; if (still > 3) { st.stuck++; G.goto = null; } }
+        if (BLD.some(B => !B.dead && !B.small && boxDist(B, P.x, P.z) < mon.R - .4)) st.pen++; }
+      else { update(dt); tickFx(dt); } }
+    return Object.assign(st, { t:Math.round(t), done:G.done, goal:LEVELS[S.lvl].goal, score:G.score, sleepMax:Math.round(G.sleepMax), won:G.won, asleep:G.asleep }); };
+  const tickFx = dt => { updateParticles(dt); updatePuffs(dt); };
+  window.TEST = { S, P, BLD, foes, cars, LEVELS, SAVE, get G() { return G; }, get mon() { return mon; }, startLevel, setMonster, pick, attack, roar, fart, spit, hitTarget, hitFoe, spawnFoe, showMenu, toScreen, bot,
+    step(sec, dt = 1/30) { for (let t = 0; t < sec; t += dt) tick(dt, time); }, render() { updateCamera(.016); renderer.render(scene, camera); } };
+  tick(.016, 0); renderer.render(scene, camera);
+} else requestAnimationFrame(frame);

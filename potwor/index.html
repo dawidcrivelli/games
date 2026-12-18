@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Potwór w mieście!</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Bangers&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../lib/ui/comic.css">
+<style>
+:root{
+  --font:"Baloo 2","Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;
+  --sky:#8fcdf0; --plate:#fff4d6; --plate-edge:#c9a35a; --ink:#3b2a17; --edge:#c9a35a;
+  --go:#3fa64a; --go-edge:#22702c; --hit:#e8542a; --hit-edge:#9c2a18; --blue:#1f5fa8; --blue-edge:#123a6b;
+  --panel:rgba(255,246,222,.94); --shade:rgba(60,35,5,.35);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);font-family:var(--font);color:var(--ink);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.btn{font:800 1.15rem/1 var(--font);color:var(--ink);background:var(--plate);border:0;border-radius:20px;padding:0;margin:0;cursor:pointer;position:relative;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  box-shadow:0 5px 0 var(--plate-edge),0 9px 14px var(--shade);transition:transform .06s, box-shadow .06s}
+.btn:active,.btn.on{transform:translateY(4px);box-shadow:0 1px 0 var(--plate-edge),0 3px 6px var(--shade)}
+.btn small{font-size:.72rem;font-weight:600;line-height:1;white-space:nowrap}
+.btn .ico{font-size:1.7rem;line-height:1}
+#hud{position:fixed;inset:0;pointer-events:none}
+#hud>*{pointer-events:auto;position:absolute}
+#stats{top:calc(10px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left,0px));display:flex;gap:6px;pointer-events:none!important}
+.stat{background:var(--panel);border-radius:16px;padding:4px 11px 4px 8px;height:38px;display:flex;align-items:center;gap:5px;white-space:nowrap;
+  font-weight:800;font-size:1.3rem;box-shadow:0 3px 0 var(--plate-edge);font-variant-numeric:tabular-nums}
+.stat .e{font-size:1.25rem}
+/* pasek senności: zielony → żółty → fioletowy; pełny = potwór zasypia */
+#sleepBar{width:clamp(90px,20vw,170px);height:14px;border-radius:8px;background:rgba(120,90,40,.28);overflow:hidden}
+#sleepBar i{display:block;height:100%;width:0;background:#3fa64a;border-radius:8px;transition:width .2s}
+#sleepBox.low{animation:pulse .5s ease-in-out infinite alternate}
+#bMenu{top:calc(10px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));width:52px;height:46px;border-radius:16px}
+/* lewy kciuk: krzyżak chodzenia */
+#pad{left:calc(14px + env(safe-area-inset-left,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));display:grid;
+  grid-template-columns:repeat(3,clamp(54px,15vmin,84px));grid-template-rows:repeat(2,clamp(54px,15vmin,84px));gap:7px}
+#pad .btn{font-size:1.7rem;background:var(--blue);color:#fff;box-shadow:0 5px 0 var(--blue-edge),0 9px 14px var(--shade)}
+#pad .btn:active,#pad .btn.on{background:var(--blue);color:#fff;transform:translateY(4px);box-shadow:0 1px 0 rgba(0,0,0,.35),0 3px 6px var(--shade)}
+#cU{grid-column:2}#cL{grid-column:1;grid-row:2}#cD{grid-column:2;grid-row:2}#cR{grid-column:3;grid-row:2}
+/* prawy kciuk: łup, ryk, bąk, kamera */
+#acts{right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(2,auto);gap:8px;align-items:end;justify-items:end}
+#acts .btn{width:clamp(58px,16vmin,80px);height:clamp(54px,15vmin,74px)}
+#bHit{grid-column:1/3;width:clamp(124px,34vmin,168px)!important;height:clamp(66px,19vmin,92px)!important;background:var(--hit);color:#fff;font-size:1.3rem;box-shadow:0 5px 0 var(--hit-edge),0 9px 14px var(--shade)}
+#bHit:active,#bHit.on{background:var(--hit);color:#fff;box-shadow:0 1px 0 var(--hit-edge),0 3px 6px var(--shade)}
+.btn.cd{filter:grayscale(.9);opacity:.55}
+#toast{left:50%;top:calc(58px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--panel);padding:7px 16px;border-radius:14px;
+  font-weight:800;font-size:1.05rem;max-width:74vw;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none!important;box-shadow:0 3px 0 var(--plate-edge)}
+#toast.show{opacity:1}
+#big{left:50%;top:34%;transform:translate(-50%,-50%) scale(.6);font-weight:800;font-size:clamp(2rem,9vmin,3.6rem);color:#fff;white-space:nowrap;
+  text-shadow:0 4px 0 #b3560a,0 0 18px rgba(0,0,0,.45);opacity:0;pointer-events:none!important;-webkit-text-stroke:2px #7a3a00;paint-order:stroke fill}
+#big.show{animation:bigpop 1.5s ease-out}
+@keyframes bigpop{0%{opacity:0;transform:translate(-50%,-50%) scale(.4) rotate(-6deg)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.15) rotate(3deg)}30%{transform:translate(-50%,-50%) scale(1) rotate(-2deg)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-90%) scale(1)}}
+@keyframes pulse{to{transform:scale(1.08)}}
+#bubs{inset:0;pointer-events:none!important;overflow:hidden}
+#menu{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:9;
+  padding:calc(10px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px));background:linear-gradient(rgba(143,205,240,.1),rgba(63,166,74,.22));overflow:auto}
+.card{background:var(--panel);border-radius:28px;padding:12px 18px 16px;width:min(720px,100%);max-height:100%;overflow:auto;box-shadow:0 7px 0 var(--plate-edge),0 18px 40px var(--shade);text-align:center}
+.chk{height:14px;border-radius:7px;margin:0 0 6px;background:repeating-linear-gradient(90deg,#2f7d3a 0 14px,#ff8a3d 14px 28px)}
+h1{font-size:clamp(1.8rem,8vmin,3rem);line-height:.95;margin:0;font-weight:800;color:#2f7d3a;letter-spacing:-.01em;text-shadow:0 3px 0 #ffd9a8}
+.sub{margin:4px 0 8px;font-size:1.05rem;font-weight:600}
+.gh{font-weight:800;text-align:left;margin:8px 0 5px;font-size:.95rem}
+.gr{display:flex;flex-wrap:wrap;gap:8px}
+.gr .btn{flex:1 1 104px;min-width:96px;height:74px;font-size:.92rem;padding:0 4px}
+.gr .btn small{white-space:normal;text-align:center}
+.gr .btn[aria-pressed="true"]{background:#ffd23f;box-shadow:0 5px 0 #b58a08,0 9px 14px var(--shade)}
+.gr .btn.lock{filter:grayscale(.8);opacity:.6}
+#lvls .btn{background:var(--go);color:#fff;box-shadow:0 5px 0 var(--go-edge),0 9px 14px var(--shade)}
+#bBack,#bNext{width:100%;height:56px;margin-top:10px;font-size:1.3rem;background:var(--hit);color:#fff;box-shadow:0 6px 0 var(--hit-edge),0 10px 16px var(--shade)}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:10px}
+.foot p{margin:0;font-size:.82rem;font-weight:600;opacity:.85;text-align:left;line-height:1.25}
+#bSnd{width:64px;height:48px;flex:none}
+@media (max-height:440px){.card{padding:8px 16px 10px}h1{font-size:1.7rem;display:inline}.sub{display:inline;margin-left:10px}.gr .btn{height:56px}.gh{margin:5px 0 3px}#bBack,#bNext{height:46px;margin-top:7px}.foot{margin-top:7px}}
+@media (prefers-reduced-motion:reduce){#big.show{animation:none;opacity:1}#sleepBox.low{animation:none}}
+#err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;font-size:1.2rem;font-weight:600;background:var(--sky);color:#3b2a17}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" hidden>
+  <div id="stats">
+    <div class="stat"><span class="e">⭐</span><span id="score">0</span></div>
+    <div class="stat"><span class="e">🏚️</span><span id="done">0</span>/<span id="goal">5</span></div>
+    <div class="stat" id="sleepBox"><span class="e" id="sleepIco">😀</span><div id="sleepBar"><i></i></div><span class="e">😴</span></div>
+  </div>
+  <button class="btn" id="bMenu" aria-label="Menu"><span class="ico" style="font-size:1.4rem">⚙️</span></button>
+  <div id="pad">
+    <button class="btn" id="cU" aria-label="Idź do przodu">▲</button>
+    <button class="btn" id="cL" aria-label="Skręć w lewo">◀</button>
+    <button class="btn" id="cD" aria-label="Idź do tyłu">▼</button>
+    <button class="btn" id="cR" aria-label="Skręć w prawo">▶</button>
+  </div>
+  <div id="acts">
+    <button class="btn" id="bCam" aria-label="Zmień widok"><span class="ico">🎥</span></button>
+    <button class="btn" id="bFart" aria-label="Bąk"><span class="ico">💨</span></button>
+    <button class="btn" id="bRoar" aria-label="Ryk"><span class="ico">🦖</span><small>ryk</small></button>
+    <span></span>
+    <button class="btn" id="bHit" aria-label="Łup! Burz to, co przed tobą"><span class="ico">👊</span>ŁUP!</button>
+  </div>
+  <div id="toast" role="status"></div>
+  <div id="big"></div>
+  <div id="bubs"></div>
+</div>
+
+<div id="menu">
+  <div class="card">
+    <div class="chk"></div>
+    <h1 id="mTitle">Potwór w mieście!</h1>
+    <p class="sub" id="mSub">Burz domy, kop auta, nie daj się uśpić</p>
+    <button class="btn" id="bBack" hidden>Wracamy do burzenia!</button>
+    <button class="btn" id="bNext" hidden>Następny poziom ▶</button>
+    <div class="gh">Poziom</div><div class="gr" id="lvls"></div>
+    <div class="gh">Potwór</div><div class="gr" id="mons"></div>
+    <div class="foot">
+      <p>Strzałki albo krzyżak: chodzenie. Stuknij dom, żeby go zburzyć. Stuknij czołg, samolot albo bohatera, żeby go opluć glutem. Poduszki usypiają potwora, ryk go budzi.</p>
+      <button class="btn" id="bSnd" aria-label="Dźwięk"><span class="ico" id="sndIco" style="font-size:1.4rem">🔊</span></button>
+    </div>
+  </div>
+</div>
+<div id="err">Nie udało się wczytać silnika 3D. Sprawdź internet i odśwież stronę.</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../lib/3d/three.js"></script>
+<script src="../lib/common/math.js"></script>
+<script src="../lib/common/noise.js"></script>
+<script src="../lib/common/dom.js"></script>
+<script src="../lib/ui/toast.js"></script>
+<script src="../lib/ui/comic.js"></script>
+<script src="../lib/common/random.js"></script>
+<script src="../lib/common/angle.js"></script>
+<script src="../lib/3d/shapes.js"></script>
+<script src="../lib/3d/sky.js"></script>
+<script src="../lib/3d/particles.js"></script>
+<script src="../lib/audio/synth.js"></script>
+<script src="../lib/3d/view.js"></script>
+<script src="../lib/3d/weather.js"></script>
+<script src="../lib/3d/smoke.js"></script>
+<script src="../lib/audio/ambience.js"></script>
+<script src="../lib/audio/samples.js"></script>
+<script src="../lib/audio/monstersamples-data.js"></script>
+<script src="../lib/ui/controls.js"></script>
+<script src="../models/buildings.js"></script>
+<script src="../models/landmarks.js"></script>
+<script src="../models/people.js"></script>
+<script src="../models/vehicle-parts.js"></script>
+<script src="../models/trains.js"></script>
+<script src="../models/cars.js"></script>
+<script src="../models/cab.js"></script>
+<script src="../models/plane.js"></script>
+<script src="../models/town.js"></script>
+<script src="../models/monsters.js"></script>
+<script src="../models/toy-army.js"></script>
+<script src="game.js"></script>
+<script src="../lib/common/screen.js"></script>
+<script>obrotInit()</script>
+</body>
+</html>
