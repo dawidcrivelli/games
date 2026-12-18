@@ -15,7 +15,8 @@ for (const g of OWN_GAMES) for (const f of scriptsOf(g)) {
 }
 const providerOf = (name, game) => scriptsOf(game).filter(f => provides[f].includes(name));
 
-// M keys: `M.key` reads in a file; keys of `const M = {…}`, `Object.assign(M, {…})`, `M.key = …` in a game's own scripts
+// M keys: `M.key` reads in a file; keys of `const M = {…}`, `Object.assign(M, {…})`, `M.key = …` in any script the game loads
+// (a shared palette such as townPalette() in models/town.js counts)
 const mUses = ast => { const k = new Set(); walk.simple(ast, { MemberExpression(n) { if (n.object.type === 'Identifier' && n.object.name === 'M' && !n.computed) k.add(n.property.name); } }); return k; };
 // M keys needed by game g from file f: only top-level functions of f that g (or another used function of f) calls
 function usedMKeys(f, ast, g) {
@@ -30,7 +31,7 @@ const mKeys = {};
 function gameMKeys(g) {
   if (mKeys[g]) return mKeys[g];
   const k = new Set();
-  for (const f of scriptsOf(g).filter(f => !/^(lib|models)\//.test(f))) walk.simple(read(f).ast, {
+  for (const f of scriptsOf(g)) walk.simple(read(f).ast, {
     VariableDeclarator(n) { if (n.id.name === 'M' && n.init?.type === 'ObjectExpression') n.init.properties.forEach(p => p.key && k.add(p.key.name ?? p.key.value)); },
     AssignmentExpression(n) { const l = n.left; if (l.type === 'MemberExpression' && l.object.name === 'M' && !l.computed) k.add(l.property.name); },
     CallExpression(n) {               // Object.assign(M, {…})
