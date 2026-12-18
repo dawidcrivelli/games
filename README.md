@@ -165,7 +165,7 @@ flowchart LR
 | `models/grass.js` | 48 | zniwa ogrodek | Kępki trawy i zboża: tuftGeo(rodzaj) → geometria do InstancedMesh (pszenica, kukurydza, trawa…). |
 | `models/hats.js` | 10 | pralnia | Czapki dla zwierzaków (Pralnia): mkHat(rodzaj) → Group. Wariant mkHat w models/pirates.js — nie ładować obu. |
 | `models/landmarks.js` | 210 | ciuchcia taxi potwor | Budynki Ciuchciowa: dworce (CIUCHCIOWO, BOCIANOWO), domki, kopalnia, tartak, las, zoo, staw z przystankiem, elektrownia. |
-| `models/monsters.js` | 96 | potwor | Wielkie stwory do gier o potworach: jaszczur na dwóch nogach z kolcami na grzbiecie, tyranozaur, triceratops. Łagodne pyski, duże oczy. |
+| `models/monsters.js` | 180 | potwor | Wielkie stwory do gier o potworach: jaszczur-kaiju na dwóch nogach z płytami na grzbiecie, tyranozaur, triceratops. |
 | `models/nature.js` | 7 | pralnia klinika | Przyroda w stylu „słodziaków”: duck (kaczka), tree (drzewo), palm (palma) — (rodzic, x, y, z, skala). |
 | `models/people.js` | 19 | ciuchcia taxi potwor zniwa ogrodek | Ludzie: makeFarmer(ręka w górze) — rolnik/kierowca w kapeluszu; pedGroup, pedMats — piesi na chodniku. |
 | `models/pets.js` | 259 | kuweta | Koty domowe w stylu „słodziaków” (budulec z models/animals.js): dachowiec pręgowany, szary, rudy, czarno-biały, czarny, |
