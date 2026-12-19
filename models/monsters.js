@@ -7,7 +7,7 @@
 //   m.a.sleep = true — przysiada i śpi; m.a.look — obrót głowy w bok (rad, ±MON_LOOK).
 // wymaga: lib/3d/three.js, lib/common/math.js (clamp), lib/3d/shapes.js (ell, cone, bakeVC, K, propMat)
 'use strict';
-const MON_ACTS = { punch:[.5, .45], bite:[.55, .5], ram:[.6, .45], stomp:[.6, .6], roar:[1.3, .25], spit:[.4, .3], fart:[1.1, .3], flinch:[.6, .5], cheer:[2.4, .5], eat:[1.5, .3], kick:[.5, .45], spin:[.8, .5], fire:[1.2, .3] };      // gest: [czas, chwila uderzenia 0–1]
+const MON_ACTS = { punch:[.5, .45], bite:[.55, .5], ram:[.6, .45], stomp:[.6, .6], roar:[1.3, .25], spit:[.4, .3], fart:[1.1, .3], flinch:[.6, .5], cheer:[2.4, .5], eat:[1.5, .3], kick:[.5, .45], spin:[.8, .5], fire:[1.2, .7] };      // gest: [czas, chwila uderzenia 0–1]
 const MON_LOOK = .6, MON_UP = new T.Vector3(0, 1, 0), MON_FW = new T.Vector3(0, 0, 1), MON_DN = new T.Vector3(0, -1, 0);
 
 // powłoka na przekrojach wzdłuż krzywej. rings: [[x, y, z, rx, ra, rb], …] — środek, promień w bok, promień po stronie „ref" i po przeciwnej

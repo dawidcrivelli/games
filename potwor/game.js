@@ -67,8 +67,8 @@ function bakeLot(l) {                              // grupa budynku → mało si
   if (l.kind === 'bldg') out.children.forEach(m => { m.geometry = sliceBands(m.geometry, l.fl); });
   scene.add(out); return out;
 }
-// każdy budynek wali się po swojemu: klocki z góry, piętra spadające jedno na drugie, przewrotka (domino), start rakiety, uciekający balonik; domki także na placek
-const MODES = { bldg:['blocks', 'pancake', 'topple', 'rocket', 'pancake', 'balloon', 'blocks', 'topple'], house:['flat', 'blocks', 'rocket', 'balloon'], barn:['flat', 'blocks'], land:['blocks'], zoo:['blocks'] };
+// każdy budynek wali się po swojemu: klocki z góry, piętra spadające jedno na drugie, przewrotka (domino), start rakiety, uciekający balonik, wybuch klocków, wyrzut w powietrze; domki także na placek
+const MODES = { bldg:['blocks', 'boom', 'pancake', 'toss', 'topple', 'rocket', 'boom', 'balloon', 'pancake', 'toss', 'topple'], house:['flat', 'boom', 'blocks', 'toss', 'rocket', 'balloon'], barn:['flat', 'blocks'], land:['blocks'], zoo:['blocks'] };
 const BANDED = { blocks:1, pancake:1 }, FRESH = { dead:false, wob:0, off:0, drop:0, vy:0, cut:0, lean:0, sq:1, sqT:1, hopT:0, ani:null, busy:false };
 function addTarget(o) { const list = MODES[o.kind], mode = list[(BLD.length*7 + 3) % list.length], n0 = o.kind !== 'bldg' ? 1 : BANDED[mode] ? o.fl0 : Math.ceil(o.fl0/2);      // n0: ile uderzeń (pięter) do końca
   BLD.push(Object.assign({ mode, n0, cap:null, fl:n0, hp:o.hp0, cx:(o.x0 + o.x1)/2, cz:(o.z0 + o.z1)/2, px:o.objs[0] ? o.objs[0].position.x : 0, pz:o.objs[0] ? o.objs[0].position.z : 0 }, FRESH, o)); }
@@ -115,9 +115,10 @@ function debrisStep(dt) {
 const BLK_N = 80, blockGeo = (() => { const g = new T.Group(); box(1, 1, 1, M.grass, 0, 0, 0, g); [-.25, .25].forEach(x => [-.25, .25].forEach(z => cylY(.14, .16, M.grass, x, .58, z, g, 10))); return bake(g).children[0].geometry; })();
 const blkIM = new T.InstancedMesh(blockGeo, lam(0xffffff), BLK_N), blks = []; blkIM.castShadow = blkIM.receiveShadow = true; blkIM.frustumCulled = false; scene.add(blkIM); let blkNext = 0;
 for (let i = 0; i < BLK_N; i++) { blks.push({ on:false }); dum.scale.setScalar(0); dum.updateMatrix(); blkIM.setMatrixAt(i, dum.matrix); blkIM.setColorAt(i, tmpC.setHex(0xffffff)); }
+let blkUp = 1;                                    // mnożnik wyrzutu klocków w górę (wybuch)
 function block(x, y, z, sx, sy, sz, col, px, pz) {         // klocek leci od środka budynku (px, pz) i od potwora
   const i = blkNext; blkNext = (blkNext + 1) % BLK_N; const md = Math.hypot(px - P.x, pz - P.z) || 1, ax = (x - px)*.5 + (px - P.x)/md*9, az = (z - pz)*.5 + (pz - P.z)/md*9, l = Math.hypot(ax, az) || 1, v = rr(6, 13);
-  Object.assign(blks[i], { on:true, x, y, z, sx, sy, sz, vx:ax/l*v, vy:rr(5, 12), vz:az/l*v, rx:0, ry:0, rz:0, wx:rr(-3, 3), wy:rr(-2, 2), wz:rr(-3, 3), life:rr(5, 7), hit:false });
+  Object.assign(blks[i], { on:true, x, y, z, sx, sy, sz, vx:ax/l*v*(blkUp > 1 ? 1.4 : 1), vy:rr(5, 12)*blkUp, vz:az/l*v*(blkUp > 1 ? 1.4 : 1), rx:0, ry:0, rz:0, wx:rr(-3, 3), wy:rr(-2, 2), wz:rr(-3, 3), life:rr(5, 7), hit:false });
   blkIM.setColorAt(i, tmpC.copy(col).offsetHSL(0, 0, rr(-.05, .08))); blkIM.instanceColor.needsUpdate = true;
 }
 // piętro albo cały dom jako klocki: pudło x0…x1 × y0…y1 × z0…z1 pocięte na 2–3 w każdą stronę
@@ -154,13 +155,13 @@ const MONS = {
   rex:{ name:'Rex', ico:'🦖', sub:'gryzie po 2 piętra', v:11.5, turn:1.8, pow:2, act:'bite', need:2 },
   tri:{ name:'Trójróg', ico:'🦏', sub:'taran: 3 piętra', v:8.5, turn:1.6, pow:3, act:'ram', need:4 },
 };
-const COMBO_MEGA = 6, MEGA_SEC = 9, MEGA_GROW = 1.35, FIRE_SEC = 12, FLOAT_SEC = 7, FLOAT_Y = 20, SPIT_NEAR = 40, SPIT_FAR = 140, EAT_FAR = 45, BOSS_HP = 12;
+const COMBO_MEGA = 6, MEGA_SEC = 9, MEGA_GROW = 1.35, FIRE_SEC = 12, FLOAT_SEC = 7, FLOAT_Y = 20, SPIT_NEAR = 40, SPIT_FAR = 140, EAT_FAR = 45, BOSS_HP = 20, SPIT_B_CD = 1.2;
 const LEVELS = [
-  { name:'Śniadanie', goal:5, tanks:0, planes:0, heroes:0, wx:'sun', tip:'Stuknij dom, a potwór go zburzy!' },
-  { name:'Czołgi', goal:8, tanks:3, planes:0, heroes:0, wx:'gold', tip:'Czołgi strzelają poduszkami. Stuknij czołg, żeby go opluć!' },
-  { name:'Samoloty', goal:10, tanks:2, planes:2, heroes:0, wx:'cloud', tip:'Samoloty zrzucają poduszki. Stuknij samolot!' },
-  { name:'Bohaterowie', goal:12, tanks:2, planes:1, heroes:2, wx:'night', tip:'Bohaterowie śpiewają kołysanki. Stuknij ich albo zarycz!' },
-  { name:'Wielki finał', goal:16, tanks:3, planes:2, heroes:3, wx:'sun', tip:'Wszyscy naraz! Rycz, pluj i burz!' },
+  { name:'Śniadanie', goal:12, tanks:0, planes:0, heroes:0, wx:'sun', tip:'Stuknij dom, a potwór go zburzy!' },
+  { name:'Czołgi', goal:18, tanks:4, planes:0, heroes:0, wx:'gold', tip:'Czołgi strzelają poduszkami. Stuknij czołg, żeby go opluć!' },
+  { name:'Samoloty', goal:24, tanks:3, planes:2, heroes:0, wx:'cloud', tip:'Samoloty zrzucają poduszki. Stuknij samolot!' },
+  { name:'Bohaterowie', goal:30, tanks:3, planes:2, heroes:2, wx:'night', tip:'Bohaterowie śpiewają kołysanki. Stuknij ich albo zarycz!' },
+  { name:'Wielki finał', goal:36, tanks:4, planes:3, heroes:3, wx:'sun', tip:'Wszyscy naraz! Rycz, pluj i burz!' },
   { name:'Robot', goal:BOSS_HP, tanks:1, planes:1, heroes:0, wx:'gold', boss:true, tip:'Wielki robot rzuca poduchami! Stuknij go, żeby pluć, albo kopnij z bliska.' },
 ];
 const OPEN_ALL = Q.has('wszystkie'), lvlOpen = n => OPEN_ALL || n === 0 || SAVE.stars[n - 1] > 0, monOpen = k => OPEN_ALL || MONS[k].need === 0 || SAVE.stars[MONS[k].need - 1] > 0;
@@ -173,7 +174,7 @@ function setMonster(k) {
 }
 const newG = () => ({ score:0, done:0, sleep:0, sleepMax:0, asleep:false, won:false, atkCD:0, spitCD:0, roarCD:0, fartCD:0, boost:0, hitT:0, hitB:null, goto:null, gotoT:0, q:[], army:false, armyT:3,
   spawnT:{ tank:0, plane:1.5, hero:3 }, gruntT:5, powT:-9, zooT:-9, snoreT:0, hintT:0,
-  hitAct:null, combo:0, comboT:-9, mega:0, grow:1, fireT:0, floatT:0, wasUp:false, pickT:8, bossT:4 });
+  hitAct:null, combo:0, comboT:-9, mega:0, grow:1, fireT:0, floatT:0, wasUp:false, pickT:4, bossT:4 });
 const later = (sec, fn) => { G.q.push({ t:time + sec, fn }); G.q.sort((a, b) => a.t - b.t); };
 const REACH = () => mon.R + 5;
 // seria szybkich uderzeń: po COMBO_MEGA z rzędu potwór rośnie na chwilę i burzy o piętro więcej
@@ -181,6 +182,7 @@ function comboHit() {
   G.combo = time - G.comboT < 3 ? G.combo + 1 : 1; G.comboT = time; $('combo').textContent = G.combo > 1 ? '×' + G.combo : '';
   if (G.combo >= COMBO_MEGA && G.mega <= 0) { G.mega = MEGA_SEC; G.combo = 0; bigText('MEGA POTWÓR!'); snd('growl', { rate:.45, vol:1 }); toast('Seria! Potwór rośnie! 💪'); }
 }
+const FIRE_POW = 2;
 const power = () => mon.def.pow + (G.mega > 0 ? 1 : 0);
 function addScore(n) { G.score += n; $('score').textContent = G.score; }
 function bigText(msg) { const b = $('big'); b.textContent = msg; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
@@ -208,7 +210,7 @@ function hitTarget(B, power) {
     B.fl -= n; B.cut += n; B.drop = B.cut*FLOOR; o.children.forEach(m => m.geometry.setDrawRange(m.geometry.userData.offs[B.cut], Infinity)); rubble(B, nx, nz, 10); }
   else { B.fl -= n; const u = 1 - B.fl/B.n0;       // przewrotka: coraz bardziej krzywo; rakieta: podskakuje i dymi; balonik: puchnie
     if (B.mode === 'topple') { if (!B.lean) { const dx = B.cx - P.x, dz = B.cz - P.z, ax = Math.abs(dx) > Math.abs(dz); B.dx = ax ? Math.sign(dx) : 0; B.dz = ax ? 0 : Math.sign(dz); B.hw = (ax ? B.x1 - B.x0 : B.z1 - B.z0)/2; } B.lean = .3*u; }
-    else if (B.mode === 'rocket') { B.hopT = .45; snd('boing', { rate:.8 }); } else { B.sqT = 1 + .3*u; snd('wobble'); } }
+    else if (B.mode === 'rocket' || B.mode === 'toss') { B.hopT = .45; snd('boing', { rate:.8 }); } else { B.sqT = 1 + .3*u; snd('wobble'); } }
   addScore(10*n); rubble(B, nx, nz, 4 + 2*n); snd('crunch', { vol:.9, rate:rr(.5, .7) }); snd('thud', { vol:.9, rate:rr(.45, .6) }); comboHit();
   shake = Math.max(shake, .45); G.sleep = Math.max(0, G.sleep - 1.5);
   if ((B.kind === 'bldg' ? B.fl : B.hp) <= 0) collapse(B);
@@ -218,6 +220,8 @@ function collapse(B) {
   if (B.mode === 'flat') { B.sqT = .05; snd('boing', { rate:.6 }); }
   else if (B.mode === 'topple') B.ani = { type:'topple', t:0, th:B.lean, w:.25 };
   else if (B.mode === 'rocket') { B.ani = { type:'rocket', t:0, y:0, vy:0, spin:0 }; snd('whoosh', { rate:.5, vol:1 }); snd('fall', { rate:1.6, vol:.5, delay:.4 }); }
+  else if (B.mode === 'boom') { B.ani = { type:'boom', t:0 }; snd('wobble', { rate:1.6 }); }
+  else if (B.mode === 'toss') { const dx = B.cx - P.x, dz = B.cz - P.z, d = Math.hypot(dx, dz) || 1, v = rr(13, 19); B.ani = { type:'toss', t:0, x:0, y:0, z:0, vx:dx/d*v, vy:rr(34, 42), vz:dz/d*v }; snd('whoosh', { rate:.6, vol:1 }); snd('fall', { vol:.6, delay:.9 }); }
   else if (B.mode === 'balloon') { B.ani = { type:'balloon', t:0, a:Math.atan2(B.cx - P.x, B.cz - P.z) }; snd('fart', { rate:1.9, vol:.9 }); snd('fart', { rate:2.4, vol:.7, delay:.7 }); }
   else if (B.mode === 'pancake') { B.drop += 2; }  // dach siada na ziemi; klocki po lądowaniu
   else if (B.kind !== 'bldg') { B.objs.forEach(q => { q.visible = false; }); const h = Math.min(B.h0, 8); blocksFrom(B, 0, h/2, B.col); blocksFrom(B, h/2, h, B.small ? ROOF : B.col); setCap(B); }
@@ -225,7 +229,7 @@ function collapse(B) {
   for (let i = 0; i < (B.small ? 1 : 3); i++) runner(rr(B.x0, B.x1), rr(B.z0, B.z1), i % 3); sndScream();
   if (!S.ended && !LEVELS[S.lvl].boss && G.done >= LEVELS[S.lvl].goal) winLevel();
 }
-const POWS = { blocks:['BUM!', 'ŁUP!', 'TRACH!'], pancake:['PLASK!', 'BĘC!'], topple:['ŁUBUDU!', 'DOMINO!'], rocket:['ZIUUUU!', '3, 2, 1…'], balloon:['PFFFFT!', 'PRRRT!'], flat:['PLASK!', 'NALEŚNIK!'] };
+const POWS = { blocks:['BUM!', 'ŁUP!', 'TRACH!'], pancake:['PLASK!', 'BĘC!'], topple:['ŁUBUDU!', 'DOMINO!'], rocket:['ZIUUUU!', '3, 2, 1…'], balloon:['PFFFFT!', 'PRRRT!'], boom:['BA-BACH!', 'BUUUM!'], toss:['HOP!', 'ZIUUUU!'], flat:['PLASK!', 'NALEŚNIK!'] };
 // koniec lotu rakiety albo balonika: konfetti i fundament
 function popAway(B, x, y, z) { B.ani = null; B.objs[0].visible = false; confetti(x, y, z, 70); snd('pop', { vol:1, rate:.7 }); snd('star', { delay:.1 }); setCap(B); }
 // wieża leży: rozsypuje się w klocki wzdłuż upadku i przewraca to, na co spadła
@@ -250,6 +254,13 @@ function buildingsStep(dt) {
       if (A.type === 'topple') { A.w += (.6 + 5*A.th)*dt; A.th = th = Math.min(Math.PI/2, A.th + A.w*dt); if (th >= Math.PI/2) { toppleCrash(B); continue; } }
       else if (A.type === 'rocket') { puff(B.cx + rr(-3, 3), Math.max(1, A.y - 2), B.cz + rr(-3, 3), rr(-3, 3), -4, rr(-3, 3), 1.3, rr(5, 9), .95, .8); emit(B.cx + rr(-2, 2), A.y, B.cz + rr(-2, 2), rr(-3, 3), -12, rr(-3, 3), .6, 1, .7, .2, 0);
         if (A.t < .6) { x += rr(-.35, .35); z += rr(-.35, .35); } else { A.vy += 55*dt; A.y += A.vy*dt; A.spin += dt*2.5; } y += A.y; spin = A.spin; if (A.y > 95) { popAway(B, B.cx, A.y + B.h0/2, B.cz); continue; } }
+      else if (A.type === 'boom') { const u = A.t/.4; sxz *= 1 + .3*u*u; sy *= 1 + .12*u*u; x += rr(-.4, .4)*u; z += rr(-.4, .4)*u;      // puchnie i pęka: klocki na wszystkie strony
+        if (u >= 1) { B.ani = null; o.visible = false; setCap(B); blkUp = 2.4; const nf = Math.min(4, Math.ceil(B.h0/FLOOR)); for (let k = 0; k < nf; k++) blocksFrom(Object.assign({}, B, { cx:B.cx + rr(-6, 6) + (B.cx - P.x)*.4, cz:B.cz + rr(-6, 6) + (B.cz - P.z)*.4 }), k*B.h0/nf, (k + 1)*B.h0/nf, k === nf - 1 ? ROOF : B.col); blkUp = 1;
+          confetti(B.cx, B.h0/2, B.cz, 50); for (let i = 0; i < 8; i++) puff(rr(B.x0, B.x1), rr(1, B.h0), rr(B.z0, B.z1), rr(-6, 6), rr(2, 6), rr(-6, 6), 1.5, rr(7, 11), .9, .85); shake = 1.2; snd('thud', { rate:.3, vol:1 }); snd('pop', { rate:.5, vol:1 }); continue; } }
+      else if (A.type === 'toss') { A.vy -= 26*dt; A.x += A.vx*dt; A.y += A.vy*dt; A.z += A.vz*dt; x += A.x; y += A.y; z += A.z; spin = A.t*2.2; tum = A.t*2.6;      // leci łukiem i rozbija się tam, gdzie spadnie
+        if (A.y < 0 && A.vy < 0) { B.ani = null; o.visible = false; setCap(B); const hw = Math.min((B.x1 - B.x0)/2, 7); blocksFrom({ x0:x - hw, x1:x + hw, z0:z - hw, z1:z + hw, cx:B.cx, cz:B.cz }, 0, 4, B.col); blocksFrom({ x0:x - hw, x1:x + hw, z0:z - hw, z1:z + hw, cx:x, cz:z }, 4, 8, ROOF);
+          for (let i = 0; i < 6; i++) puff(x + rr(-5, 5), 1.5, z + rr(-5, 5), rr(-4, 4), 3, rr(-4, 4), 1.5, 9, .85, .85); shake = Math.max(shake, 1); snd('thud', { rate:.35, vol:1 }); snd('crunch', { rate:.4, vol:1 });
+          const hit = BLD.find(Q => !Q.dead && Q !== B && Q.kind !== 'zoo' && x > Q.x0 && x < Q.x1 && z > Q.z0 && z < Q.z1); if (hit) hitTarget(hit, 2); continue; } }
       else { const u = A.t/2.6, r = 16*Math.sqrt(u), a = A.a + A.t*6; x += Math.sin(a)*r + Math.sin(A.a)*18*u; z += Math.cos(a)*r + Math.cos(A.a)*18*u; y += 4 + 22*u + Math.sin(A.t*14)*2.5; sxz *= 1 - u; sy *= 1 - u; spin = A.t*9; tum = Math.sin(A.t*11)*.6;
         puff(x, y + 2, z, 0, 0, 0, .7, 4*(1 - u) + 1, .95, .7); if (u >= 1) { popAway(B, x, y, z); continue; } } }
     o.scale.set(sxz, sy, sxz);
@@ -359,9 +370,9 @@ const PICKS = [{ k:'pepper', ico:'🌶️' }, { k:'balloon', ico:'🎈' }].map(d
   sp.scale.set(8, 8, 1); sp.visible = false; scene.add(sp); return Object.assign(d, { sp, on:false, x:0, z:0 }); });
 const pickLane = lane0(), balloon = mesh(new T.SphereGeometry(1, 16, 12), lam(0xe8402f), 0, 0, 0, scene); balloon.scale.set(4.2, 5, 4.2); balloon.visible = false;
 function picksStep(dt) {
-  if (!S.ended && (G.pickT -= dt) <= 0) { G.pickT = 15; const k = PICKS.filter(q => !q.on), q = k[(Math.random()*k.length) | 0];
-    if (q) { for (let t = 0; t < 40; t++) { trafStart(pickLane); const d = Math.hypot(pickLane.x - P.x, pickLane.z - P.z); if (d > 30 && d < 110) break; } q.on = true; q.x = pickLane.x; q.z = pickLane.z; q.sp.visible = true; } }
-  PICKS.forEach((q, i) => { if (!q.on) return; q.sp.position.set(q.x, 6 + Math.sin(time*3 + i)*1.2, q.z); const s = 8 + Math.sin(time*6 + i)*.8; q.sp.scale.set(s, s, 1);
+  if (!S.ended && (G.pickT -= dt) <= 0) { G.pickT = 14; const k = PICKS.filter(q => !q.on), q = k[(Math.random()*k.length) | 0];
+    if (q) { for (let t = 0; t < 40; t++) { trafStart(pickLane); const d = Math.hypot(pickLane.x - P.x, pickLane.z - P.z); if (d > 25 && d < 70) break; } q.on = true; q.x = pickLane.x; q.z = pickLane.z; q.tgt = { pt:q, kind:'pt', h0:8, dead:false, x0:q.x - .5, x1:q.x + .5, z0:q.z - .5, z1:q.z + .5, cx:q.x, cz:q.z }; if (!G.pickTip) { G.pickTip = true; toast('Coś leży na ulicy! Stuknij to albo wejdź w to ' + q.ico); } q.sp.visible = true; } }
+  PICKS.forEach((q, i) => { if (!q.on) return; q.sp.position.set(q.x, 8 + Math.sin(time*3 + i)*1.2, q.z); const s = 11 + Math.sin(time*6 + i)*1.2; q.sp.scale.set(s, s, 1);
     if (S.ended || Math.hypot(q.x - P.x, q.z - P.z) > mon.R + 3.5) return; q.on = false; q.sp.visible = false; snd('star'); confetti(q.x, 6, q.z, 20);
     if (q.k === 'pepper') { G.fireT = FIRE_SEC; snd('ya'); bigText('OSTRE! 🔥'); toast('Ostra papryczka! Teraz ziejesz ogniem!'); }
     else { G.floatT = FLOAT_SEC; snd('boing', { rate:.7 }); bigText('LECIMY! 🎈'); toast('Balon! Leć nad domami i wyląduj z hukiem!'); } });
@@ -409,7 +420,7 @@ function robotStep(dt) {
   if (d < mon.R*G.grow + 5.5 && e.hurt <= 0 && P.y < 4 && !G.asleep) { if (!mon.a.act) monsterAct(mon, 'kick'); hitFoe(e, true); }
 }
 function robotHit(e, melee) {
-  if (e.hurt > 0 && melee) return; e.hurt = .9; e.hp -= melee ? 2 : 1; e.wob = 1; e.stun = 1.3; addScore(20); snd('boing', { rate:.5, vol:1 }); pow(['BONG!', 'DZYŃ!', 'AUĆ!'], e.x, 12, e.z); G.done = clamp(BOSS_HP - e.hp, 0, BOSS_HP); $('done').textContent = G.done;
+  if (e.hurt > 0) return; e.hurt = melee ? .9 : .6; e.hp -= melee ? 2 : 1; e.wob = 1; e.stun = 1.3; addScore(20); snd('boing', { rate:.5, vol:1 }); pow(['BONG!', 'DZYŃ!', 'AUĆ!'], e.x, 12, e.z); G.done = clamp(BOSS_HP - e.hp, 0, BOSS_HP); $('done').textContent = G.done;
   if (e.hp > 0) return; e.st = 'off'; e.g.visible = false; addScore(e.pts); const bx = { x0:e.x - 3, x1:e.x + 3, z0:e.z - 3, z1:e.z + 3, cx:e.x, cz:e.z }; blocksFrom(bx, 0, 6, GRAY); blocksFrom(bx, 6, 12, ROOF); confetti(e.x, 9, e.z, 60); snd('thud', { rate:.4, vol:1 });
   const c = chutes.find(q => !q.on); if (c) { c.on = true; c.x = e.x; c.y = 12; c.z = e.z; c.g.visible = true; } if (!S.ended) winLevel();
 }
@@ -474,7 +485,7 @@ function sleepSing(v) { if (G.asleep) return; G.sleep = Math.min(100, G.sleep + 
 const slimes = [0, 1, 2, 3, 4, 5].map(() => { const m = mesh(new T.SphereGeometry(1.1, 10, 8), new T.MeshBasicMaterial({ color:0x8ee04a }), 0, 0, 0, scene); m.visible = false; return { on:false, m, e:null, x:0, y:0, z:0 }; });
 const tgtAlive = e => e.B ? !e.B.dead : alive(e);
 function spit(e) {                                 // e: wojsko albo { B, x, y, z } — budynek z daleka
-  if (G.spitCD > 0 || G.asleep || S.ended || !tgtAlive(e)) return; G.spitCD = e.B ? .7 : .38; if (!mon.a.act || mon.a.act === 'flinch') monsterAct(mon, 'spit');
+  if (G.spitCD > 0 || G.asleep || S.ended || !tgtAlive(e)) return; G.spitCD = e.B ? SPIT_B_CD : .38; if (!mon.a.act || mon.a.act === 'flinch') monsterAct(mon, 'spit');
   mon.a.look = wrap(Math.atan2(e.x - P.x, e.z - P.z) - P.h); snd('spit');
   const s = slimes.find(q => !q.on); if (!s) return; mon.g.updateMatrixWorld(true); mon.P.head.localToWorld(tmpV.copy(mon.mouth)); Object.assign(s, { on:true, e, x:tmpV.x, y:tmpV.y, z:tmpV.z }); s.m.visible = true;
 }
@@ -516,7 +527,7 @@ function attack(B, how) {
   G.hitT = monsterAct(mon, act); G.hitAct = act; G.atkCD = MON_ACTS[act][0] + .06; G.hitB = B; snd('whoosh', { vol:.5 }); if (act === 'fire') snd('growl', { rate:1.4, vol:.6 });
 }
 function impact() {
-  const B = G.hitB, act = G.hitAct, pw = power() + (act === 'fire' ? 1 : 0), R = REACH() + .5; G.hitB = null; let any = false;
+  const B = G.hitB, act = G.hitAct, pw = power() + (act === 'fire' ? FIRE_POW : 0), R = REACH() + .5; G.hitB = null; let any = false;
   const fx = P.x + Math.sin(P.h)*(mon.R + 2), fz = P.z + Math.cos(P.h)*(mon.R + 2);
   if (act === 'spin') { BLD.forEach(Q => { if (!Q.dead && Q.kind !== 'zoo' && boxDist(Q, P.x, P.z) <= R + 1.5) { hitTarget(Q, pw); any = true; } });
     foes.forEach(e => { if ((e.type === 'tank' || e.type === 'robot') && alive(e) && Math.hypot(e.x - P.x, e.z - P.z) < R + 5) { hitFoe(e, true); any = true; } });
@@ -542,7 +553,7 @@ function movePlayer(dt) {
   let turn = (keys.left ? 1 : 0) - (keys.right ? 1 : 0), go = (keys.fwd ? 1 : 0) - (keys.back ? .6 : 0);
   if (turn || go) G.goto = null;
   if (G.goto) { const B = G.goto, d = boxDist(B, P.x, P.z), da = wrap(Math.atan2(clamp(P.x, B.x0, B.x1) - P.x, clamp(P.z, B.z0, B.z1) - P.z) - P.h); G.gotoT += dt;
-    if (B.dead || G.gotoT > 14) G.goto = null; else { turn = clamp(da*3, -1, 1); if (d > REACH() - 1.5) go = Math.abs(da) < .9 ? 1 : .15; else if (Math.abs(da) < .6) attack(B); } }
+    if (B.dead || G.gotoT > 14 || (B.pt && !B.pt.on)) G.goto = null; else { turn = clamp(da*3, -1, 1); if (B.pt || d > REACH() - 1.5) go = Math.abs(da) < .9 ? 1 : .15; else if (Math.abs(da) < .6) attack(B); } }
   if (mon.a.act === 'spin' || mon.a.act === 'fire') go *= .2;
   if (mon.a.act === 'roar' || mon.a.act === 'fart' && G.boost <= 0) go = 0;
   P.h = wrap(P.h + turn*mon.def.turn*dt); P.v += (go*mon.def.v*(G.boost > 0 ? 1.8 : 1)*(G.mega > 0 ? 1.15 : 1)*(P.y > 3 ? 1.3 : 1) - P.v)*Math.min(1, dt*5); if (Math.abs(P.v) < .05) P.v = 0;
@@ -556,6 +567,7 @@ function pick(cx, cy) {
   if (best) { spit(best); return; }
   cars.forEach(c => { if (c.st !== 'drive' || Math.hypot(c.x - P.x, c.z - P.z) > EAT_FAR) return; const s = toScreen(c.x, c.y + 1, c.z); if (!s.ok) return; const d = Math.hypot(s.X - cx, s.Y - cy) - 38; if (d < 0 && d < bd) { bd = d; best = c; } });
   if (best) { eatCar(best); return; }
+  const pk = PICKS.find(q => { if (!q.on) return false; const s = toScreen(q.x, 8, q.z); return s.ok && Math.hypot(s.X - cx, s.Y - cy) < 60; }); if (pk) { G.goto = pk.tgt; G.gotoT = 0; return; }
   tmpV.set(cx/innerWidth*2 - 1, -(cy/innerHeight*2 - 1), .5).unproject(camera).sub(camera.position).normalize(); const o = camera.position; let hit = null, ht = 1e9;
   BLD.forEach(B => { if (B.dead) return; const t = rayBox(o.x, o.y, o.z, tmpV.x, tmpV.y, tmpV.z, B, curH(B)); if (t >= 0 && t < ht) { ht = t; hit = B; } });
   const hd = hit ? boxDist(hit, P.x, P.z) : 0;
@@ -639,8 +651,14 @@ function placeMonster(dt) {
   monsterAnim(mon, dt, S.ended ? 0 : P.v/mon.def.v);
   const a = mon.a, su = a.act === 'spin' ? a.at/a.dur : 0; mon.g.position.set(P.x, P.y, P.z); mon.g.rotation.set(0, P.h + Math.PI*2*su*su*(3 - 2*su), 0);
   if (G) { G.grow += ((G.mega > 0 ? MEGA_GROW : 1) - G.grow)*Math.min(1, dt*4); mon.g.scale.setScalar(mon.S*G.grow); }
-  if (a.act === 'fire' && a.at/a.dur > .2 && a.at/a.dur < .85) { mon.g.updateMatrixWorld(true); mon.P.head.localToWorld(tmpV.copy(mon.mouth)); const fx = Math.sin(P.h), fz = Math.cos(P.h);
-    for (let i = 0; i < 7; i++) { const v = rr(16, 30); emit(tmpV.x, tmpV.y, tmpV.z, fx*v + rr(-4, 4), rr(-7, 3), fz*v + rr(-4, 4), rr(.25, .55), 1, rr(.35, .85), .1, -6); } if (Math.random() < .3) puff(tmpV.x + fx*8, tmpV.y - 2, tmpV.z + fz*8, fx*4, 3, fz*4, 1, 5, .4, .6); }
+  if (a.act === 'fire' && a.at/a.dur > .12 && a.at/a.dur < .85) { mon.g.updateMatrixWorld(true); mon.P.head.localToWorld(tmpV.copy(mon.mouth)); const fx = Math.sin(P.h), fz = Math.cos(P.h);
+    const B = G.hitB, ty = B && !B.dead ? Math.min(curH(B)*.5, tmpV.y) : tmpV.y - 3, L = REACH() + 3, dy = (ty - tmpV.y)/L;
+    for (let i = 0; i < 1; i++) { const u = Math.random(), k = rr(.5, 1); puff(tmpV.x + fx*L*u*.3, tmpV.y + dy*L*u*.3, tmpV.z + fz*L*u*.3, fx*L*2.2*k + rr(-7, 7), dy*L*2.2*k + rr(-1, 5), fz*L*2.2*k + rr(-7, 7), rr(.4, .7), rr(4, 8), 1, 1); puffs[(puffNext + puffs.length - 1) % puffs.length].s.material.color.setRGB(1, rr(.35, .85), .08); }
+    for (let i = 0; i < 10; i++) { const v = rr(18, 32); emit(tmpV.x, tmpV.y, tmpV.z, fx*v + rr(-5, 5), dy*v + rr(-4, 4), fz*v + rr(-5, 5), rr(.3, .6), 1, rr(.35, .85), .1, -4); }
+    if (B && !B.dead) { const h = Math.min(curH(B), 22), flame = (x, y, z, sz) => { puff(x, y, z, rr(-1, 1), rr(5, 10), rr(-1, 1), rr(.45, .8), sz, 1, 1); puffs[(puffNext + puffs.length - 1) % puffs.length].s.material.color.setRGB(1, rr(.4, .85), .08); };
+      // płomienie na ścianie od strony potwora i na dachu (w środku bryły nie byłoby ich widać)
+      flame(P.x < B.x0 ? B.x0 - 1 : P.x > B.x1 ? B.x1 + 1 : rr(B.x0, B.x1), rr(1, h), P.z < B.z0 ? B.z0 - 1 : P.z > B.z1 ? B.z1 + 1 : rr(B.z0, B.z1), rr(4, 7)); flame(rr(B.x0, B.x1), h + rr(0, 2), rr(B.z0, B.z1), rr(5, 9));
+      for (let i = 0; i < 6; i++) emit(rr(B.x0 - 1, B.x1 + 1), h + rr(0, 3), rr(B.z0 - 1, B.z1 + 1), rr(-2, 2), rr(4, 10), rr(-2, 2), rr(.4, .8), 1, rr(.4, .8), .1, -3); } }
   if (mon.a.step && Math.abs(P.v) > 1) { sndStep(); shake = Math.max(shake, .1); for (let i = 0; i < 4; i++) emit(P.x + rr(-2, 2), .4, P.z + rr(-2, 2), rr(-3, 3), rr(1, 4), rr(-3, 3), .7, .75, .72, .62, 6); }
   if (G && G.asleep) { if ((G.snoreT -= dt) <= 0) { G.snoreT = 2.5; snd('snore', { vol:.8 }); } if (Math.random() < dt*3) emit(P.x + rr(-2, 2), mon.R*1.5, P.z + rr(-2, 2), rr(-.5, .5), rr(2, 4), rr(-.5, .5), 2.2, .8, .85, 1, -1); }
 }
@@ -653,7 +671,8 @@ function update(dt) {
   placeMonster(dt); buildingsStep(dt); treesStep(); propsStep(dt); pedsStep(dt); runnersStep(dt); carsStep(dt); trainStep(dt); picksStep(dt); foesStep(dt); pillowsStep(dt); slimeStep(dt); debrisStep(dt); blocksStep(dt);
   marker.visible = !!G.goto; if (G.goto) { marker.position.set(G.goto.cx, curH(G.goto) + 5 + Math.sin(time*5)*.8, G.goto.cz); marker.rotation.y = time*3; }
   if ((hudT -= dt) <= 0) { hudT = .15; const s = G.sleep, i = $('sleepBar').firstElementChild; i.style.width = s + '%'; i.style.background = s < 40 ? '#3fa64a' : s < 75 ? '#f2a81f' : '#8e4fc2';
-    $('sleepIco').textContent = s < 40 ? '😀' : s < 75 ? '🥱' : '😪'; $('sleepBox').classList.toggle('low', s >= 75); if (time - G.comboT > 3 && G.combo) { G.combo = 0; $('combo').textContent = ''; } }
+    $('sleepIco').textContent = s < 40 ? '😀' : s < 75 ? '🥱' : '😪'; $('sleepBox').classList.toggle('low', s >= 75); if (time - G.comboT > 3 && G.combo) { G.combo = 0; $('combo').textContent = ''; }
+    const bf = (G.fireT > 0 ? '🔥' + Math.ceil(G.fireT) : '') + (G.floatT > 0 ? ' 🎈' + Math.ceil(G.floatT) : '') + (G.mega > 0 ? ' 💪' + Math.ceil(G.mega) : ''); $('buff').textContent = bf; $('buff').hidden = !bf; }
 }
 function ambient(dt, now) {
   updateBirds(now, birds); turbines.forEach(t => { t.rotation.z += dt*.9; }); TOWN.spinners.forEach(s => { s.m.rotation[s.ax] += dt*s.sp; }); for (let k = 0; k < anims.length; k++) anims[k](now);
