@@ -155,13 +155,13 @@ const MONS = {
   rex:{ name:'Rex', ico:'🦖', sub:'gryzie po 2 piętra', v:11.5, turn:1.8, pow:2, act:'bite', need:2 },
   tri:{ name:'Trójróg', ico:'🦏', sub:'taran: 3 piętra', v:8.5, turn:1.6, pow:3, act:'ram', need:4 },
 };
-const COMBO_MEGA = 6, MEGA_SEC = 9, MEGA_GROW = 1.35, FIRE_SEC = 12, FLOAT_SEC = 7, FLOAT_Y = 20, SPIT_NEAR = 40, SPIT_FAR = 140, EAT_FAR = 45, BOSS_HP = 20, SPIT_B_CD = 1.2;
+const COMBO_MEGA = 6, MEGA_SEC = 9, MEGA_GROW = 1.35, FIRE_SEC = 12, FLOAT_SEC = 7, FLOAT_Y = 20, SPIT_NEAR = 40, SPIT_FAR = 140, EAT_FAR = 45, BOSS_HP = 16, PIL_TANK = 11, PIL_PLANE = 10, PIL_ROBOT = 17, SING = 3.2, SPIT_B_CD = 1.2;
 const LEVELS = [
-  { name:'Śniadanie', goal:12, tanks:0, planes:0, heroes:0, wx:'sun', tip:'Stuknij dom, a potwór go zburzy!' },
-  { name:'Czołgi', goal:18, tanks:4, planes:0, heroes:0, wx:'gold', tip:'Czołgi strzelają poduszkami. Stuknij czołg, żeby go opluć!' },
-  { name:'Samoloty', goal:24, tanks:3, planes:2, heroes:0, wx:'cloud', tip:'Samoloty zrzucają poduszki. Stuknij samolot!' },
-  { name:'Bohaterowie', goal:30, tanks:3, planes:2, heroes:2, wx:'night', tip:'Bohaterowie śpiewają kołysanki. Stuknij ich albo zarycz!' },
-  { name:'Wielki finał', goal:36, tanks:4, planes:3, heroes:3, wx:'sun', tip:'Wszyscy naraz! Rycz, pluj i burz!' },
+  { name:'Śniadanie', goal:8, tanks:0, planes:0, heroes:0, wx:'sun', tip:'Stuknij dom, a potwór go zburzy!' },
+  { name:'Czołgi', goal:13, tanks:4, planes:0, heroes:0, wx:'gold', tip:'Czołgi strzelają poduszkami. Stuknij czołg, żeby go opluć!' },
+  { name:'Samoloty', goal:17, tanks:3, planes:2, heroes:0, wx:'cloud', tip:'Samoloty zrzucają poduszki. Stuknij samolot!' },
+  { name:'Bohaterowie', goal:21, tanks:3, planes:2, heroes:2, wx:'night', tip:'Bohaterowie śpiewają kołysanki. Stuknij ich albo zarycz!' },
+  { name:'Wielki finał', goal:26, tanks:4, planes:3, heroes:3, wx:'sun', tip:'Wszyscy naraz! Rycz, pluj i burz!' },
   { name:'Robot', goal:BOSS_HP, tanks:1, planes:1, heroes:0, wx:'gold', boss:true, tip:'Wielki robot rzuca poduchami! Stuknij go, żeby pluć, albo kopnij z bliska.' },
 ];
 const OPEN_ALL = Q.has('wszystkie'), lvlOpen = n => OPEN_ALL || n === 0 || SAVE.stars[n - 1] > 0, monOpen = k => OPEN_ALL || MONS[k].need === 0 || SAVE.stars[MONS[k].need - 1] > 0;
@@ -416,7 +416,7 @@ function robotStep(dt) {
   const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz), go = e.stun > 0 || d < 36 ? 0 : d > 70 ? 14 : 7; e.stun -= dt; e.hurt -= dt; e.wob *= Math.exp(-dt*3); e.thr = Math.max(0, e.thr - dt/.7);
   trafMove(e, go, dt, P); const face = go ? e.h : Math.atan2(dx, dz); e.g.rotation.set(0, e.g.rotation.y + wrap(face - e.g.rotation.y)*Math.min(1, dt*3), Math.sin(time*14)*.12*e.wob); e.g.position.set(e.x, Math.abs(Math.sin(time*5))*(go ? .35 : 0), e.z);
   e.m.legs.forEach((l, i) => { l.rotation.x = go ? Math.sin(time*5 + i*Math.PI)*.4 : 0; }); e.m.arms.forEach((a, i) => { a.rotation.x = -2.7*Math.sin(Math.PI*e.thr)*(i ? 1 : .3) + (go ? Math.sin(time*5 + (1 - i)*Math.PI)*.3 : 0); }); e.m.head.rotation.y = Math.sin(time*1.3)*.3;
-  if (!go && e.stun <= 0 && !S.ended && d < 70 && (e.cd -= dt) <= 0) { e.cd = 2.8; e.thr = 1; lob(e.x + Math.sin(e.g.rotation.y)*3, 13, e.z + Math.cos(e.g.rotation.y)*3, 13, 2.8); }
+  if (!go && e.stun <= 0 && !S.ended && d < 70 && (e.cd -= dt) <= 0) { e.cd = 2.8; e.thr = 1; lob(e.x + Math.sin(e.g.rotation.y)*3, 13, e.z + Math.cos(e.g.rotation.y)*3, PIL_ROBOT, 2.8); }
   if (d < mon.R*G.grow + 5.5 && e.hurt <= 0 && P.y < 4 && !G.asleep) { if (!mon.a.act) monsterAct(mon, 'kick'); hitFoe(e, true); }
 }
 function robotHit(e, melee) {
@@ -457,14 +457,14 @@ function foesStep(dt) {
       if (d < mon.R*G.grow + 3.2 && !G.asleep && P.y < 4) { const stomp = Math.random() < .5; if (!mon.a.act) monsterAct(mon, stomp ? 'stomp' : 'kick'); hitFoe(e, stomp ? 'flat' : true); continue; }
       trafMove(e, blockedAhead(e) ? 0 : run ? 11 : d < 42 ? 0 : d > 90 ? 15 : 8, dt, P); e.g.rotation.set(0, e.h, 0);
       e.m.turret.rotation.y += wrap(Math.atan2(dx, dz) - e.h - e.m.turret.rotation.y)*Math.min(1, dt*3);
-      if (!run && !S.ended && d < 75 && (e.cd -= dt) <= 0) { e.cd = rr(3, 4.4); e.m.turret.localToWorld(tmpV.copy(e.m.muzzle)); lob(tmpV.x, tmpV.y, tmpV.z, 7); feathers(tmpV.x, tmpV.y, tmpV.z, 4); } }
+      if (!run && !S.ended && d < 75 && (e.cd -= dt) <= 0) { e.cd = rr(3, 4.4); e.m.turret.localToWorld(tmpV.copy(e.m.muzzle)); lob(tmpV.x, tmpV.y, tmpV.z, PIL_TANK); feathers(tmpV.x, tmpV.y, tmpV.z, 4); } }
     else if (e.st === 'flip') { e.vy -= 26*dt;  e.x += e.vx*dt; e.y += e.vy*dt; e.z += e.vz*dt; e.g.rotation.z += dt*7;
       if (e.y <= 0 && e.vy < 0) { e.y = 0; e.st = 'dead'; e.t = 3.2; e.flat = false; e.g.rotation.z = Math.PI; snd('thud', { rate:.8 }); shake = Math.max(shake, .25); runner(e.x + 2, e.z, 3); runner(e.x - 2, e.z, 3); for (let i = 0; i < 3; i++) puff(e.x + rr(-2, 2), 1, e.z + rr(-2, 2), rr(-1, 1), 2, rr(-1, 1), 1.2, 4, .85, .8); } }
     else if (e.st === 'dead') { e.t -= dt; e.g.rotation.y = e.h + Math.sin(time*9)*.05*e.t; if (e.t <= 0) { e.st = 'off'; e.g.visible = false; feathers(e.x, 2, e.z, 20); snd('pop'); } }
     e.g.position.set(e.x, e.st === 'dead' ? (e.flat ? 0 : 3.6) : e.y + (e.st === 'flip' ? 1.5 : 0), e.z); }
   robotStep(dt);
   for (let n = 0; n < planes.length; n++) { const e = planes[n]; if (e.st === 'off') continue; const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz); let turn = 0;
-    if (e.st === 'fly') { if (e.run) { turn = clamp(wrap(Math.atan2(dx, dz) - e.h)*2, -1, 1); if (d < 10 && !S.ended) { e.run = false; e.t = 2.6; pillow(e.x, e.y - 2, e.z, Math.sin(e.h)*8, 0, Math.cos(e.h)*8, 6); snd('whoosh', { vol:.6 }); } } else if ((e.t -= dt) <= 0) e.run = true;
+    if (e.st === 'fly') { if (e.run) { turn = clamp(wrap(Math.atan2(dx, dz) - e.h)*2, -1, 1); if (d < 10 && !S.ended) { e.run = false; e.t = 2.6; pillow(e.x, e.y - 2, e.z, Math.sin(e.h)*8, 0, Math.cos(e.h)*8, PIL_PLANE); snd('whoosh', { vol:.6 }); } } else if ((e.t -= dt) <= 0) e.run = true;
       e.h = wrap(e.h + turn*1.2*dt); e.x += Math.sin(e.h)*26*dt; e.z += Math.cos(e.h)*26*dt; e.y += (PLANE_Y + Math.sin(time*.7 + n*2)*2 - e.y)*Math.min(1, dt); e.bank += (-turn*.6 - e.bank)*Math.min(1, dt*3); e.g.rotation.set(0, e.h, e.bank); }
     else { e.h += dt*3; e.y -= 11*dt; e.x += Math.sin(e.h)*14*dt; e.z += Math.cos(e.h)*14*dt; e.g.rotation.set(.5, e.h, time*6); if (Math.random() < .5) emit(e.x, e.y, e.z, rr(-2, 2), rr(0, 3), rr(-2, 2), 1, 1, 1, 1, 2);
       if (e.y < 2.5) { e.st = 'off'; e.g.visible = false; feathers(e.x, 2, e.z, 30); snd('boing'); for (let i = 0; i < 3; i++) puff(e.x + rr(-2, 2), 1.5, e.z + rr(-2, 2), rr(-1, 1), 2, rr(-1, 1), 1.3, 5, .95, .8); } }
@@ -472,7 +472,7 @@ function foesStep(dt) {
   for (let n = 0; n < heroes.length; n++) { const e = heroes[n]; if (e.st === 'off') continue; let fx = e.vx, fz = e.vz;
     if (e.st === 'in') { e.a += dt*1.5*(e.k % 2 ? 1 : -1); const tx = P.x + Math.sin(e.a)*(mon.R + 7), tz = P.z + Math.cos(e.a)*(mon.R + 7), ty = mon.H*.8 + Math.sin(time*2 + e.k*2)*1.6, dx = tx - e.x, dy = ty - e.y, dz = tz - e.z, d = Math.hypot(dx, dy, dz) || 1, v = Math.min(45, d*3);
       e.x += dx/d*v*dt; e.y += dy/d*v*dt; e.z += dz/d*v*dt; fx = d > 6 ? dx : Math.cos(e.a)*(e.k % 2 ? 1 : -1); fz = d > 6 ? dz : -Math.sin(e.a)*(e.k % 2 ? 1 : -1); e.g.rotation.set(0, Math.atan2(fx, fz), 0);
-      if (d < 9 && !S.ended) { sleepSing(dt*2.2); sndSing(); if (Math.random() < dt*5) emit(e.x, e.y + 1, e.z, rr(-1, 1), rr(2, 4), rr(-1, 1), 1.6, 1, .85, .3, -1); } }
+      if (d < 9 && !S.ended) { sleepSing(dt*SING); sndSing(); if (Math.random() < dt*5) emit(e.x, e.y + 1, e.z, rr(-1, 1), rr(2, 4), rr(-1, 1), 1.6, 1, .85, .3, -1); } }
     else { e.t -= dt; e.vy -= (e.st === 'dizzy' ? 6 : 0)*dt; e.x += e.vx*dt; e.y = Math.max(4, e.y + e.vy*dt); e.z += e.vz*dt; e.g.rotation.set(time*9, Math.atan2(fx, fz), time*7); const k = Math.exp(-dt*(e.st === 'dizzy' ? 1.6 : 0)); e.vx *= k; e.vz *= k;
       if (e.st === 'away' && Math.random() < .6) emit(e.x, e.y, e.z, rr(-2, 2), rr(-2, 2), rr(-2, 2), .9, 1, .9, .3, 0);
       if (e.t <= 0) { if (e.st === 'dizzy') e.st = 'in'; else { e.st = 'off'; e.g.visible = false; snd('star'); } } }
