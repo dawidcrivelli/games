@@ -1,7 +1,7 @@
 // Galeria: co pokazać. Model budowany w ukrytej ramce z grą `gra` (jej silnik, materiały),
 // `js` = wyrażenie zwracające Object3D, {g|root}, geometrię albo tablicę. `typ` grupuje warianty obok siebie.
 // kategoria → plik z modelami (podpis w galerii); inny plik dla wariantu: `plik` we wpisie
-const KAT_PLIK = { 'zwierzęta': 'models/animals.js', ogródek: 'models/plants.js', pozy: 'models/animals.js', morze: 'models/sea.js', ludzie: 'models/people.js', pojazdy: 'models/cars.js', rolnicze: 'models/farm.js', 'pociągi': 'models/trains.js', piraci: 'models/pirates.js', statki: 'models/ships.js', 'broń': 'models/weapons.js', bryki: 'models/wild-cars.js', trasy: 'bryki/tracks.js', pacjenci: 'klinika/patients.js', anatomia: 'models/anatomy.js' };
+const KAT_PLIK = { owady: 'models/insects.js', 'łąka z bliska': 'models/flowers.js', plaster: 'models/honeycomb.js', 'zwierzęta': 'models/animals.js', ogródek: 'models/plants.js', pozy: 'models/animals.js', morze: 'models/sea.js', ludzie: 'models/people.js', pojazdy: 'models/cars.js', rolnicze: 'models/farm.js', 'pociągi': 'models/trains.js', piraci: 'models/pirates.js', statki: 'models/ships.js', 'broń': 'models/weapons.js', bryki: 'models/wild-cars.js', trasy: 'bryki/tracks.js', pacjenci: 'klinika/patients.js', anatomia: 'models/anatomy.js' };
 const KATEGORIE = Object.keys(KAT_PLIK);
 const ZOO = [['słoń', 'elephant'], ['żyrafa', 'giraffe'], ['zebra', 'zebra'], ['hipopotam', 'hippo'], ['krokodyl', 'crocodile'],
   ['lew', 'lion'], ['tygrys', 'tiger'], ['panda', 'panda'], ['pingwin', 'penguin'], ['kangur', 'kangaroo']];
@@ -10,6 +10,10 @@ const MORZE = [['delfin', 'Dolphin'], ['wieloryb', 'Whale'], ['rekin', 'Shark'],
 
 const MODELE = [
   ...ZOO.map(([typ, f]) => ({ kat: 'zwierzęta', typ, gra: 'pralnia', js: `ZOO.MK.${f}()` })),
+  ...[['pszczoła', 'bee({ fur: 12 }).g'], ['szerszeń', 'hornet({ fur: 6 }).g'], ['biedronka', 'ladybug()'], ['motyl', 'butterfly(0xff8a2a)'], ...[1, 2, 3, 4, 5].map(n => ['czapka pszczoły', `hat(${n})`])].map(([typ, f]) => ({ kat: 'owady', typ, gra: 'pszczoly', js: `INSECTS.${f}` })),
+  ...[['poppy', '0xff3a2c'], ['corn', '0x3f74ff'], ['cosmos', '0xff58b0'], ['sun', '0xffcf1e'], ['daisy', '0xffffff']].map(([k, c]) => ({ kat: 'łąka z bliska', typ: k, gra: 'pszczoly', js: `FLOWERS.tall('${k}', ${c}, 2.8).g` })),
+  { kat: 'łąka z bliska', typ: 'muchomor', gra: 'pszczoly', js: 'FLOWERS.mushroom(1.5, 3)' }, { kat: 'łąka z bliska', typ: 'kamień', gra: 'pszczoly', js: 'FLOWERS.rock(2)' },
+  { kat: 'plaster', typ: 'ul', gra: 'pszczoly', js: 'COMB.skep()' }, { kat: 'plaster', typ: 'kropla miodu', gra: 'pszczoly', js: 'COMB.drop(1)' },
   // pozy z ZOO.pose — te same dla wszystkich gier
   ...['rear', 'pounce', 'crouch', 'swipe', 'headbutt', 'kick', 'hurt', 'dizzy', 'cheer', 'sit'].flatMap(pz => ['lion', 'elephant', 'kangaroo', 'penguin']
     .map(f => ({ kat: 'pozy', typ: pz, gra: 'pralnia', js: `(() => { const a = ZOO.MK.${f}(); ZOO.pose(a, '${pz}'); ZOO.anim(a, 1); ZOO.anim(a, 1); return a; })()` }))),

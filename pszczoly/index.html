@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Pszczółki! Dzień w ulu</title>
+<meta name="claude:search" content="Gra 3D po polsku dla dzieci około 6 lat o życiu pszczół, na telefon poziomo. Pięć poziomów: taniec pszczół (powtarzanie ruchów), lot nad łąką za smugą zapachu, picie nektaru z wielkiego kwiatu, układanie kolorowego miodu w plastrze i obrona ula przed szerszeniem. Ciepły, świecący ul, słoneczna łąka, strzałki i palec, lektor, cykl dni z rosnącą trudnością.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐝</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<style>
+/* Klimat: lepki złoty miód na ciemnym wosku; guziki jak krople, poziomy jak komórki plastra */
+:root{--ink:#4a2408;--wax:#ffeec2;--wax2:#ffd98a;--honey:#ffb21e;--amber:#e87d0c;--edge:#a84e08;--font:"Baloo 2","Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;
+  --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;background:#3a1804;font:600 17px/1.25 var(--font);color:var(--ink);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:none}
+button:focus-visible{outline:4px solid #fff;outline-offset:3px}
+.btn{display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 36% 26%,#fff3c0 0 9%,#ffd24a 24%,var(--honey) 52%,var(--amber));box-shadow:0 5px 0 var(--edge),0 10px 18px rgba(60,20,0,.4),inset 0 -6px 12px rgba(190,70,0,.35);color:var(--ink)}
+.btn:active,.btn.on{transform:translateY(4px);box-shadow:0 1px 0 var(--edge),0 3px 8px rgba(60,20,0,.4),inset 0 4px 10px rgba(190,70,0,.45)}
+.btn svg{width:54%;height:54%}
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none}#hud button{pointer-events:auto}
+#goal{position:absolute;left:calc(12px + var(--sl));top:calc(8px + var(--st));display:flex;align-items:center;gap:3px;min-height:42px;padding:4px 12px;border-radius:22px;background:rgba(255,238,194,.9);box-shadow:0 3px 0 rgba(168,78,8,.75)}
+#goal:empty{display:none}#goal span{display:grid;filter:grayscale(1) opacity(.32);transition:filter .3s}#goal span.on{filter:none;animation:pop .45s}
+.bar{width:clamp(110px,20vw,190px);height:18px;border-radius:10px;background:rgba(120,60,0,.25);overflow:hidden;margin-left:5px}.bar i{display:block;height:100%;border-radius:10px;background:linear-gradient(#ffe07a,#ffae1a 55%,#ef8a0c);transition:width .3s}
+@keyframes pop{40%{transform:scale(1.5) rotate(12deg)}}
+.cor{position:absolute;right:calc(12px + var(--sr));top:calc(8px + var(--st))}.cor .btn{width:48px;height:48px}
+#pad{position:absolute;left:calc(14px + var(--sl));bottom:calc(14px + var(--sb));--k:clamp(58px,17.5vmin,86px);display:grid;gap:5px;grid-template:repeat(3,var(--k))/repeat(3,var(--k))}
+#joy{position:absolute;left:var(--sl);bottom:var(--sb);width:clamp(176px,52vmin,250px);height:clamp(176px,52vmin,250px);display:grid;place-items:center;pointer-events:auto;touch-action:none}#joy[hidden]{display:none}
+#joy i{grid-area:1/1;width:76%;height:76%;border-radius:50%;background:radial-gradient(circle,rgba(255,240,190,.16) 40%,rgba(255,214,110,.42));border:4px solid rgba(255,236,180,.85);box-shadow:0 3px 12px rgba(60,20,0,.35)}
+#joy .knob{grid-area:1/1;width:38%;height:38%;transform:none;transition:transform .14s;will-change:transform}#joy.on .knob{transition:none}
+#pad .btn{width:var(--k);height:var(--k)}#pU{grid-area:1/2}#pL{grid-area:2/1}#pR{grid-area:2/3}#pD{grid-area:3/2}
+.hint{animation:hint .45s ease-in-out infinite alternate;z-index:1}@keyframes hint{to{transform:scale(1.18);filter:brightness(1.25) drop-shadow(0 0 14px #fff3a0)}}
+#bBzz{position:absolute;right:calc(18px + var(--sr));bottom:calc(20px + var(--sb));width:clamp(84px,25vmin,118px);height:clamp(84px,25vmin,118px);font:800 clamp(20px,6.4vmin,28px)/1 var(--font)}
+#pots{position:absolute;left:calc(16px + var(--sl));top:54%;transform:translateY(-50%);display:flex;flex-direction:column;gap:clamp(6px,2.6vh,14px)}
+.pot{width:clamp(70px,21vh,92px);height:clamp(70px,21vh,92px);display:grid;place-items:center;border-radius:30% 30% 46% 46%;background:linear-gradient(#ffe9b4,#e3a04a);box-shadow:0 5px 0 var(--edge),0 9px 16px rgba(50,15,0,.5);position:relative}
+.pot svg{height:74%;width:auto}.pot.on{outline:5px solid #fff;outline-offset:2px;transform:scale(1.1)}.pot.done{opacity:.5}.pot.done::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;font:800 52px/1 var(--font);color:#fff;text-shadow:0 3px 0 #3a8a1a,0 0 8px #2a6a10}
+#say{position:absolute;left:50%;bottom:calc(10px + var(--sb));transform:translate(-50%,14px);max-width:min(48vw,520px);padding:7px 18px;border-radius:20px;background:rgba(255,238,194,.94);font-size:clamp(15px,4.4vh,20px);text-align:center;text-wrap:balance;opacity:0;transition:.25s;box-shadow:0 3px 0 rgba(168,78,8,.75)}#say.on{opacity:1;transform:translate(-50%,0)}#say.top{bottom:auto;top:calc(8px + var(--st));max-width:min(56vw,620px)}
+.ban{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);font:800 clamp(38px,13vh,74px)/1 var(--font);white-space:nowrap;color:#ffd23f;-webkit-text-stroke:7px var(--ink);paint-order:stroke fill;animation:ban 1.5s both}
+@keyframes ban{0%{transform:translate(-50%,-50%) scale(.2);opacity:0}18%{transform:translate(-50%,-50%) scale(1.15);opacity:1}28%,72%{transform:translate(-50%,-50%) scale(1);opacity:1}100%{transform:translate(-50%,-110%);opacity:0}}
+#bubble{position:absolute;width:clamp(60px,18vh,84px);height:clamp(60px,18vh,84px);margin:calc(clamp(60px,18vh,84px)/-2);border-radius:50%;display:grid;place-items:center;border:5px solid #fff;color:#fff;box-shadow:0 0 30px rgba(255,220,120,.9);animation:bub .25s}#bubble svg{width:62%;height:62%}@keyframes bub{from{transform:scale(.2)}}
+#need{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:5px;padding:3px 12px;border-radius:20px;background:rgba(255,255,255,.92);border:3px solid #e2501c;font-size:22px;white-space:nowrap}#need.ok{border-color:#3aa82a;background:#e6ffd0;animation:hint .4s infinite alternate}
+#need.ok{transform:translate(-50%,-50%);animation:none}
+#fade{position:fixed;inset:0;background:#ffc23a;pointer-events:none;opacity:0}#fade.on{animation:fade .9s ease-out}@keyframes fade{from{opacity:1}}
+/* ---------- menu, koniec, pauza ---------- */
+.scr{position:fixed;inset:0;display:grid;place-items:center;padding:calc(10px + var(--st)) calc(14px + var(--sr)) calc(10px + var(--sb)) calc(14px + var(--sl))}
+#menu{justify-items:end}#menu .in{width:min(62vw,640px);display:flex;flex-direction:column;align-items:center;gap:clamp(6px,2.4vh,18px)}
+h1{margin:0;font:800 clamp(44px,17vh,96px)/.86 var(--font);color:#ffd23f;-webkit-text-stroke:10px #5a2a06;paint-order:stroke fill;text-align:center;letter-spacing:-.01em;filter:drop-shadow(0 6px 0 #5a2a06)}
+#dayN{font:800 clamp(16px,5vh,24px)/1 var(--font);color:#ffeec2;text-shadow:0 2px 6px #3a1600,0 0 2px #3a1600}
+#levels{display:flex;justify-content:center;--h:clamp(74px,min(25vh,11.6vw),120px)}
+.hex{position:relative;width:calc(var(--h)*.92);height:var(--h);margin:0 1px;display:grid;place-items:center;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:#8a4206}
+.hex::before{content:"";position:absolute;inset:4px;clip-path:inherit;background:linear-gradient(165deg,#fff0b8,#ffc93c 45%,#f0930f)}
+.hex span{position:relative;display:grid;transform:translateY(-7%)}.hex span svg{width:calc(var(--h)*.42);height:calc(var(--h)*.42)}.hex em{position:absolute;bottom:15%;display:flex}.hex em svg{width:calc(var(--h)*.15);height:calc(var(--h)*.15)}
+.hex:nth-child(even){transform:translateY(16%)}.hex.cur{animation:cur .8s ease-in-out infinite alternate}.hex:nth-child(even).cur{animation-name:cur2}@keyframes cur{to{transform:scale(1.1)}}@keyframes cur2{from{transform:translateY(16%)}to{transform:translateY(16%) scale(1.1)}}
+.hex.lock::before{background:linear-gradient(165deg,#c99a5a,#8f5a22)}.hex.lock span{filter:grayscale(.9) opacity(.45)}.hex.no{animation:no .35s}@keyframes no{25%{translate:-7px}75%{translate:7px}}
+.row{display:flex;align-items:center;gap:clamp(14px,3vw,26px)}#menu .row{margin-top:clamp(8px,3.4vh,24px)}
+.big{width:clamp(82px,25vh,128px);height:clamp(82px,25vh,128px)}.mid{width:clamp(54px,15vh,70px);height:clamp(54px,15vh,70px)}
+#end,#pause{background:radial-gradient(circle,rgba(255,190,60,.15),rgba(70,26,0,.62))}
+.card{width:min(560px,86vw);padding:clamp(10px,3.6vh,24px) 24px clamp(12px,4vh,24px);border-radius:30px;background:linear-gradient(#fff6da,#ffdf96);box-shadow:0 7px 0 var(--edge),0 20px 44px rgba(50,15,0,.5);display:flex;flex-direction:column;align-items:center;gap:clamp(5px,2vh,14px);text-align:center}
+.card h2{margin:0;font:800 clamp(28px,9.5vh,48px)/1 var(--font);color:#c85a04}#stars{display:flex}#stars svg{width:clamp(50px,17vh,82px);height:clamp(50px,17vh,82px);animation:star .5s both}#stars svg:nth-child(2){animation-delay:.2s;margin-top:-8px}#stars svg:nth-child(3){animation-delay:.4s}@keyframes star{from{transform:scale(0) rotate(-90deg)}60%{transform:scale(1.25)}}
+#fact{margin:0;font-size:clamp(15px,4.7vh,20px);text-wrap:balance}#gift{font-weight:800;color:#b3247a}
+#err,#load{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;font-size:22px;background:#ffc23a}#err{display:none}
+body.test #fade,body.test .ban{display:none}body.test *{animation-duration:.01s!important;transition-duration:.01s!important}
+@media (prefers-reduced-motion:reduce){.hex.cur,.hint{animation:none}.hint{outline:5px solid #fff}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" hidden>
+  <div id="goal"></div>
+  <div class="cor"><button class="btn" id="bPause" aria-label="Przerwa"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg></button></div>
+  <div id="pad" hidden><button class="btn" id="pU" aria-label="Do przodu"></button><button class="btn" id="pL" aria-label="W lewo"></button><button class="btn" id="pR" aria-label="W prawo"></button><button class="btn" id="pD" aria-label="Do tyłu"></button></div>
+  <div id="joy" hidden aria-label="Gałka lotu"><i></i><div class="btn knob"></div></div>
+  <button class="btn" id="bBzz" hidden aria-label="Bzyknij">Bzzz!</button>
+  <div id="pots" hidden></div><div id="bubble" hidden></div><div id="need" hidden></div><div id="say" role="status"></div>
+</div>
+<div id="menu" class="scr"><div class="in">
+  <h1>Pszczółki!</h1>
+  <div id="levels"></div>
+  <div class="row"><button class="btn mid" id="bGames" aria-label="Inne gry"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5.500v-5.500h-5V20H4Z" fill="currentColor"/></svg></button><button class="btn big" id="bGo" aria-label="Graj"><svg viewBox="0 0 24 24"><path d="M7.500 4.500v15l12-7.500Z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg></button><button class="btn mid" id="bSnd" aria-label="Dźwięk"></button><span id="dayN"></span></div>
+</div></div>
+<div id="end" class="scr" hidden><div class="card"><h2 id="endT"></h2><div id="stars"></div><div id="gift" hidden></div><p id="fact"></p>
+  <div class="row"><button class="btn mid" id="bHome" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M12 2.500 20.500 7.200v9.600L12 21.500 3.500 16.800V7.200Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg></button><button class="btn big" id="bNext" aria-label="Dalej"><svg viewBox="0 0 24 24"><path d="M7.500 4.500v15l12-7.500Z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg></button><button class="btn mid" id="bAgain" aria-label="Jeszcze raz"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.200-5.100M19 3v5h-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div></div>
+<div id="pause" class="scr" hidden><div class="card"><h2>Przerwa</h2><div class="row"><button class="btn mid" id="bHome2" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M12 2.500 20.500 7.200v9.600L12 21.500 3.500 16.800V7.200Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg></button><button class="btn big" id="bResume" aria-label="Graj dalej"><svg viewBox="0 0 24 24"><path d="M7.500 4.500v15l12-7.500Z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg></button><button class="btn mid" id="bSnd2" aria-label="Dźwięk"></button></div></div></div>
+<div id="fade"></div>
+<div id="load">Budzimy pszczółki…</div>
+<div id="err">Ta gra potrzebuje przeglądarki z grafiką 3D (WebGL).</div>
+<script>
+const AR = r => `<svg viewBox="0 0 24 24" style="transform:rotate(${r}deg)"><path d="M12 3.500 20.500 13H15.500v7.500h-7V13H3.500Z" fill="currentColor" stroke="currentColor" stroke-width="2.400" stroke-linejoin="round"/></svg>`, ARROW = { up: AR(0), right: AR(90), down: AR(180), left: AR(270) };
+for (const [i, k] of [['pU', 'up'], ['pR', 'right'], ['pD', 'down'], ['pL', 'left']]) document.getElementById(i).innerHTML = ARROW[k];
+const SVG_SND = '<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L13 19V5L7.500 9.500Z" fill="currentColor"/><path d="M16 8.500a5 5 0 0 1 0 7M18.500 6a8.500 8.500 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"/></svg>', SVG_MUTE = '<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L13 19V5L7.500 9.500Z" fill="currentColor"/><path d="m16.500 9.500 5 5m0-5-5 5" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/></svg>';
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../lib/3d/three.js"></script>
+<script src="../lib/common/math.js"></script>
+<script src="../lib/common/noise.js"></script>
+<script src="../lib/common/dom.js"></script>
+<script src="../lib/common/random.js"></script>
+<script src="../lib/common/angle.js"></script>
+<script src="../lib/ui/controls.js"></script>
+<script src="../lib/input/joystick.js"></script>
+<script src="../lib/3d/shapes.js"></script>
+<script src="../lib/3d/vertex-color.js"></script>
+<script src="../lib/3d/particles.js"></script>
+<script src="../lib/3d/view.js"></script>
+<script src="../lib/3d/post.js"></script>
+<script src="../lib/3d/glow.js"></script>
+<script src="../lib/audio/synth.js"></script>
+<script src="../lib/audio/critters.js"></script>
+<script src="../lib/audio/speech.js"></script>
+<script src="../lib/audio/songplayer.js"></script>
+<script src="../lib/audio/songs.js"></script>
+<script src="../models/insects.js"></script>
+<script src="../models/flowers.js"></script>
+<script src="../models/honeycomb.js"></script>
+<script src="../lib/common/screen.js"></script>
+<script src="core.js"></script>
+<script src="dzwieki.js"></script>
+<script src="swiaty.js"></script>
+<script src="taniec.js"></script>
+<script src="lot.js"></script>
+<script src="kwiat.js"></script>
+<script src="plaster.js"></script>
+<script src="obrona.js"></script>
+<script src="main.js"></script>
+<script>obrotInit()</script>
+</body>
+</html>
