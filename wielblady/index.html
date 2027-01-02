@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Szybciej, wielbłądy!</title>
+<meta name="claude:search" content="Gra 3D po polsku: wyścig wielbłądów wokół złotej piramidy i zakłady na żywo. Wielbłądy biegną same: sprinty, drzemki, strajki, plucie, wskakiwanie na gapę, burze piaskowe i tajemnice za piramidą. Jeden gracz z botami albo do 6 osób online przez WebRTC, jak Camel Up w czasie rzeczywistym.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐫</text></svg>">
+<link rel="stylesheet" href="font.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<div id="hud" hidden>
+  <div id="rank"></div>
+  <div id="top"><div id="phase"></div><div id="strip"><i class="hid">?</i><i class="oas">🌴</i><i class="fin"></i><div id="dots"></div></div></div>
+  <div id="me"><div id="coins"><span class="coin"></span><b id="coinN">100</b><em id="coinD"></em></div><div id="scores"></div></div>
+  <div id="menuB"><button id="bPause" aria-label="Menu">☰</button><button id="bMute" aria-label="Dźwięk">🔊</button></div>
+  <div id="say" role="status"></div>
+  <div id="flash" hidden></div>
+  <div id="pranks"></div>
+  <div id="hint" hidden></div>
+  <button id="bBet"><b>ZAKŁADY</b><i id="betN"></i></button>
+  <button id="bEmo" aria-label="Okrzyki">😂</button><div id="emos" hidden></div>
+  <aside id="book" hidden>
+    <div class="tabs"><button data-t="stage">Etap</button><button data-t="final">Mistrz</button><button data-t="spec">Specjalne</button><button data-t="mine">Moje <i></i></button><button id="bClose" aria-label="Zamknij">✕</button></div>
+    <div id="bookB"></div>
+    <div id="stakes"></div>
+  </aside>
+  <div id="net" hidden></div>
+</div>
+<div id="big" hidden></div>
+<div id="pay" class="scr" hidden></div>
+<div id="title" class="scr"><div class="ttl">
+  <h1><span>Szybciej,</span> wielbłądy!</h1>
+  <p class="sub">Biegną same. Ty tylko obstawiasz. I trochę przeszkadzasz.</p>
+  <div class="who"><button id="bFace" aria-label="Zmień buźkę">😎</button><input id="inName" maxlength="12" placeholder="Twoje imię" autocomplete="off" spellcheck="false"></div>
+  <div class="bt"><button class="btn big" id="bSolo">Graj z botami</button><button class="btn big tq" id="bNet">Graj online</button></div>
+  <div class="bt"><div class="seg" id="lvl"><button data-v="0">Łatwe boty</button><button data-v="1">Cwane</button><button data-v="2">Szejkowie</button></div><div class="seg" id="cnt"><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button><button data-v="6">6</button><span>graczy</span></div></div>
+  <div class="bt"><button class="lnk" id="bHow">Jak grać?</button><button class="lnk" id="bCast">Poznaj wielbłądy</button><a class="lnk" href="../">Inne gry</a></div>
+</div></div>
+<div id="dlg" class="scr" hidden></div>
+<div id="toast"></div>
+<div id="fade"></div>
+<div id="load">Wielbłądy jedzą śniadanie…</div>
+<div id="err" hidden>Ta gra potrzebuje przeglądarki z grafiką 3D (WebGL).</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="../lib/3d/three.js"></script>
+<script src="../lib/common/math.js"></script>
+<script src="../lib/common/noise.js"></script>
+<script src="../lib/common/dom.js"></script>
+<script src="../lib/common/random.js"></script>
+<script src="../lib/common/angle.js"></script>
+<script src="../lib/common/screen.js"></script>
+<script src="../lib/ui/toast.js"></script>
+<script src="../lib/3d/shapes.js"></script>
+<script src="../lib/3d/vertex-color.js"></script>
+<script src="../lib/3d/post.js"></script>
+<script src="../lib/3d/glow.js"></script>
+<script src="../lib/audio/synth.js"></script>
+<script src="../lib/audio/samples.js"></script>
+<script src="../lib/audio/desertsamples-data.js"></script>
+<script src="../lib/audio/speech.js"></script>
+<script src="../lib/audio/songplayer.js"></script>
+<script src="../lib/audio/songs.js"></script>
+<script src="core.js"></script>
+<script src="teksty.js"></script>
+<script src="sdf.js"></script>
+<script src="camel.js"></script>
+<script src="swiat.js"></script>
+<script src="widok.js"></script>
+<script src="dzwieki.js"></script>
+<script src="ui.js"></script>
+<script src="net.js"></script>
+<script src="main.js"></script>
+<script>obrotInit()</script>
+</body>
+</html>
