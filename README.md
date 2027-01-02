@@ -110,6 +110,11 @@ flowchart LR
 - `zle-owoce/` — gra 2D (canvas, bez three.js): `kreska.js` (silnik ręcznej kreski), `postacie.js` (owoce, części, przeciwnicy, tła), `game.js` (zapis, dźwięk, kreator, walka); z `lib/` tylko `common/dom.js`.
 - `kosmopatologia/`, `zoopatologia/` — gry 2D (canvas, pikselowa grafika) przeniesione z osobnych repo (stan z 2026-11-08: kosmopatologia `c5066df`, zoopatologia `7a5440b`; historia zostaje tam). `index.html`, `css/app.css`, `js/*.js` w kolejności z `index.html`; PWA: `manifest.json` + `sw.js` (offline). Nowy plik w `js/` → dopisz do `CORE` w `sw.js` i zmień `VERSION`.
 - `steam-tactics/` — Brass & Steam Tactics: turowa taktyka na siatce (steampunk, pixel-art z modeli 3D: render w niskiej rozdzielczości, paleta, kontury — `pixel.js`). Zasady deterministyczne (`core.js`, testy `node --test steam-tactics/*.test.mjs`), AI w Web Workerze (`ai.js`), online P2P przez PeerJS (`net.js`, tylko na GitHub Pages — w artefakcie nie działa). Modele `models/steam-army.js`, `models/steam-town.js`; dźwięki `lib/audio/battlesamples-data.js` + `lib/audio/gunsamples-data.js` (GPL-2.0, patrz `steam-tactics/CREDITS.md`). Teksty i dokumentacja gry po angielsku (`README.md`, `DECISIONS.md`, `CREDITS.md`). `?test` → `window.TEST`.
+- `wielblady/` — Szybciej, wielbłądy!: wyścig sześciu wielbłądów wokół piramidy na żywo i zakłady (3 etapy: rano, zachód, noc), z botami albo online do 6 osób.
+  `core.js` — silnik bez DOM: wyścig, kursy z symulacji Monte Carlo (`sampleFor`, po kawałku w klatce), zakłady, psikusy, boty, migawki sieciowe (testy: `node wielblady/core.test.mjs`);
+  `sdf.js` + `camel.js` — model wielbłąda (siatka z pola odległości, chód z IK, garb/ogon/język na sprężynach); `swiat.js` — tor, piramida, pory dnia, burza, kurz; `widok.js` — płynny ruch i reżyser kamery;
+  `ui.js`, `teksty.js`, `dzwieki.js`; `net.js` — WebRTC przez PeerJS jak w steam-tactics (gospodarz liczy, goście dostają migawki; tylko na GitHub Pages — w artefakcie nie działa); `main.js` — menu, pętla, `?test` → `window.TEST`.
+  Dźwięki: `desertsamples-data.js` (Scratch, CC BY-SA 2.0), `camelsamples-data.js` (Freesound, CC0). Czcionka Changa (OFL) w `font.css`.
 - `orig/` — oryginalne artefakty (tylko do odczytu); `tools/split.mjs` zrobił z nich pierwszy podział (jednorazowo).
 
 ## Katalog
@@ -118,50 +123,52 @@ flowchart LR
 | plik | linie | gry | co zawiera |
 |---|---|---|---|
 | `lib/3d/comic.js` | 64 | bryki klinika egzorcysta | Styl „komiks”: kreskówkowe cieniowanie (toon) + czarny kontur odwróconą skorupą, bryły wyciągane z obrysu 2D. |
-| `lib/3d/glow.js` | 59 | pszczoly | Świetlne dodatki (addytywne, bez cieni): GLOW.sprite(kolor, rozmiar) — miękka poświata; GLOW.beam(promień0, promień1, wysokość, kolor, siła) — snop |
+| `lib/3d/glow.js` | 59 | pszczoly wielblady | Świetlne dodatki (addytywne, bez cieni): GLOW.sprite(kolor, rozmiar) — miękka poświata; GLOW.beam(promień0, promień1, wysokość, kolor, siła) — snop |
 | `lib/3d/guide-arrow.js` | 16 | taxi piraci | Strzałka „jak w Crazy Taxi” (Taxi, Piraci): płaska, z ciemnym obrysem, zawsze na wierzchu (bez testu głębi), nad pojazdem. |
 | `lib/3d/icons.js` | 27 | klinika ogrodek kurnik kuweta mikrodoktor brzuszek | Ikony z prawdziwych modeli 3D (zamiast emoji): osobny mały renderer z przezroczystym tłem, kamera dopasowana do bryły. |
 | `lib/3d/particles.js` | 28 | ciuchcia taxi potwor zniwa ogrodek pszczoly kurnik narty kuweta mikrodoktor | Cząsteczki (iskry, kurz, krople, plewy): jedna chmura punktów w scenie, bufor cykliczny. |
-| `lib/3d/post.js` | 53 | pszczoly mikrodoktor brzuszek | Efekty ekranowe (bez dodatków three.js): poświata jasnych miejsc (bloom), lekkie rozmycie góry i dołu kadru (wygląd miniatury), winieta. |
-| `lib/3d/shapes.js` | 69 | ciuchcia taxi potwor zniwa ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek steam-tactics | Bryły „miasta” (Ciuchcia, Taxi, Żniwa): tex(w, h, rysuj) — tekstura z płótna, lam/pho — materiały, mesh/box/cylX/Y/Z/rbox/ell/cone |
+| `lib/3d/post.js` | 55 | pszczoly mikrodoktor brzuszek wielblady | Efekty ekranowe (bez dodatków three.js): poświata jasnych miejsc (bloom), lekkie rozmycie góry i dołu kadru (wygląd miniatury), winieta. |
+| `lib/3d/shapes.js` | 69 | ciuchcia taxi potwor zniwa ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek steam-tactics wielblady | Bryły „miasta” (Ciuchcia, Taxi, Żniwa): tex(w, h, rysuj) — tekstura z płótna, lam/pho — materiały, mesh/box/cylX/Y/Z/rbox/ell/cone |
 | `lib/3d/sky.js` | 39 | ciuchcia taxi potwor zniwa ogrodek kurnik | Niebo i pogoda dla gier „z miastem” (Ciuchcia, Taxi, Żniwa): kopuła z gradientem, słońce, księżyc, gwiazdy, |
 | `lib/3d/smoke.js` | 20 | ciuchcia taxi potwor kurnik | Dym i para (kłęby z komina, rury wydechowej): 48 duszków, rosną i bledną, znosi je wiatr z pogody (WX.wind). |
-| `lib/3d/three.js` | 4 | ciuchcia taxi potwor zniwa pralnia arka rafa piraci bryki klinika ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek steam-tactics | Skróty three.js wspólne dla gier 3D i plików lib/3d, models/: T = THREE, PI, TAU = 2π. |
-| `lib/3d/vertex-color.js` | 18 | pszczoly | Bryły z kolorem w wierzchołkach, sklejane w jedną siatkę (jedno rysowanie na model): vcPart(geo, kolor, x, y, z, rodzic) — część, |
+| `lib/3d/three.js` | 4 | ciuchcia taxi potwor zniwa pralnia arka rafa piraci bryki klinika ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek steam-tactics wielblady | Skróty three.js wspólne dla gier 3D i plików lib/3d, models/: T = THREE, PI, TAU = 2π. |
+| `lib/3d/vertex-color.js` | 18 | pszczoly wielblady | Bryły z kolorem w wierzchołkach, sklejane w jedną siatkę (jedno rysowanie na model): vcPart(geo, kolor, x, y, z, rodzic) — część, |
 | `lib/3d/view.js` | 6 | ciuchcia taxi potwor zniwa ogrodek pszczoly kurnik narty | Dopasowanie widoku do okna: const resize = fitView(renderer, camera); addEventListener('resize', resize) |
 | `lib/3d/weather.js` | 18 | ciuchcia taxi potwor zniwa ogrodek kurnik | Pogoda „miasta” (Ciuchcia, Taxi, Żniwa): applyWeather(w, świat) ustawia niebo, mgłę, słońce, światło nieba, chmury, okna nocą, |
 | `lib/3d/zoo-kit.js` | 6 | pralnia arka piraci klinika | Pomocniki 3D z modułu ZOO (models/animals.js) jako nazwy globalne — styl „słodziaków”: Pralnia, Arka, Piraci, Klinika. |
 | `lib/audio/ambience.js` | 19 | ciuchcia taxi potwor | Dźwięk gier z pojazdami (Ciuchcia, Taxi): initAudio() zakłada AU (kontekst, kompresor, bufor szumu) i stałe pętle: |
 | `lib/audio/aud.js` | 43 | bryki klinika | Dźwięki syntezowane w Web Audio (bez plików) — klocki z własnym stanem AUD (styl Dzikich Bryk). |
 | `lib/audio/battlesamples-data.js` | 150 | steam-tactics | Wygenerowane przez tools/battlesamples.mjs — nie edytować. Próbki [głośność, PCM16 22,05 kHz mono base64] dla lib/audio/samples.js. |
+| `lib/audio/camelsamples-data.js` | 3 | wielblady | Nagrania wielbłądów — [głośność, PCM16 22,05 kHz mono base64] dla lib/audio/samples.js. Buduje: node tools/camelsamples.mjs |
 | `lib/audio/cartoonsamples-data.js` | 230 | kurnik | Wygenerowane przez tools/extractsamples.mjs — nie edytować. Próbki [głośność, PCM16 22,05 kHz mono base64] dla lib/audio/samples.js. |
 | `lib/audio/cats.js` | 57 | kuweta | Odgłosy kotów (syntezowane, bez plików) na wspólnym stanie AU z lib/audio/synth.js: |
 | `lib/audio/catsamples-data.js` | 94 | kuweta | Wygenerowane przez tools/catsamples.mjs — nie edytować. Kocie nagrania (mp3 base64) dla lib/audio/catsamples.js. |
 | `lib/audio/catsamples.js` | 45 | kuweta | Nagrane kocie odgłosy (CC0, Freesound) w miejsce syntezy: MIAUS ma API MIAU z lib/audio/cats.js, nagrania zamiast syntezy w: |
 | `lib/audio/critters.js` | 115 | ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek | Odgłosy zwierzaków i ogródka (syntezowane, bez plików) na wspólnym stanie AU z lib/audio/synth.js. |
+| `lib/audio/desertsamples-data.js` | 187 | wielblady | Próbki na wyścigi na pustyni — [głośność, PCM16 22,05 kHz mono base64] dla lib/audio/samples.js. |
 | `lib/audio/diesel.js` | 29 | taxi zniwa egzorcysta | Niski, klekoczący silnik diesla (traktor, kombajn): dieselProfile, dieselCreate, dieselSet(obroty, gaz). |
 | `lib/audio/engine.js` | 50 | taxi | Silnik spalinowy z biegami: stałe generatory sterowane obrotami, strzały z wydechu, pisk opon, syrena. |
 | `lib/audio/gunsamples-data.js` | 368 | steam-tactics | Próbki [głośność, PCM16 22,05 kHz mono base64] dla lib/audio/samples.js: strzał, śmigło, zamek, zatrzask, złom. |
 | `lib/audio/horns.js` | 31 | ciuchcia taxi | Klaksony i gwizdki pojazdów: hornKind, hornStart (trzymany klakson), whistleStart, trainHornStart, hornStop, hornTap. |
 | `lib/audio/monstersamples-data.js` | 209 | potwor | Wygenerowane przez tools/battlesamples.mjs — nie edytować. Próbki [głośność, PCM16 22,05 kHz mono base64] dla lib/audio/samples.js. |
 | `lib/audio/music.js` | 32 | pralnia arka piraci | Dźwięk w stylu Pralni / Arki / Piratów: musicInit zakłada AC (AudioContext), master, sfx i mus (efekty, muzyka), nbuf (szum). |
-| `lib/audio/samples.js` | 31 | potwor kurnik steam-tactics | Nagrane próbki zamiast syntezy: sampleBank(DANE) — DANE z pliku *-data.js ({ bank: [[głośność, PCM16 22,05 kHz mono base64], …] }). |
-| `lib/audio/songplayer.js` | 148 | pszczoly brzuszek | Odtwarzacz piosenek z warstwami (w stylu Rez): muzyka grana na żywo syntezą Web Audio, bez plików — miękkie instrumenty |
-| `lib/audio/songs.js` | 89 | pszczoly brzuszek | Melodie do lib/audio/songplayer.js — SONG.play(SONGS.nazwa). Każdy utwór ma 4 warstwy: 1 serce i bas, 2 główny puls, 3 tło, 4 melodia na górze. |
-| `lib/audio/speech.js` | 15 | ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek | Lektor: krótkie polskie zdania mową syntetyczną przeglądarki (dla dzieci, które jeszcze nie czytają). |
-| `lib/audio/synth.js` | 15 | ciuchcia taxi potwor zniwa ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek steam-tactics | Syntezator na wspólnym stanie AU (Web Audio): tone(częstotliwość, czas, fala, głośność, f2, opóźnienie) — ton ze zjazdem, |
-| `lib/common/angle.js` | 3 | ciuchcia taxi potwor zniwa pszczoly kurnik | Kąty: wrap(a) → a w przedziale [-π, π] (różnica kierunków, skręcanie najkrótszą drogą). |
-| `lib/common/dom.js` | 4 | ciuchcia taxi potwor zniwa pralnia arka rafa piraci bryki klinika ogrodek pszczoly kurnik narty zle-owoce kuweta mikrodoktor brzuszek steam-tactics | DOM: $(id) → element; tap(id, fn) — kliknięcie / dotknięcie przycisku (bez domyślnej akcji). |
-| `lib/common/math.js` | 4 | ciuchcia taxi potwor zniwa pralnia arka rafa piraci ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek | Liczby: clamp(v, a, b) — przytnij do [a, b]; lerp(a, b, t) — interpolacja liniowa. |
-| `lib/common/noise.js` | 5 | ciuchcia taxi potwor zniwa arka rafa pszczoly | Szum wartości 2D: hash2(x, y) → [0, 1), vnoise(x, y) — gładki szum (plamy na łące, piasek, fale). |
-| `lib/common/random.js` | 6 | ciuchcia taxi potwor zniwa rafa ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek | Losowanie z ziarnem (ten sam świat dla tego samego seed): rnd() → [0, 1), rr(a, b) → [a, b). |
-| `lib/common/screen.js` | 52 | ciuchcia taxi potwor zniwa pralnia arka rafa piraci bryki klinika ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek | Ekran telefonu: goFS() — pełny ekran; obrotInit({ pion }) — plansza „Obróć telefon poziomo/pionowo” + pełny ekran |
+| `lib/audio/samples.js` | 31 | potwor kurnik steam-tactics wielblady | Nagrane próbki zamiast syntezy: sampleBank(DANE) — DANE z pliku *-data.js ({ bank: [[głośność, PCM16 22,05 kHz mono base64], …] }). |
+| `lib/audio/songplayer.js` | 148 | pszczoly brzuszek wielblady | Odtwarzacz piosenek z warstwami (w stylu Rez): muzyka grana na żywo syntezą Web Audio, bez plików — miękkie instrumenty |
+| `lib/audio/songs.js` | 97 | pszczoly brzuszek wielblady | Melodie do lib/audio/songplayer.js — SONG.play(SONGS.nazwa). Każdy utwór ma 4 warstwy: 1 serce i bas, 2 główny puls, 3 tło, 4 melodia na górze. |
+| `lib/audio/speech.js` | 15 | ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek wielblady | Lektor: krótkie polskie zdania mową syntetyczną przeglądarki (dla dzieci, które jeszcze nie czytają). |
+| `lib/audio/synth.js` | 15 | ciuchcia taxi potwor zniwa ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek steam-tactics wielblady | Syntezator na wspólnym stanie AU (Web Audio): tone(częstotliwość, czas, fala, głośność, f2, opóźnienie) — ton ze zjazdem, |
+| `lib/common/angle.js` | 3 | ciuchcia taxi potwor zniwa pszczoly kurnik wielblady | Kąty: wrap(a) → a w przedziale [-π, π] (różnica kierunków, skręcanie najkrótszą drogą). |
+| `lib/common/dom.js` | 4 | ciuchcia taxi potwor zniwa pralnia arka rafa piraci bryki klinika ogrodek pszczoly kurnik narty zle-owoce kuweta mikrodoktor brzuszek steam-tactics wielblady | DOM: $(id) → element; tap(id, fn) — kliknięcie / dotknięcie przycisku (bez domyślnej akcji). |
+| `lib/common/math.js` | 4 | ciuchcia taxi potwor zniwa pralnia arka rafa piraci ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek wielblady | Liczby: clamp(v, a, b) — przytnij do [a, b]; lerp(a, b, t) — interpolacja liniowa. |
+| `lib/common/noise.js` | 5 | ciuchcia taxi potwor zniwa arka rafa pszczoly wielblady | Szum wartości 2D: hash2(x, y) → [0, 1), vnoise(x, y) — gładki szum (plamy na łące, piasek, fale). |
+| `lib/common/random.js` | 6 | ciuchcia taxi potwor zniwa rafa ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek wielblady | Losowanie z ziarnem (ten sam świat dla tego samego seed): rnd() → [0, 1), rr(a, b) → [a, b). |
+| `lib/common/screen.js` | 52 | ciuchcia taxi potwor zniwa pralnia arka rafa piraci bryki klinika ogrodek pszczoly kurnik narty kuweta mikrodoktor brzuszek wielblady | Ekran telefonu: goFS() — pełny ekran; obrotInit({ pion }) — plansza „Obróć telefon poziomo/pionowo” + pełny ekran |
 | `lib/input/joystick.js` | 18 | pszczoly | Gałka analogowa na ekranie (jeden palec, płynnie): const J = joystick(el) → { x, y, on, reset() } — x w prawo, y do przodu (w górę ekranu), razem od 0 do 1. |
 | `lib/input/tilt.js` | 31 | taxi zniwa rafa narty brzuszek | Przechylanie telefonu (żyroskop) jako sterowanie: stan tilt = {on, x, y, …} (x w prawo, y od siebie, od -1 do 1). |
 | `lib/ui/comic.css` | 26 | potwor bryki klinika ogrodek kurnik kuweta | Styl „komiks”: tabliczki-przyciski, okienka, komiksowe napisy w gwieździe, konfetti — Dzikie Bryki, Klinika Zoo. |
 | `lib/ui/comic.js` | 8 | potwor bryki klinika ogrodek kuweta | Komiksowy napis w gwieździe (CSS .bub z lib/ui/comic.css) w punkcie ekranu X, Y; znika sam |
 | `lib/ui/controls.js` | 8 | ciuchcia taxi potwor pszczoly narty | Przyciski sterowania: holdBtn(id, klucz, keys) — trzymany przycisk ustawia keys[klucz] = 1 (klasa .on); |
-| `lib/ui/toast.js` | 6 | ciuchcia taxi potwor zniwa rafa narty | Krótki komunikat: toast(tekst, ms = 3200) — wstawia tekst do #toast i dodaje klasę .show na ms milisekund |
+| `lib/ui/toast.js` | 6 | ciuchcia taxi potwor zniwa rafa narty wielblady | Krótki komunikat: toast(tekst, ms = 3200) — wstawia tekst do #toast i dodaje klasę .show na ms milisekund |
 | `models/anatomy.js` | 358 | klinika | Klinika Zoo — wnętrze pacjenta w rentgenie: kości (świecące, z niebieską poświatą), organy (kreskówkowe, kolorowe), |
 | `models/animal-rides.js` | 33 | zniwa | Zwierzęta jako pojazdy (Żniwa): saddle (siodło), rideAnimal (zwierzak z ZOO + siedzisko i kierowca), buildGiraffe, buildElephant. |
 | `models/animals.js` | 232 | taxi zniwa pralnia arka piraci klinika ogrodek kurnik narty kuweta | Zwierzęta „słodziaki” (z Pralni Zoo) — samodzielny moduł z własnymi helperami, działa w każdej grze z three.js. |

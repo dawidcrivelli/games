@@ -33,4 +33,6 @@ Synteza (`tone`, `burst`) brzmi jak piszczki, zwłaszcza głosy zwierząt. Lepie
 - `lib/audio/gunsamples-data.js` (`GUN_SAMPLES`): 5 banków spoza Scratcha — `report` (strzał) i `propeller` z soundfontu
   TimGM6mb (**GPL-2.0**, tekst licencji na końcu pliku), `breech`/`latch`/`scrap` z sound-theme-freedesktop (CC BY-SA 3.0 / CC BY 3.0).
   Gotowe dane bez narzędzia do odtworzenia.
+- `lib/audio/camelsamples-data.js` (`CAMEL_SAMPLES`): ryki (`camel`) i pomruki (`camelmoan`) wielbłądów, CC0 z Freesound. Buduje go `node tools/camelsamples.mjs`.
+- `lib/audio/desertsamples-data.js` (`DESERT_SAMPLES`): wybór ze Scratcha na wyścigi (publiczność, fanfary, plucie, chrupanie, monety); te same nagrania co w bankach wyżej, zebrane w jeden mniejszy plik.
 - `tools/extractsamples.mjs strona.html wyjście.js NAZWA`: wyciąga `const recordings = {…}` z gotowej strony do pliku danych.

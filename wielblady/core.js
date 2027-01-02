@@ -219,7 +219,8 @@ const WC = (() => {
     if (S.ph === 'finish') { S.pt -= dt;
       // po mecie jeszcze chwilę biegną (obraz), wynik już zapisany
       const d = S.W.done, e = S.W.end; S.W.done = 1; S.W.end = 1e9; step(S.W, dt*.5, null); S.W.done = d; S.W.end = e;
-      if (S.pt <= 0) { if (S.W.stage >= STAGES - 1) { S.ph = 'end'; S.pt = 0; E({ k: 'end' }); } else { S.ph = 'pay'; S.pt = PAY; for (const i of d) S.W.cam[i].p = S.fp[i]; nextStage(S.W); offers(S); S.players.forEach(p => { p.coins += POCKET; p.tok = TOKENS; p.tips = []; p.ready = 0; }); E({ k: 'pay' }); } S.rev++; } }
+      if (S.pt <= 0) { if (S.W.stage >= STAGES - 1) { S.ph = 'end'; S.pt = 0; E({ k: 'end' }); } else { S.ph = 'pay'; S.pt = PAY; for (const i of d) S.W.cam[i].p = S.fp[i]; nextStage(S.W); offers(S); S.players.forEach((p, i) => { if (p.coins < POCKET || S.bets.some(b => b.pl === i && b.sg === S.W.stage - 1)) p.coins += POCKET;   // kieszonkowe dla tych, którzy obstawiali
+        p.tok = TOKENS; p.tips = []; p.ready = 0; }); E({ k: 'pay' }); } S.rev++; } }
   }
   function flash(S, dt, E) {
     const f = S.flash, W = S.W;
